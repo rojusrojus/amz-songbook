@@ -67,7 +67,8 @@ export interface Settings {
   showChords: boolean;
   showDiagrams: boolean;
   countIn: boolean;
-  click: boolean;
+  click: boolean; // metronome on/off
+  clickVolume: number; // 0..1
   autoTake: boolean;
   linkImport: boolean;
   share: boolean;

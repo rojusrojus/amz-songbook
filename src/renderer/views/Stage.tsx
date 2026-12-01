@@ -9,7 +9,8 @@ import { api, isDesktop } from '../api';
 import { useApp } from '../App';
 import { ChordDiagram } from '../components/ChordDiagram';
 import { SheetLine } from '../components/SheetLine';
-import { click, useTicker, useWakeLock } from '../stage/useTicker';
+import { useTicker, useWakeLock } from '../stage/useTicker';
+import { audio, Metronome } from '../stage/metronome';
 import { Checklist } from './Checklist';
 import { TakeDialog } from './TakeDialog';
 
@@ -32,7 +33,12 @@ export function Stage({ slug }: { slug: string }) {
   const taps = useRef<number[]>([]);
   const hideTimer = useRef<number>(0);
   const saveTimer = useRef<number>(0);
-  const lastBeatTick = useRef(-1);
+  // One clock for lyrics and metronome: beat `clock.beat` happened at performance time `clock.perf`.
+  const clock = useRef({ perf: 0, beat: 0 });
+  const countTo = useRef<number | null>(null); // song beat the count-in leads into
+  const metro = useRef<Metronome | null>(null);
+  metro.current ??= new Metronome();
+  const rateRef = useRef(1);
 
   useEffect(() => { api.getSong(slug).then(s => { setMeta(s.meta); setCho(s.cho); }).catch(e => setError(String(e))); }, [slug]);
 
@@ -54,24 +60,29 @@ export function Stage({ slug }: { slug: string }) {
     });
   }, []);
 
+  rateRef.current = meta ? (meta.bpm * trim) / 60 : 1;
+  metro.current.muted = !settings.click;
+  metro.current.volume = settings.clickVolume ?? 0.6;
+
+  const rawBeat = () => clock.current.beat + ((performance.now() - clock.current.perf) / 1000) * rateRef.current;
+  /** Restart the clock at song beat `at` now (after play, a jump, or a tempo change). */
+  function anchor(at: number) {
+    clock.current = { perf: performance.now(), beat: at };
+    const a = audio();
+    if (a) metro.current!.setAnchor(a.currentTime, at, rateRef.current, bpb);
+  }
+
   // ---- tempo engine ----
-  useTicker(phase !== 'stopped', dt => {
-    if (!meta) return;
-    const db = (dt * meta.bpm * trim) / 60;
-    if (phase === 'counting') {
-      const left = countLeft - db;
-      if (settings.click && Math.ceil(left) !== Math.ceil(countLeft) && left > 0) click(Math.ceil(left) === bpb);
-      if (left <= 0) { setCountLeft(0); setPhase('playing'); if (settings.click) click(true); } else setCountLeft(left);
-      return;
+  useTicker(phase !== 'stopped', () => {
+    const b = rawBeat();
+    if (countTo.current !== null) {
+      if (b < countTo.current) { setCountLeft(countTo.current - b); return; }
+      countTo.current = null; setCountLeft(0); setPhase('playing');
     }
-    if (!auto) return;
-    const next = beat + db;
-    if (settings.click) {
-      const whole = Math.floor(next);
-      if (whole !== lastBeatTick.current && whole > Math.floor(beat)) { lastBeatTick.current = whole; click(locate(timeline, whole).beatInLine % bpb === 0); }
-    }
-    if (next >= totalBeats) { setBeat(totalBeats - 0.0001); stop(); } else setBeat(next);
+    if (!auto) return; // manual (pedal) mode: lines move only by keys; the metronome keeps time
+    if (b >= totalBeats) { setBeat(Math.max(0, totalBeats - 0.0001)); stop(); } else setBeat(b);
   });
+  useEffect(() => () => metro.current?.stop(), []);
 
   useWakeLock(phase !== 'stopped', on => { if (isDesktop) void api.setPlaying(on); });
 
@@ -82,26 +93,46 @@ export function Stage({ slug }: { slug: string }) {
     setTake(null);
   }
 
+  /** Play from the start of the current line (or the top, at the end), after a one-bar count-in. */
   function play() {
     if (!timeline.length) return;
-    if (beat >= totalBeats - 0.01) setBeat(0);
-    if (settings.autoTake && beat === 0 && !take) startTake();
-    if (!auto) { setPhase('playing'); return; }
-    if (settings.countIn) { setCountLeft(bpb); setPhase('counting'); if (settings.click) click(true); } else setPhase('playing');
+    const from = beat >= totalBeats - 0.01 ? 0 : (cur?.startBeat ?? 0);
+    setBeat(from);
+    if (settings.autoTake && from === 0 && !take) startTake();
+    audio(); // unlock audio on this click
+    if (settings.countIn) { countTo.current = from; anchor(from - bpb); setCountLeft(bpb); setPhase('counting'); }
+    else { countTo.current = null; anchor(from); setPhase('playing'); }
+    metro.current!.start();
   }
-  function stop() { setPhase('stopped'); setCountLeft(0); }
+  function stop() { metro.current?.stop(); countTo.current = null; setPhase('stopped'); setCountLeft(0); }
   const toggle = () => (phase === 'stopped' ? play() : stop());
-  const goLine = (i: number) => { const t = timeline[Math.max(0, Math.min(timeline.length - 1, i))]; if (t) setBeat(t.startBeat); };
+  const goLine = (i: number) => {
+    const t = timeline[Math.max(0, Math.min(timeline.length - 1, i))];
+    if (!t) return;
+    setBeat(t.startBeat);
+    if (phase !== 'stopped' && auto) { countTo.current = null; setCountLeft(0); setPhase('playing'); anchor(t.startBeat); }
+  };
   const restart = () => { stop(); setBeat(0); };
   const fullscreen = () => { if (isDesktop) void api.toggleFullscreen(); else if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen?.().catch(() => undefined); };
-  const setBpm = (bpm: number) => changeMeta({ bpm: Math.max(30, Math.min(240, Math.round(bpm))) });
+  /** Change tempo without a jump: keep the current position, continue at the new rate. */
+  function retime(newRate: number) {
+    if (phase === 'stopped') { rateRef.current = newRate; return; }
+    const b = rawBeat(); rateRef.current = newRate; anchor(b);
+  }
+  const setBpm = (bpm: number) => {
+    const v = Math.max(30, Math.min(240, Math.round(bpm)));
+    retime((v * trim) / 60); changeMeta({ bpm: v });
+  };
+  const setSpeed = (t: number) => { if (meta) retime((meta.bpm * t) / 60); setTrim(t); };
   const transpose = (d: number) => meta && changeMeta({ transpose: meta.transpose + d });
   const lineBars = (d: number) => {
     if (!meta || !cur) return;
     const start = cur.startBeat;
     changeMeta({ barOverrides: { ...meta.barOverrides, [cur.line.id]: Math.max(1, Math.min(16, cur.bars + d)) } });
     setBeat(start);
+    if (phase !== 'stopped' && auto) anchor(start);
   };
+  const toggleClick = () => void update({ click: !settings.click });
   const tap = () => {
     const now = performance.now();
     taps.current = [...taps.current.filter(t => now - t < 4000), now];
@@ -122,6 +153,7 @@ export function Stage({ slug }: { slug: string }) {
       else if (k === 'ArrowDown') meta && setBpm(meta.bpm - 1);
       else if (k === 'r' || k === 'R') restart();
       else if (k === 'f' || k === 'F') fullscreen();
+      else if (k === 'm' || k === 'M') toggleClick();
       else if (k === '+' || k === '=') transpose(1);
       else if (k === '-' || k === '_') transpose(-1);
       else if (k === 'Escape') { stop(); setControls(true); return; }
@@ -236,13 +268,15 @@ export function Stage({ slug }: { slug: string }) {
           <button onClick={restart} title="Restart (R)">⟲</button>
           <button onClick={() => goLine(index - 1)} aria-label="Previous line">◀</button>
           <button onClick={() => goLine(index + 1)} aria-label="Next line">▶▏</button>
-          <span className="beats" aria-hidden="true">{Array.from({ length: bpb }, (_, b) => <i key={b} className={phase === 'playing' && auto && Math.floor(beatInLine % bpb) === b ? 'on' : ''} />)}</span>
+          <span className="beats" aria-hidden="true">{Array.from({ length: bpb }, (_, b) => <i key={b} className={(phase === 'counting' ? bpb - Math.ceil(countLeft) === b : phase === 'playing' && Math.floor((auto ? beatInLine : rawBeat()) % bpb) === b) ? 'on' : ''} />)}</span>
           <label className="toggle"><input type="checkbox" checked={!auto} onChange={e => { setAuto(!e.target.checked); stop(); }} /> Manual</label>
         </div>
         <div className="row">
           <span className="stepper" title="Tempo (↑/↓)"><button onClick={() => setBpm(meta.bpm - 1)} aria-label="Slower">−</button><output>{meta.bpm} BPM</output><button onClick={() => setBpm(meta.bpm + 1)} aria-label="Faster">+</button></span>
           <button onClick={tap}>Tap</button>
-          <label className="trim">Speed {Math.round(trim * 100)}%<input type="range" min={0.9} max={1.1} step={0.01} value={trim} onChange={e => setTrim(Number(e.target.value))} /></label>
+          <button className={settings.click ? 'on' : ''} onClick={toggleClick} aria-pressed={settings.click} title="Metronome (M)">{settings.click ? '🔊' : '🔇'} Metronome</button>
+          {settings.click && <label className="trim" title="Metronome volume">Vol<input type="range" min={0.05} max={1} step={0.05} value={settings.clickVolume ?? 0.6} onChange={e => void update({ clickVolume: Number(e.target.value) })} aria-label="Metronome volume" /></label>}
+          <label className="trim">Speed {Math.round(trim * 100)}%<input type="range" min={0.9} max={1.1} step={0.01} value={trim} onChange={e => setSpeed(Number(e.target.value))} /></label>
           <span className="stepper" title="Transpose (− / +)"><button onClick={() => transpose(-1)} aria-label="Transpose down">♭</button><output>Key {meta.transpose > 0 ? '+' : ''}{meta.transpose}</output><button onClick={() => transpose(1)} aria-label="Transpose up">♯</button></span>
           {cur && <span className="stepper" title="Bars for this line"><button onClick={() => lineBars(-1)} aria-label="This line is shorter">−</button><output>{cur.bars} bar{cur.bars > 1 ? 's' : ''}</output><button onClick={() => lineBars(1)} aria-label="This line is longer">+</button></span>}
         </div>

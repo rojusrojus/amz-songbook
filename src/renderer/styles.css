@@ -46,6 +46,8 @@ code.big { font-size: 1.2em; }
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 0 10px 64px; -webkit-app-region: drag; }
 .topbar > * { -webkit-app-region: no-drag; }
 .topbar h1 { font-size: 22px; margin: 0; }
+.sticky-head { position: sticky; top: 0; z-index: 10; background: var(--bg); padding-bottom: 6px; border-bottom: 1px solid var(--line); margin: 0 -22px; padding-left: 22px; padding-right: 22px; }
+.sticky-head p { margin: 4px 0; }
 .brand { display: flex; gap: 12px; align-items: center; }
 .brand small { color: var(--dim); }
 .lookup input { width: 100%; font-size: 18px; padding: 12px 14px; }

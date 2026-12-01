@@ -29,12 +29,16 @@ console.log('✓ library with seed songs');
 
 // Paste import
 await page.getByRole('button', { name: '+ New song' }).click();
+// Save without a title: the message is visible at the top and the title field gets the cursor.
+await page.getByRole('button', { name: 'Save' }).click();
+await page.getByRole('alert').filter({ hasText: 'Give the song a title' }).waitFor();
+assert.equal(await page.evaluate(() => document.activeElement?.closest('label')?.textContent?.startsWith('Title')), true);
 await page.getByLabel('Paste a chord sheet').fill(readFileSync(join(root, 'test/fixtures/ug-style.txt'), 'utf8'));
 await page.getByRole('button', { name: 'Convert to ChordPro' }).click();
 await page.getByText(/Imported 4 sections/).waitFor();
 assert.equal(await page.getByLabel('Tuning, low to high').inputValue(), 'D A D F# B E');
 await page.getByRole('button', { name: 'Save' }).click();
-await page.getByText('Saved.').waitFor();
+await page.getByText('Saved “Paper Lanterns”.').waitFor();
 assert.ok(existsSync(join(data, 'songs/paper-lanterns-the-test-band.cho')), 'cho saved');
 assert.match(readFileSync(join(data, 'songs/paper-lanterns-the-test-band.cho'), 'utf8'), /\[Am\]Paper lanterns \[G\]over water/);
 await page.screenshot({ path: join(shots, 'amz-edit.png') });
@@ -53,6 +57,14 @@ assert.notEqual(first, second); assert.notEqual(second, third);
 await page.keyboard.press('PageUp'); await page.waitForTimeout(100);
 assert.equal(await current(), second);
 console.log('✓ arrow and page-turner keys move lines');
+
+// Metronome: on by default, M and the button mute it
+assert.equal(await page.getByRole('button', { name: /Metronome/ }).getAttribute('aria-pressed'), 'true');
+await page.keyboard.press('m');
+assert.equal(await page.getByRole('button', { name: /Metronome/ }).getAttribute('aria-pressed'), 'false');
+await page.getByRole('button', { name: /Metronome/ }).click();
+assert.equal(await page.getByRole('button', { name: /Metronome/ }).getAttribute('aria-pressed'), 'true');
+console.log('✓ metronome mute (M key and button)');
 
 // Transpose on stage
 const chordBefore = await page.locator('.stage-line.current .chord').first().innerText();

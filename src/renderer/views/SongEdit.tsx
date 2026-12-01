@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { chordsUsed, parseChordPro, serializeChordPro } from '../../shared/chordpro';
 import { simplifyChord, transposeChord } from '../../shared/chords';
 import { importSheet } from '../../shared/importer';
@@ -29,8 +29,13 @@ export function SongEdit({ slug }: { slug: string | null }) {
   const [busy, setBusy] = useState(false);
   const [results, setResults] = useState<Awaited<ReturnType<typeof api.searchChords>> | null>(null);
   const [query, setQuery] = useState('');
+  const [saved, setSaved] = useState(''); // what was last loaded or saved, to spot unsaved changes
+  const titleRef = useRef<HTMLInputElement>(null);
+  const snapshot = (m: SongMeta, c: string) => JSON.stringify([m.title, m.artist, m.key, m.tuning, m.capo, m.transpose, m.simplify, m.chordsAreShapes, m.bpm, m.timeSignature, m.status, m.language, m.spot, m.notes, c]);
 
-  useEffect(() => { if (slug) api.getSong(slug).then(s => { setMeta(s.meta); setCho(s.cho); }).catch(e => setError(String(e))); }, [slug]);
+  useEffect(() => { if (slug) api.getSong(slug).then(s => { setMeta(s.meta); setCho(s.cho); setSaved(snapshot(s.meta, s.cho)); }).catch(e => setError(String(e))); else setSaved(snapshot(meta, '')); }, [slug]);
+  const dirty = saved !== '' && snapshot(meta, cho) !== saved;
+  const leave = () => { if (!dirty || confirm('This song has unsaved changes. Leave without saving?')) go({ name: 'library' }); };
 
   const sheet = useMemo(() => parseChordPro(cho), [cho]);
   const set = <K extends keyof SongMeta>(k: K, v: SongMeta[K]) => setMeta(m => ({ ...m, [k]: v }));
@@ -60,9 +65,13 @@ export function SongEdit({ slug }: { slug: string | null }) {
     finally { setBusy(false); }
   }
 
-  async function importFrom(url: string) {
+  async function importFrom(url: string, found?: { title: string; artist: string }) {
     setBusy(true); setError('');
-    try { const text = await api.fetchLink(url); setPaste(text); doImport(text); setResults(null); }
+    try {
+      const text = await api.fetchLink(url); setPaste(text); doImport(text); setResults(null);
+      // The page's sheet has no title line; take the title and artist from the search result.
+      if (found) setMeta(m => ({ ...m, title: m.title || found.title, artist: m.artist || found.artist }));
+    }
     catch (e) { setError(`${e instanceof Error ? e.message : e} — copy the sheet from the page and paste it instead.`); }
     finally { setBusy(false); }
   }
@@ -76,12 +85,12 @@ export function SongEdit({ slug }: { slug: string | null }) {
 
   async function save() {
     setError('');
-    if (!meta.title.trim()) { setError('Give the song a title.'); return; }
+    if (!meta.title.trim()) { setError('Give the song a title (top of the page), then Save.'); titleRef.current?.focus(); titleRef.current?.scrollIntoView({ block: 'center' }); return; }
     setBusy(true);
     try {
       // The .cho carries the metadata as directives too (the .json is the source of truth).
       const saved = await api.saveSong({ ...meta, title: meta.title.trim(), artist: meta.artist.trim() }, serializeChordPro({ ...sheet, meta: { title: meta.title.trim(), artist: meta.artist.trim(), key: meta.key || undefined, capo: meta.capo || undefined, tuning: meta.tuning, bpm: meta.bpm, timeSignature: meta.timeSignature } }));
-      setMeta(saved); setMsg('Saved.');
+      setMeta(saved); setSaved(snapshot(saved, cho)); setMsg(`Saved “${saved.title}”.`);
       if (!slug) go({ name: 'edit', slug: saved.slug });
     } catch (e) { setError(String(e)); } finally { setBusy(false); }
   }
@@ -105,19 +114,21 @@ export function SongEdit({ slug }: { slug: string | null }) {
 
   return (
     <main className="page edit">
-      <header className="topbar">
-        <button onClick={() => go({ name: 'library' })}>← Library</button>
-        <h1>{slug ? meta.title || 'Song' : 'New song'}</h1>
-        <div className="row">
-          {slug && <button onClick={() => go({ name: 'stage', slug })}>▶ Stage</button>}
-          <button className="primary" disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : 'Save'}</button>
-        </div>
-      </header>
-      {error && <p className="error" role="alert">{error}</p>}
-      {msg && <p className="note" role="status">{msg}</p>}
+      <div className="sticky-head">
+        <header className="topbar">
+          <button onClick={leave}>← Library</button>
+          <h1>{slug ? meta.title || 'Song' : meta.title || 'New song'}{dirty && <span className="muted small"> · not saved</span>}</h1>
+          <div className="row">
+            {slug && <button onClick={() => (!dirty || confirm('Unsaved changes. Open the stage anyway?')) && go({ name: 'stage', slug })}>▶ Stage</button>}
+            <button className="primary" disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : 'Save'}</button>
+          </div>
+        </header>
+        {error && <p className="error" role="alert">{error}</p>}
+        {msg && <p className="note" role="status">{msg}</p>}
+      </div>
 
       <section className="meta-grid">
-        <label>Title<input value={meta.title} onChange={e => set('title', e.target.value)} /></label>
+        <label>Title<input ref={titleRef} value={meta.title} onChange={e => set('title', e.target.value)} /></label>
         <label>Artist<input value={meta.artist} onChange={e => set('artist', e.target.value)} /></label>
         <label>Key<input value={meta.key} onChange={e => set('key', e.target.value)} placeholder="e.g. Am" /></label>
         <label>Tuning
@@ -162,7 +173,7 @@ export function SongEdit({ slug }: { slug: string | null }) {
                 {results.slice(0, 10).map(r => (
                   <li key={r.url}>
                     <span><strong>{r.title}</strong> · {r.artist} <span className="muted small">· {r.type} v{r.version} · ★ {r.rating || '–'} ({r.votes} votes)</span></span>
-                    <button className="small" disabled={busy} onClick={() => void importFrom(r.url)}>Import</button>
+                    <button className="small" disabled={busy} onClick={() => void importFrom(r.url, r)}>Import</button>
                   </li>
                 ))}
               </ul>

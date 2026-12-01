@@ -56,10 +56,11 @@ export function SettingsView() {
           <label className="check"><input type="checkbox" checked={s.showChords} onChange={e => void update({ showChords: e.target.checked })} /> Show chords over lyrics</label>
           <label className="check"><input type="checkbox" checked={s.showDiagrams} onChange={e => void update({ showDiagrams: e.target.checked })} /> Show chord diagrams</label>
           <label className="check"><input type="checkbox" checked={s.countIn} onChange={e => void update({ countIn: e.target.checked })} /> One-bar count-in</label>
-          <label className="check"><input type="checkbox" checked={s.click} onChange={e => void update({ click: e.target.checked })} /> Quiet click (headphones)</label>
+          <label className="check"><input type="checkbox" checked={s.click} onChange={e => void update({ click: e.target.checked })} /> Metronome click (M on the stage mutes it)</label>
+          <label>Metronome volume<input type="range" min={0.05} max={1} step={0.05} value={s.clickVolume ?? 0.6} onChange={e => void update({ clickVolume: Number(e.target.value) })} /></label>
           <label className="check"><input type="checkbox" checked={s.autoTake} onChange={e => void update({ autoTake: e.target.checked })} /> Start a take when I press Play from the top</label>
         </div>
-        <p className="muted small">Keys: Space play/pause · ←/→ or PageUp/PageDown (pedal) line · ↑/↓ tempo · −/+ transpose · R restart · F fullscreen · Esc stop.</p>
+        <p className="muted small">Keys: Space play/pause · ←/→ or PageUp/PageDown (pedal) line · ↑/↓ tempo · M metronome · −/+ transpose · R restart · F fullscreen · Esc stop.</p>
       </section>
 
       <section className="panel">
