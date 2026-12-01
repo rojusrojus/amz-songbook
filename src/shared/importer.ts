@@ -2,10 +2,10 @@
 // Handles Ultimate Guitar style (chord line above lyric line), [ch] tags, section headers,
 // Capo/Tuning lines, tab blocks, chord-only lines, x2 repeats, N.C., and ChordPro input.
 import { isChord, isNoChord, noteToPc } from './chords';
-import { assignIds, parseChordPro, SECTION_RE, sectionType } from './chordpro';
+import { assignIds, markNotes, parseChordPro, SECTION_RE, sectionType } from './chordpro';
 import type { Line, Section, Segment, Sheet, SheetMeta } from './model';
 
-const REPEAT = /^\(?\s*(x\s*\d+|\d+\s*x)\s*\)?$/i;
+const REPEAT = /^\(?\s*(x\s*\d{1,2}|\d{1,2}\s*x)\s*\)?$/i;
 const FILLER = /^(\||\|\||-+|\/|%|\*|\.{2,}|:\||\|:)$/;
 
 function chordToken(t: string): string | null {
@@ -66,7 +66,7 @@ function metaLine(line: string, meta: SheetMeta): boolean {
   if ((m = /^key\s*[:\-]\s*([A-G][#b]?m?)\b/i.exec(t))) { meta.key = m[1]; return true; }
   if ((m = /^(?:bpm|tempo)\s*[:\-]\s*(\d{2,3})/i.exec(t))) { meta.bpm = Number(m[1]); return true; }
   if ((m = /^time(?: signature)?\s*[:\-]\s*(4\/4|3\/4|6\/8)/i.exec(t))) { meta.timeSignature = m[1] as SheetMeta['timeSignature']; return true; }
-  if (/^(difficulty|author|strumming|chords by|tabbed by|transcribed by|level)\b\s*:?/i.test(t)) return true;
+  if (/^(difficulty|author|chords by|tabbed by|transcribed by|level)\b\s*:?/i.test(t)) return true;
   return false;
 }
 
@@ -161,5 +161,6 @@ export function importSheet(input: string): Sheet {
     }
     push({ kind: 'lyric', id: '', segments: [{ text: line.trim() }] });
   }
-  return { meta, defines: {}, sections: assignIds(sections.filter(s => s.lines.length)) };
+  const defines = {};
+  return { meta, defines, sections: assignIds(markNotes(sections, defines).filter(s => s.lines.length)) };
 }

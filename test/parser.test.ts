@@ -142,3 +142,55 @@ describe('link import helpers', async () => {
     expect(decodeEntities('Gonz&aacute;lez &amp; Co')).toBe('González & Co');
   });
 });
+
+describe('notes before the song and instructions', () => {
+  const ug = `This is how I play it live, slower than the record.
+Strumming: D DU UDU
+Hope you enjoy!
+
+[Intro]
+Am   G
+
+[Verse 1]
+Am          G
+made up words go here
+just a line with no chord change
+(let ring)
+Repeat chorus x2`;
+  const sheet = importSheet(ug);
+  it('text before the first chord or section becomes notes', () => {
+    expect(sheet.sections[0].name).toBe('');
+    expect(sheet.sections[0].lines.map(l => l.kind)).toEqual(['comment', 'comment', 'comment']);
+    expect(sheet.sections[0].lines[1]).toMatchObject({ kind: 'comment', text: 'Strumming: D DU UDU' });
+  });
+  it('instructions inside the song become notes; plain lyric lines stay timed', () => {
+    expect(sheet.sections[2].lines.map(l => l.kind)).toEqual(['lyric', 'lyric', 'comment', 'comment']);
+  });
+  it('the timeline starts at the first chord line', async () => {
+    const { buildTimeline } = await import('../src/shared/timing');
+    const tl = buildTimeline(sheet.sections, { timeSignature: '4/4', barOverrides: {} });
+    expect(tl[0].startBeat).toBe(0);
+    expect(tl[0].line.kind === 'lyric' && tl[0].line.segments[0].chord).toBe('Am');
+  });
+  it('already-saved ChordPro with a text prelude is read the same way, and saves back as {comment}', () => {
+    const cho = parseChordPro('Please read: tuned down a half step\n[Am]made up [G]words\n');
+    expect(cho.sections[0].lines.map(l => l.kind)).toEqual(['comment', 'lyric']);
+    expect(serializeChordPro(cho)).toContain('{comment: Please read: tuned down a half step}');
+  });
+  it('a lyrics-only sheet keeps its lines as lyrics', () => {
+    expect(importSheet('first made up line\nsecond made up line').sections[0].lines.map(l => l.kind)).toEqual(['lyric', 'lyric']);
+  });
+});
+
+describe('chord charts and bracketed lines', () => {
+  it('chord chart lines become custom shapes, not lyrics or notes', () => {
+    const s = importSheet('G      320003\nCm     x35543\nF9  1 x 3 2 1 3\n\n[Verse]\nG        Cm\nmade up words here\n');
+    expect(Object.keys(s.defines)).toEqual(['G', 'Cm', 'F9']);
+    expect(s.defines.Cm).toEqual({ frets: [-1, 3, 5, 5, 4, 3], baseFret: 1 });
+    expect(s.sections.flatMap(x => x.lines).map(l => l.kind)).toEqual(['lyric']);
+  });
+  it('bracketed directions are notes; bracketed sung lines stay lyrics', () => {
+    const s = importSheet('[Verse]\nAm      G\nmade up words\n(let ring)\n(made up backing words here)\n*repeat x2*');
+    expect(s.sections[0].lines.map(l => l.kind)).toEqual(['lyric', 'comment', 'lyric', 'comment']);
+  });
+});

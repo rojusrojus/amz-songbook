@@ -1,4 +1,5 @@
 // ChordPro: the saved form of a song sheet.
+import { parseChord } from './chords';
 import type { ChordShape, Line, Section, Segment, Sheet, SheetMeta, TimeSignature } from './model';
 
 const SECTION_WORDS = 'intro|verse|pre-?chorus|chorus|bridge|outro|solo|interlude|instrumental|hook|refrain|coda|ending|break|riff|tag|part';
@@ -14,6 +15,59 @@ export function sectionType(name: string): string {
 /** Give every line a stable id from its position: s<section>.l<line>. */
 export function assignIds(sections: Section[]): Section[] {
   sections.forEach((s, si) => s.lines.forEach((l, li) => { l.id = `s${si}.l${li}`; }));
+  return sections;
+}
+
+const KEYWORDS = String.raw`repeat|x\s*\d+|\d+\s*x|let (?:it )?ring|fade(?: out)?|riff|solo|instrumental|slow(?:ly)?|faster|pause|stop|break|tacet|n\.?c\.?|harmonics?|palm mute|strum(?:ming)?|capo|tuning|intro|outro|ending|end|hum(?:ming)?|whistl\w*|spoken|optional|chorus|verse|bridge|ad lib|rit\.?|a tempo|half time|double time`;
+// Instructions: "Repeat chorus", "Note: …", "Strumming: …", "x2", or text in ( ) * * [ ] that reads like a direction.
+// Plain bracketed text without such words (often sung backing vocals) stays a lyric.
+const INSTRUCTION = new RegExp(String.raw`^\s*(?:[(*_\[][^)*_\]]*\b(?:${KEYWORDS})\b[^)*_\]]*[)*_\]]|(?:note|notes|nb|n\.b\.|tip|hint|strum(?:ming)?(?: pattern)?|pattern|picking|feel|tempo|bpm|chords?(?: used)?|played|play(?:ing)?|capo|tuning|key|source|credits?|tabbed by|transcribed by)\s*[:\-–].*|repeat\b.*|let (?:it )?ring\b.*|fade(?: out)?\b.*|palm mute.*|(?:x|×)\s*\d+|\d+\s*(?:x|×)|end|fin)\s*$`, 'i');
+
+/** A chord chart line from a pasted sheet ("Cm  x35543", "F  1 3 3 2 1 1") → a custom shape. */
+export function fingeringLine(text: string): [string, ChordShape] | null {
+  const m = /^\s*([A-G][^\s]*)\s*[:=]?\s+((?:[xX0-9]){6}|(?:[xX\d]{1,2}[\s-]+){5}[xX\d]{1,2})\s*$/.exec(text);
+  if (!m || !parseChord(m[1])) return null;
+  const parts = /\s|-/.test(m[2].trim()) ? m[2].trim().split(/[\s-]+/) : m[2].split('');
+  if (parts.length !== 6) return null;
+  const frets = parts.map(p => (/x/i.test(p) ? -1 : Number(p)));
+  const pressed = frets.filter(f => f > 0);
+  if (pressed.length && Math.max(...pressed) - Math.min(...pressed) > 5) return null;
+  const max = pressed.length ? Math.max(...pressed) : 0;
+  return [m[1], { frets, baseFret: max <= 5 ? 1 : Math.min(...pressed) }];
+}
+
+/** Does a line without chords read as an instruction or note, not a sung lyric? */
+export function isInstruction(text: string): boolean {
+  return INSTRUCTION.test(text.trim());
+}
+
+const chordless = (l: Line) => l.kind === 'lyric' && !l.segments.some(s => s.chord !== undefined);
+const lineText = (l: Line) => (l.kind === 'lyric' ? l.segments.map(s => s.text).join('').trim() : '');
+
+/**
+ * Notes are shown but take no time on the stage:
+ * - text before the song starts (before the first chord or section in an untitled opening part),
+ *   unless the sheet has no chords at all (a lyrics-only sheet);
+ * - instruction lines anywhere ("Repeat chorus", "Note: …", "(let ring)", "*fade out*").
+ */
+export function markNotes(sections: Section[], defines?: Record<string, ChordShape>): Section[] {
+  // Chord charts at the top of pasted sheets become custom shapes (when there is somewhere to keep them).
+  if (defines) for (const s of sections) s.lines = s.lines.filter(l => {
+    if (l.kind !== 'lyric') return true;
+    const text = l.segments.map(g => (g.chord ? `${g.chord} ` : '') + g.text).join('').trim();
+    const f = fingeringLine(text);
+    if (f) { defines[f[0]] ??= f[1]; return false; }
+    return true;
+  });
+  const hasChords = sections.some(s => s.lines.some(l => l.kind === 'lyric' && !chordless(l)));
+  sections.forEach((s, si) => {
+    s.lines = s.lines.map(l => (chordless(l) && isInstruction(lineText(l)) ? { kind: 'comment', id: l.id, text: lineText(l) } : l));
+    if (si === 0 && !s.name && hasChords) {
+      const first = s.lines.findIndex(l => l.kind === 'tab' || (l.kind === 'lyric' && !chordless(l)));
+      const end = first < 0 ? s.lines.length : first;
+      s.lines = s.lines.map((l, i) => (i < end && l.kind === 'lyric' ? { kind: 'comment', id: l.id, text: lineText(l) } : l));
+    }
+  });
   return sections;
 }
 
@@ -92,7 +146,7 @@ export function parseChordPro(src: string): Sheet {
     push({ kind: 'lyric', id: '', segments: parseInline(line) });
   }
   if (tab) push({ kind: 'tab', id: '', rows: tab });
-  return { meta, defines, sections: assignIds(sections.filter(s => s.lines.length || s.name)) };
+  return { meta, defines, sections: assignIds(markNotes(sections, defines).filter(s => s.lines.length || s.name)) };
 }
 
 function defineText(name: string, s: ChordShape) {

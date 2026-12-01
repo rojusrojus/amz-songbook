@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { parseChordPro } from '../../shared/chordpro';
 import { displayChord } from '../../shared/chords';
 import type { SongMeta } from '../../shared/model';
@@ -47,6 +47,16 @@ export function Stage({ slug }: { slug: string }) {
   const timeline = useMemo(() => (meta ? buildTimeline(sheet.sections, meta) : []), [sheet, meta?.timeSignature, meta?.barOverrides]);
   const totalBeats = timeline.length ? timeline[timeline.length - 1].startBeat + timeline[timeline.length - 1].beats : 0;
   const bpb = meta ? beatsPerBar(meta.timeSignature) : 4;
+  /** Notes (text before the song, instructions) shown above the timed line they come before; they take no time. */
+  const notes = useMemo(() => {
+    const before: string[][] = []; let pending: string[] = []; let i = 0;
+    for (const s of sheet.sections) for (const l of s.lines) {
+      if (l.kind === 'comment') pending.push(l.text);
+      else { before[i++] = pending; pending = []; }
+    }
+    return { before, after: pending };
+  }, [sheet]);
+  const Notes = ({ i }: { i: number }) => (notes.before[i]?.length ? <div className="stage-notes">{notes.before[i].map((n, k) => <p key={k}>{n}</p>)}</div> : null);
   const { index, beatInLine } = locate(timeline, beat);
   const cur = timeline[index];
 
@@ -176,7 +186,7 @@ export function Stage({ slug }: { slug: string }) {
   // ---- scroll mode: hold the current line at one third of the height ----
   const viewport = useRef<HTMLDivElement>(null);
   const lineRefs = useRef<(HTMLElement | null)[]>([]);
-  const [offset, setOffset] = useState(0);
+  const scrollerRef = useRef<HTMLDivElement>(null);
   // 4-line page mode: shrink the text (never grow past the chosen size) until the page fits.
   const pageRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -199,15 +209,30 @@ export function Stage({ slug }: { slug: string }) {
   const panelW = Math.round(Math.min(340, Math.max(150, window.innerWidth * 0.16)));
   const fs = Math.max(16, Math.round(autoSize * scale));
   const [fit, setFit] = useState<{ key: string; size: number } | null>(null);
-  const smooth = phase !== 'playing' || !auto;
-  useLayoutEffect(() => {
-    if (settings.stageMode !== 'scroll' || !viewport.current || !cur) return;
-    const el = lineRefs.current[index]; const nx = lineRefs.current[index + 1];
-    if (!el) return;
-    const frac = phase === 'playing' && auto ? Math.min(1, beatInLine / cur.beats) : 0;
-    const top = el.offsetTop + (nx ? (nx.offsetTop - el.offsetTop) * frac : 0);
-    setOffset(top - viewport.current.clientHeight / 3);
-  });
+  // Scroll mode moves all the time: each frame the lyrics glide toward where the playhead is
+  // (between the active line and the next, by the beat), so the active line stays at the same height
+  // while it zooms in. Jumps (keys, pedal, section buttons) glide too.
+  const pos = useRef({ index: 0, frac: 0, playing: false });
+  pos.current = { index, frac: phase === 'playing' && auto && cur ? Math.min(1, beatInLine / cur.beats) : 0, playing: phase === 'playing' && auto };
+  useEffect(() => {
+    if (settings.stageMode !== 'scroll') return;
+    let raf = 0; let y: number | null = null; let last = performance.now();
+    const loop = (now: number) => {
+      const dt = Math.min(0.1, (now - last) / 1000); last = now;
+      const vp = viewport.current; const sc = scrollerRef.current;
+      const el = lineRefs.current[pos.current.index]; const nx = lineRefs.current[pos.current.index + 1];
+      if (vp && sc && el) {
+        // Hold the middle of the playhead's line about a third of the way down.
+        const mid = (e: HTMLElement) => e.offsetTop + e.offsetHeight / 2;
+        const target = mid(el) + (nx ? (mid(nx) - mid(el)) * pos.current.frac : 0) - vp.clientHeight * 0.36;
+        y = y === null ? target : y + (target - y) * Math.min(1, dt * (pos.current.playing ? 14 : 7));
+        sc.style.transform = `translateY(${-y}px)`;
+      }
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [settings.stageMode, meta !== null, timeline.length]);
 
   useLayoutEffect(() => {
     const el = pageRef.current;
@@ -262,13 +287,15 @@ export function Stage({ slug }: { slug: string }) {
           </div>
         ) : settings.stageMode === 'scroll' ? (
           <div className="viewport" ref={viewport}>
-            <div className={`scroller ${smooth ? 'smooth' : ''}`} style={{ transform: `translateY(${-offset}px)`, fontSize: fs }}>
-              {timeline.map((t, i) => (
-                <div key={t.line.id} ref={el => { lineRefs.current[i] = el; }} className={`stage-line ${stateOf(i)}`} onClick={() => goLine(i)}>
+            <div className="scroller" ref={scrollerRef} style={{ fontSize: fs }}>
+              {timeline.map((t, i) => (<Fragment key={t.line.id}>
+                <Notes i={i} />
+                <div ref={el => { lineRefs.current[i] = el; }} className={`stage-line ${stateOf(i)}`} onClick={() => goLine(i)}>
                   {(i === 0 || timeline[i - 1].section !== t.section) && sheet.sections[t.section].name && <div className="section-label">{sheet.sections[t.section].name}</div>}
                   <SheetLine line={t.line} transpose={meta.transpose} simplify={meta.simplify} showChords={settings.showChords} fills={fillsFor(i)} state={stateOf(i)} />
                 </div>
-              ))}
+              </Fragment>))}
+              {notes.after.length > 0 && <div className="stage-notes">{notes.after.map((n, k) => <p key={k}>{n}</p>)}</div>}
               <div className="end-space" />
             </div>
           </div>
@@ -287,6 +314,7 @@ export function Stage({ slug }: { slug: string }) {
                   const label = (i === 0 || timeline[i - 1].section !== t.section) && sheet.sections[t.section].name;
                   return (
                     <div key={t.line.id} className={`page-slot ${stateOf(i)}`} style={{ fontSize: size }} onClick={() => goLine(i)}>
+                      <Notes i={i} />
                       {label && <div className="section-label">{label}</div>}
                       <SheetLine line={t.line} transpose={meta.transpose} simplify={meta.simplify} showChords={settings.showChords} fills={fillsFor(i)} state={stateOf(i)} />
                     </div>
@@ -303,6 +331,7 @@ export function Stage({ slug }: { slug: string }) {
           })() : (
           <div className="page-mode page-two" aria-live="polite">
             {cur && <>
+              <div style={{ fontSize: fs }}><Notes i={index} /></div>
               <div className="section-label">{sheet.sections[cur.section].name || '\u00a0'}</div>
               <div className="page-current" style={{ fontSize: fs * 1.25 }}>
                 <SheetLine line={cur.line} transpose={meta.transpose} simplify={meta.simplify} showChords={settings.showChords} fills={fillsFor(index)} state="current" />
