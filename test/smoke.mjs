@@ -66,7 +66,8 @@ await page.getByRole('button', { name: /Metronome/ }).click();
 assert.equal(await page.getByRole('button', { name: /Metronome/ }).getAttribute('aria-pressed'), 'true');
 console.log('✓ metronome mute (M key and button)');
 
-// Transpose on stage
+// Transpose on stage (in More)
+await page.getByRole('button', { name: /^More/ }).click();
 const chordBefore = await page.locator('.stage-line.current .chord').first().innerText();
 await page.getByRole('button', { name: 'Transpose up' }).click();
 await page.getByRole('button', { name: 'Transpose up' }).click();
@@ -93,11 +94,30 @@ await page.getByRole('button', { name: 'Page mode' }).click();
 assert.equal(await page.locator('.scroller').count(), 0);
 assert.equal(await page.locator('.page-current').count(), 1);
 await page.screenshot({ path: join(shots, 'amz-stage-page.png') });
+// 4 lines: a still page; the highlight moves, the lines do not; the page turns after its 4th line
+await page.keyboard.press('r');
+await page.getByRole('button', { name: '2 lines' }).click();
+const tops = () => page.locator('.page-slot').evaluateAll(els => els.map(e => Math.round(e.getBoundingClientRect().top)));
+const texts = () => page.locator('.page-slot').evaluateAll(els => els.map(e => e.textContent));
+const t0 = await tops(); const x0 = await texts();
+assert.equal(t0.length, 4);
+for (let k = 1; k < 4; k++) {
+  await page.keyboard.press('ArrowRight'); await page.waitForTimeout(80);
+  assert.deepEqual(await tops(), t0, 'lines stay still within a page');
+  assert.deepEqual(await texts(), x0);
+  assert.equal(await page.locator('.page-slot.current').count(), 1);
+}
+assert.equal(await page.locator('.page-turn').count(), 1, 'next-page preview on the last line');
+await page.keyboard.press('ArrowRight'); await page.waitForTimeout(80);
+assert.notDeepEqual(await texts(), x0, 'page turned');
+await page.screenshot({ path: join(shots, 'amz-stage-page4.png') });
+await page.getByRole('button', { name: '4 lines' }).click();
+console.log('✓ 4-line page stays still and turns after line 4');
 await page.getByRole('button', { name: 'Scroll mode' }).click();
 console.log('✓ page mode');
 
 // A take, rated Keeper
-await page.getByRole('button', { name: '● New take' }).click();
+await page.getByRole('button', { name: 'New take' }).click();
 await page.waitForTimeout(1200);
 await page.getByRole('button', { name: '● End take' }).click();
 await page.getByPlaceholder('bridge rushed, dog barked…').fill('smoke test, "quoted", ok');

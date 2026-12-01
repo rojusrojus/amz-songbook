@@ -52,7 +52,7 @@ export function SettingsView() {
           <label>Theme<select value={s.theme} onChange={e => void update({ theme: e.target.value as 'dark' | 'light' })}><option value="dark">Dark (fireplace)</option><option value="light">Light</option></select></label>
           <label>Default mode<select value={s.stageMode} onChange={e => void update({ stageMode: e.target.value as 'scroll' | 'page' })}><option value="scroll">Scroll</option><option value="page">Page (no scrolling)</option></select></label>
           <label>Page mode lines<select value={s.pageLines} onChange={e => void update({ pageLines: Number(e.target.value) as 2 | 4 })}><option value={2}>2</option><option value={4}>4</option></select></label>
-          <label>Text size<input type="range" min={28} max={140} value={s.fontSize} onChange={e => void update({ fontSize: Number(e.target.value) })} /><output>{s.fontSize}px</output></label>
+          <label>Text size (follows the window)<input type="range" min={32} max={128} step={4} value={s.fontSize} onChange={e => void update({ fontSize: Number(e.target.value) })} /><output>{Math.round((s.fontSize / 64) * 100)}%</output></label>
           <label className="check"><input type="checkbox" checked={s.showChords} onChange={e => void update({ showChords: e.target.checked })} /> Show chords over lyrics</label>
           <label className="check"><input type="checkbox" checked={s.showDiagrams} onChange={e => void update({ showDiagrams: e.target.checked })} /> Show chord diagrams</label>
           <label className="check"><input type="checkbox" checked={s.countIn} onChange={e => void update({ countIn: e.target.checked })} /> One-bar count-in</label>

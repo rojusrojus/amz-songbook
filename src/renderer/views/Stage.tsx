@@ -28,6 +28,7 @@ export function Stage({ slug }: { slug: string }) {
   const [trim, setTrim] = useState(1);
   const [controls, setControls] = useState(true);
   const [panel, setPanel] = useState<'none' | 'checklist'>('none');
+  const [more, setMore] = useState(false);
   const [take, setTake] = useState<{ start: string; t0: number } | null>(null);
   const [finished, setFinished] = useState<{ start: string; durationSec: number } | null>(null);
   const taps = useRef<number[]>([]);
@@ -176,6 +177,28 @@ export function Stage({ slug }: { slug: string }) {
   const viewport = useRef<HTMLDivElement>(null);
   const lineRefs = useRef<(HTMLElement | null)[]>([]);
   const [offset, setOffset] = useState(0);
+  // 4-line page mode: shrink the text (never grow past the chosen size) until the page fits.
+  const pageRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const [area, setArea] = useState({ w: 1000, h: 600 });
+  useEffect(() => {
+    const el = bodyRef.current; if (!el) return;
+    const measure = () => {
+      const panel = el.querySelector<HTMLElement>('.chord-panel');
+      setArea({ w: Math.max(200, el.clientWidth - (panel?.offsetWidth ?? 0)), h: el.clientHeight });
+    };
+    measure();
+    const ro = new ResizeObserver(measure); ro.observe(el);
+    return () => ro.disconnect();
+  }, [meta !== null, settings.showDiagrams]);
+  // Responsive text: the size follows the lyric area (about 36 characters per line, at least ~6 lines high);
+  // the Text slider scales it (64 = 100%).
+  const autoSize = Math.min(area.w * 0.9 / 18, area.h / 6.5);
+  const scale = settings.fontSize / 64;
+  // The chord panel scales with the window too.
+  const panelW = Math.round(Math.min(340, Math.max(150, window.innerWidth * 0.16)));
+  const fs = Math.max(16, Math.round(autoSize * scale));
+  const [fit, setFit] = useState<{ key: string; size: number } | null>(null);
   const smooth = phase !== 'playing' || !auto;
   useLayoutEffect(() => {
     if (settings.stageMode !== 'scroll' || !viewport.current || !cur) return;
@@ -184,6 +207,21 @@ export function Stage({ slug }: { slug: string }) {
     const frac = phase === 'playing' && auto ? Math.min(1, beatInLine / cur.beats) : 0;
     const top = el.offsetTop + (nx ? (nx.offsetTop - el.offsetTop) * frac : 0);
     setOffset(top - viewport.current.clientHeight / 3);
+  });
+
+  useLayoutEffect(() => {
+    const el = pageRef.current;
+    if (!el || settings.stageMode !== 'page' || settings.pageLines !== 4) return;
+    const key = el.dataset.fit!;
+    const current = fit?.key === key ? fit.size : fs;
+    const slots = el.querySelectorAll<HTMLElement>('.page-slot');
+    if (!slots.length) return;
+    const top = el.getBoundingClientRect().top;
+    const used = slots[slots.length - 1].getBoundingClientRect().bottom - top;
+    // Leave room for the next-page preview line at the bottom.
+    const over = (used + current * 0.9) / el.clientHeight;
+    if (over > 1.01 && current > 20) setFit({ key, size: Math.max(20, Math.floor(current / over)) });
+    else if (fit?.key !== key) setFit({ key, size: current });
   });
 
   if (error) return <main className="page"><p className="error">{error}</p><button onClick={() => go({ name: 'library' })}>← Library</button></main>;
@@ -203,7 +241,6 @@ export function Stage({ slug }: { slug: string }) {
   const show = (c?: string) => (c ? displayChord(c, meta.transpose, meta.simplify) : '');
   const vctx = { tuning: meta.tuning, chordsAreShapes: meta.chordsAreShapes, defines: sheet.defines };
   const sectionStarts = sheet.sections.map((s, si) => ({ name: s.name || `Part ${si + 1}`, i: timeline.findIndex(t => t.section === si) })).filter(s => s.i >= 0);
-  const fs = settings.fontSize;
 
   return (
     <main className={`stage ${controls ? '' : 'hide-controls'}`} onMouseMove={poke} onPointerDown={poke}>
@@ -216,7 +253,7 @@ export function Stage({ slug }: { slug: string }) {
         </nav>
       </header>
 
-      <div className="stage-body">
+      <div className="stage-body" ref={bodyRef}>
         {!timeline.length ? (
           <div className="empty-stage">
             <h2>No chord sheet for “{meta.title}” yet</h2>
@@ -236,25 +273,54 @@ export function Stage({ slug }: { slug: string }) {
             </div>
           </div>
         ) : (
-          <div className="page-mode" aria-live="polite">
+          settings.pageLines === 4 ? (() => {
+            // A still page of 4 lines: the highlight moves down; the page turns after its last line.
+            const first = index - (index % 4);
+            const fitKey = `${first}|${fs}|${settings.showChords}|${meta.transpose}|${area.w}x${area.h}`;
+            const size = fit?.key === fitKey ? fit.size : fs;
+            const page = timeline.slice(first, first + 4);
+            const following = timeline[first + 4];
+            return (
+              <div className="page-mode page-four" aria-live="polite" ref={pageRef} data-fit={fitKey}>
+                {page.map((t, k) => {
+                  const i = first + k;
+                  const label = (i === 0 || timeline[i - 1].section !== t.section) && sheet.sections[t.section].name;
+                  return (
+                    <div key={t.line.id} className={`page-slot ${stateOf(i)}`} style={{ fontSize: size }} onClick={() => goLine(i)}>
+                      {label && <div className="section-label">{label}</div>}
+                      <SheetLine line={t.line} transpose={meta.transpose} simplify={meta.simplify} showChords={settings.showChords} fills={fillsFor(i)} state={stateOf(i)} />
+                    </div>
+                  );
+                })}
+                {following && index === first + page.length - 1 && (
+                  <div className="page-turn" style={{ fontSize: size * 0.45 }}>
+                    <span className="muted">next page ›</span>
+                    <SheetLine line={following.line} transpose={meta.transpose} simplify={meta.simplify} showChords={settings.showChords} state="next" />
+                  </div>
+                )}
+              </div>
+            );
+          })() : (
+          <div className="page-mode page-two" aria-live="polite">
             {cur && <>
-              {sheet.sections[cur.section].name && <div className="section-label">{sheet.sections[cur.section].name}</div>}
+              <div className="section-label">{sheet.sections[cur.section].name || '\u00a0'}</div>
               <div className="page-current" style={{ fontSize: fs * 1.25 }}>
                 <SheetLine line={cur.line} transpose={meta.transpose} simplify={meta.simplify} showChords={settings.showChords} fills={fillsFor(index)} state="current" />
               </div>
-              {timeline.slice(index + 1, index + settings.pageLines).map(t => (
-                <div key={t.line.id} className="page-next" style={{ fontSize: fs * 0.6 }}>
-                  <SheetLine line={t.line} transpose={meta.transpose} simplify={meta.simplify} showChords={settings.showChords} state="next" />
+              {timeline[index + 1] && (
+                <div className="page-next" style={{ fontSize: fs * 0.6 }}>
+                  <SheetLine line={timeline[index + 1].line} transpose={meta.transpose} simplify={meta.simplify} showChords={settings.showChords} state="next" />
                 </div>
-              ))}
+              )}
             </>}
           </div>
+          )
         )}
 
         {settings.showDiagrams && curChord && (
-          <aside className="chord-panel" aria-label="Chord diagrams">
-            <ChordDiagram name={show(curChord)} shape={voicingFor(show(curChord), vctx)} size={190} capo={meta.capo} />
-            {nextChord && <div className="next-chord"><span className="muted small">next</span><ChordDiagram name={show(nextChord)} shape={voicingFor(show(nextChord), vctx)} size={110} /></div>}
+          <aside className="chord-panel" aria-label="Chord diagrams" style={{ width: panelW }}>
+            <ChordDiagram name={show(curChord)} shape={voicingFor(show(curChord), vctx)} size={Math.round(panelW * 0.8)} capo={meta.capo} />
+            {nextChord && <div className="next-chord"><span className="muted small">next</span><ChordDiagram name={show(nextChord)} shape={voicingFor(show(nextChord), vctx)} size={Math.round(panelW * 0.5)} /></div>}
           </aside>
         )}
 
@@ -263,32 +329,33 @@ export function Stage({ slug }: { slug: string }) {
       </div>
 
       <footer className="stage-bottom controls">
-        <div className="row">
+        {more && (
+          <div className="more-panel" role="group" aria-label="More controls">
+            <label className="toggle"><input type="checkbox" checked={!auto} onChange={e => { setAuto(!e.target.checked); stop(); }} /> Manual</label>
+            <button onClick={tap}>Tap tempo</button>
+            {settings.click && <label className="trim" title="Metronome volume">Vol<input type="range" min={0.05} max={1} step={0.05} value={settings.clickVolume ?? 0.6} onChange={e => void update({ clickVolume: Number(e.target.value) })} aria-label="Metronome volume" /></label>}
+            <label className="trim">Speed {Math.round(trim * 100)}%<input type="range" min={0.9} max={1.1} step={0.01} value={trim} onChange={e => setSpeed(Number(e.target.value))} aria-label="Speed" /></label>
+            <span className="stepper" title="Transpose (− / +)"><button onClick={() => transpose(-1)} aria-label="Transpose down">♭</button><output>Key {meta.transpose > 0 ? '+' : ''}{meta.transpose}</output><button onClick={() => transpose(1)} aria-label="Transpose up">♯</button></span>
+            {cur && <span className="stepper" title="Bars for this line"><button onClick={() => lineBars(-1)} aria-label="This line is shorter">−</button><output>{cur.bars} bar{cur.bars > 1 ? 's' : ''}</output><button onClick={() => lineBars(1)} aria-label="This line is longer">+</button></span>}
+            <button onClick={() => void update({ stageMode: settings.stageMode === 'scroll' ? 'page' : 'scroll' })}>{settings.stageMode === 'scroll' ? 'Page mode' : 'Scroll mode'}</button>
+            {settings.stageMode === 'page' && <button onClick={() => void update({ pageLines: settings.pageLines === 2 ? 4 : 2 })}>{settings.pageLines} lines</button>}
+            <label className="trim">Text {Math.round(scale * 100)}%<input type="range" min={32} max={128} step={4} value={settings.fontSize} onChange={e => void update({ fontSize: Number(e.target.value) })} aria-label="Text size" /></label>
+            <button onClick={() => void update({ showDiagrams: !settings.showDiagrams })}>{settings.showDiagrams ? 'Hide' : 'Show'} diagrams</button>
+            <button onClick={() => setPanel(p => (p === 'checklist' ? 'none' : 'checklist'))}>Checklist</button>
+            <button onClick={() => void update({ theme: settings.theme === 'dark' ? 'light' : 'dark' })}>{settings.theme === 'dark' ? 'Light' : 'Dark'}</button>
+            <button onClick={fullscreen} title="Fullscreen (F)">⛶ Fullscreen</button>
+          </div>
+        )}
+        <div className="main-row">
           <button className="play" disabled={!timeline.length} onClick={toggle} aria-label={phase === 'stopped' ? 'Play' : 'Pause'}>{phase === 'stopped' ? '▶' : '❚❚'}</button>
-          <button onClick={restart} title="Restart (R)">⟲</button>
+          <button onClick={restart} title="Restart (R)" aria-label="Restart">⟲</button>
           <button onClick={() => goLine(index - 1)} aria-label="Previous line">◀</button>
           <button onClick={() => goLine(index + 1)} aria-label="Next line">▶▏</button>
           <span className="beats" aria-hidden="true">{Array.from({ length: bpb }, (_, b) => <i key={b} className={(phase === 'counting' ? bpb - Math.ceil(countLeft) === b : phase === 'playing' && Math.floor((auto ? beatInLine : rawBeat()) % bpb) === b) ? 'on' : ''} />)}</span>
-          <label className="toggle"><input type="checkbox" checked={!auto} onChange={e => { setAuto(!e.target.checked); stop(); }} /> Manual</label>
-        </div>
-        <div className="row">
-          <span className="stepper" title="Tempo (↑/↓)"><button onClick={() => setBpm(meta.bpm - 1)} aria-label="Slower">−</button><output>{meta.bpm} BPM</output><button onClick={() => setBpm(meta.bpm + 1)} aria-label="Faster">+</button></span>
-          <button onClick={tap}>Tap</button>
-          <button className={settings.click ? 'on' : ''} onClick={toggleClick} aria-pressed={settings.click} title="Metronome (M)">{settings.click ? '🔊' : '🔇'} Metronome</button>
-          {settings.click && <label className="trim" title="Metronome volume">Vol<input type="range" min={0.05} max={1} step={0.05} value={settings.clickVolume ?? 0.6} onChange={e => void update({ clickVolume: Number(e.target.value) })} aria-label="Metronome volume" /></label>}
-          <label className="trim">Speed {Math.round(trim * 100)}%<input type="range" min={0.9} max={1.1} step={0.01} value={trim} onChange={e => setSpeed(Number(e.target.value))} /></label>
-          <span className="stepper" title="Transpose (− / +)"><button onClick={() => transpose(-1)} aria-label="Transpose down">♭</button><output>Key {meta.transpose > 0 ? '+' : ''}{meta.transpose}</output><button onClick={() => transpose(1)} aria-label="Transpose up">♯</button></span>
-          {cur && <span className="stepper" title="Bars for this line"><button onClick={() => lineBars(-1)} aria-label="This line is shorter">−</button><output>{cur.bars} bar{cur.bars > 1 ? 's' : ''}</output><button onClick={() => lineBars(1)} aria-label="This line is longer">+</button></span>}
-        </div>
-        <div className="row">
-          {take ? <button className="rec on" onClick={endTake}>● End take</button> : <button className="rec" onClick={startTake}>● New take</button>}
-          <button onClick={() => setPanel(p => (p === 'checklist' ? 'none' : 'checklist'))}>Checklist</button>
-          <button onClick={() => void update({ stageMode: settings.stageMode === 'scroll' ? 'page' : 'scroll' })}>{settings.stageMode === 'scroll' ? 'Page mode' : 'Scroll mode'}</button>
-          {settings.stageMode === 'page' && <button onClick={() => void update({ pageLines: settings.pageLines === 2 ? 4 : 2 })}>{settings.pageLines} lines</button>}
-          <button onClick={() => void update({ showDiagrams: !settings.showDiagrams })}>{settings.showDiagrams ? 'Hide' : 'Show'} diagrams</button>
-          <label className="trim">Text<input type="range" min={28} max={140} value={fs} onChange={e => void update({ fontSize: Number(e.target.value) })} /></label>
-          <button onClick={() => void update({ theme: settings.theme === 'dark' ? 'light' : 'dark' })}>{settings.theme === 'dark' ? 'Light' : 'Dark'}</button>
-          <button onClick={fullscreen} title="Fullscreen (F)">⛶</button>
+          <span className="stepper" title="Tempo (↑/↓)"><button onClick={() => setBpm(meta.bpm - 1)} aria-label="Slower">−</button><output>{meta.bpm}<small> BPM</small></output><button onClick={() => setBpm(meta.bpm + 1)} aria-label="Faster">+</button></span>
+          <button className={settings.click ? 'on' : ''} onClick={toggleClick} aria-pressed={settings.click} title="Metronome (M)">{settings.click ? '🔊' : '🔇'}<span className="label"> Metronome</span></button>
+          {take ? <button className="rec on" onClick={endTake}>●<span className="label"> End take</span></button> : <button className="rec" onClick={startTake} aria-label="New take">●<span className="label"> New take</span></button>}
+          <button className={`more-btn ${more ? 'on' : ''}`} onClick={() => setMore(m => !m)} aria-expanded={more}>More {more ? '▾' : '▴'}</button>
         </div>
       </footer>
 

@@ -13,7 +13,9 @@ export function ChordDiagram({ name, shape, size = 160, capo = 0 }: { name: stri
   if (shape && pressed.length) {
     const minF = Math.min(...pressed);
     const on = shape.frets.map((f, i) => (f === minF ? i : -1)).filter(i => i >= 0);
-    if (on.length >= 2) {
+    // A barre starts on the lowest sounding string, with no open strings ringing (F, Bm, barre shapes; not D).
+    const lowest = shape.frets.findIndex(f => f >= 0);
+    if (on.length >= 2 && on[0] === lowest && !shape.frets.includes(0)) {
       const from = on[0]; const to = on[on.length - 1];
       if (shape.frets.slice(from, to + 1).every(f => f >= minF) && to - from >= 2) barre = { fret: minF, from, to };
     }
