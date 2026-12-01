@@ -1,0 +1,124 @@
+import { app, BrowserWindow, dialog, ipcMain, powerSaveBlocker, screen, shell } from 'electron';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { Api } from '../shared/api';
+import { slugify, type Settings, type SongMeta, type Take } from '../shared/model';
+import { fetchSheet } from './linkImport';
+import { seed } from './seed';
+import { ShareServer } from './share';
+import { SettingsFile, Store } from './storage';
+
+app.setName('AMZ Songbook');
+if (process.env.AMZ_USER_DATA) app.setPath('userData', process.env.AMZ_USER_DATA);
+
+const settingsFile = new SettingsFile(join(app.getPath('userData'), 'settings.json'));
+const store = () => new Store(settingsFile.read().dataDir);
+const rendererRoot = join(__dirname, '../renderer');
+let win: BrowserWindow | null = null;
+let blocker: number | null = null;
+
+// ---- window position memory ----
+const winFile = () => join(app.getPath('userData'), 'window.json');
+interface WinState { x?: number; y?: number; width: number; height: number; maximized?: boolean }
+function readWinState(): WinState {
+  try {
+    const s = JSON.parse(readFileSync(winFile(), 'utf8')) as WinState;
+    const onScreen = s.x === undefined || screen.getAllDisplays().some(d => {
+      const b = d.workArea; return s.x! >= b.x - 50 && s.y! >= b.y - 50 && s.x! < b.x + b.width && s.y! < b.y + b.height;
+    });
+    return onScreen ? s : { width: s.width, height: s.height };
+  } catch { return { width: 1280, height: 820 }; }
+}
+function saveWinState() {
+  if (!win || win.isFullScreen()) return;
+  const b = win.getNormalBounds();
+  writeFileSync(winFile(), JSON.stringify({ ...b, maximized: win.isMaximized() }));
+}
+
+// ---- the API ----
+let share: ShareServer;
+async function applyShare(s: Settings) {
+  try {
+    if (s.share) await share.start(s.sharePort); else await share.stop();
+    return share.info();
+  } catch (e) {
+    return share.info(e instanceof Error && /EADDRINUSE/.test(e.message) ? `Port ${s.sharePort} is in use.` : String(e));
+  }
+}
+
+const handlers: Api = {
+  async listSongs() { return store().listSongs(); },
+  async getSong(slug) { return store().getSong(slug); },
+  async saveSong(meta: SongMeta, cho) {
+    // A new song arrives without a slug; it gets one from its title and artist.
+    const isNew = !meta.slug;
+    return store().saveSong(isNew ? { ...meta, slug: slugify(`${meta.title} ${meta.artist}`) } : meta, cho, isNew);
+  },
+  async deleteSong(slug) { store().deleteSong(slug); },
+  async listTakes(slug) { return store().listTakes(slug); },
+  async saveTakes(slug, takes: Take[]) { store().saveTakes(slug, takes); },
+  async allTakesCsv() { return store().allTakesCsv(); },
+  async getSettings() { return settingsFile.read(); },
+  async saveSettings(patch) {
+    const before = settingsFile.read();
+    const next = settingsFile.write(patch);
+    if (patch.dataDir && patch.dataDir !== before.dataDir) seed(store());
+    if (patch.share !== undefined && patch.share !== before.share) await applyShare(next);
+    return next;
+  },
+  async shareInfo() { return share.info(); },
+  async fetchLink(url) {
+    if (!settingsFile.read().linkImport) throw new Error('Link import is off. Turn it on in Settings, or paste the sheet.');
+    return fetchSheet(url);
+  },
+  async exportTakes() {
+    const r = await dialog.showSaveDialog(win!, { defaultPath: join(app.getPath('documents'), 'AMZ takes.csv'), filters: [{ name: 'CSV', extensions: ['csv'] }] });
+    if (r.canceled || !r.filePath) return null;
+    writeFileSync(r.filePath, store().allTakesCsv());
+    return r.filePath;
+  },
+  async chooseDataDir() {
+    const r = await dialog.showOpenDialog(win!, { properties: ['openDirectory', 'createDirectory'], defaultPath: settingsFile.read().dataDir });
+    if (r.canceled || !r.filePaths[0]) return settingsFile.read();
+    return handlers.saveSettings({ dataDir: r.filePaths[0] });
+  },
+  async showDataFolder() { await shell.openPath(settingsFile.read().dataDir); },
+  async setPlaying(playing) {
+    if (playing && blocker === null) blocker = powerSaveBlocker.start('prevent-display-sleep');
+    if (!playing && blocker !== null) { powerSaveBlocker.stop(blocker); blocker = null; }
+  },
+  async toggleFullscreen() { if (!win) return false; win.setFullScreen(!win.isFullScreen()); return !win.isFullScreen(); },
+  async openExternal(url) { if (/^https?:\/\//.test(url)) await shell.openExternal(url); },
+};
+share = new ShareServer(rendererRoot, handlers as unknown as Record<string, (...a: unknown[]) => unknown>);
+
+ipcMain.handle('api', async (_e, method: keyof Api, args: unknown[]) => {
+  const fn = handlers[method] as (...a: unknown[]) => Promise<unknown>;
+  if (!fn) throw new Error(`Unknown method ${method}`);
+  return fn(...args);
+});
+
+function createWindow() {
+  const s = readWinState();
+  win = new BrowserWindow({
+    ...s, minWidth: 720, minHeight: 500, title: 'AMZ Songbook', backgroundColor: '#121316', show: false,
+    titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 14 },
+    webPreferences: { preload: join(__dirname, '../preload/index.js'), sandbox: true, contextIsolation: true },
+  });
+  if (s.maximized) win.maximize();
+  win.once('ready-to-show', () => win?.show());
+  for (const ev of ['resize', 'move', 'close'] as const) win.on(ev as 'resize', saveWinState);
+  win.on('closed', () => { win = null; });
+  win.webContents.setWindowOpenHandler(({ url }) => { void handlers.openExternal(url); return { action: 'deny' }; });
+  if (process.env.ELECTRON_RENDERER_URL) void win.loadURL(process.env.ELECTRON_RENDERER_URL);
+  else void win.loadFile(join(rendererRoot, 'index.html'));
+}
+
+void app.whenReady().then(async () => {
+  const s = settingsFile.read();
+  seed(new Store(s.dataDir));
+  if (s.share) await applyShare(s);
+  createWindow();
+  app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
+});
+app.on('window-all-closed', () => { void share.stop(); app.quit(); });

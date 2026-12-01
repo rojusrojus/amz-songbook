@@ -1,0 +1,102 @@
+export const STATUSES = ['learning', 'ready', 'recorded', 'edited', 'uploaded'] as const;
+export type Status = (typeof STATUSES)[number];
+export const LANGUAGES = ['English', 'Lithuanian', 'Russian'] as const;
+export type Language = (typeof LANGUAGES)[number];
+export const TIME_SIGNATURES = ['4/4', '3/4', '6/8'] as const;
+export type TimeSignature = (typeof TIME_SIGNATURES)[number];
+export const SPOTS = ['fireplace room', 'balcony', 'Stanley Park', 'garage'] as const;
+export const STANDARD_TUNING = 'E A D G B E';
+
+export interface SongMeta {
+  slug: string;
+  title: string;
+  artist: string;
+  key: string;
+  tuning: string; // low to high, e.g. "D A D F# B E"
+  capo: number;
+  transpose: number; // semitones applied to the sheet's chords for display
+  simplify: boolean; // show simplified chords (Fm9 → Fm)
+  chordsAreShapes: boolean; // chord names are shapes for the tuning (true) or concert pitch (false)
+  bpm: number;
+  timeSignature: TimeSignature;
+  status: Status;
+  language: Language;
+  spot: string;
+  notes: string;
+  barOverrides: Record<string, number>; // line id → bars
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Segment { chord?: string; text: string }
+export type Line =
+  | { kind: 'lyric'; id: string; segments: Segment[]; bars?: number }
+  | { kind: 'tab'; id: string; rows: string[]; bars?: number }
+  | { kind: 'comment'; id: string; text: string };
+export interface Section { name: string; type: string; lines: Line[] }
+
+export interface ChordShape {
+  frets: number[]; // low → high string; -1 muted, 0 open, n = fret (absolute)
+  baseFret: number; // first fret shown in the diagram
+}
+
+export interface SheetMeta {
+  title?: string; artist?: string; key?: string; capo?: number; tuning?: string; bpm?: number; timeSignature?: TimeSignature;
+}
+export interface Sheet { meta: SheetMeta; sections: Section[]; defines: Record<string, ChordShape> }
+
+export type Rating = 'keeper' | 'ok' | 'flubbed' | '';
+export interface Take {
+  take: number;
+  start: string; // local wall-clock ISO with offset, e.g. 2026-12-01T19:31:05-07:00
+  durationSec: number;
+  spot: string;
+  rating: Rating;
+  note: string;
+}
+
+export interface SongSummary { meta: SongMeta; takes: number; best: Take | null }
+
+export interface ChecklistItem { id: string; text: string; done: boolean }
+export interface Settings {
+  dataDir: string;
+  theme: 'dark' | 'light';
+  fontSize: number; // px for the current line
+  stageMode: 'scroll' | 'page';
+  pageLines: 2 | 4;
+  showChords: boolean;
+  showDiagrams: boolean;
+  countIn: boolean;
+  click: boolean;
+  autoTake: boolean;
+  linkImport: boolean;
+  share: boolean;
+  sharePort: number;
+  checklist: ChecklistItem[];
+  checklistSession: string;
+}
+
+export const DEFAULT_CHECKLIST = [
+  'Gain set on the Scarlett',
+  'Phone on airplane mode',
+  'DJI mics charged',
+  'Camera recording',
+  'Overhead lights noted (garage)',
+  'Guitar tuned to the song’s tuning',
+];
+
+export function slugify(s: string): string {
+  return s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase()
+    .replace(/[^a-z0-9а-яё]+/gi, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'song';
+}
+
+export function newMeta(p: Partial<SongMeta> & { title: string }): SongMeta {
+  const now = new Date().toISOString();
+  return {
+    slug: p.slug ?? slugify(`${p.title} ${p.artist ?? ''}`), title: p.title, artist: p.artist ?? '', key: p.key ?? '',
+    tuning: p.tuning ?? STANDARD_TUNING, capo: p.capo ?? 0, transpose: p.transpose ?? 0, simplify: p.simplify ?? false,
+    chordsAreShapes: p.chordsAreShapes ?? true, bpm: p.bpm ?? 80, timeSignature: p.timeSignature ?? '4/4',
+    status: p.status ?? 'learning', language: p.language ?? 'English', spot: p.spot ?? '', notes: p.notes ?? '',
+    barOverrides: p.barOverrides ?? {}, createdAt: p.createdAt ?? now, updatedAt: now,
+  };
+}

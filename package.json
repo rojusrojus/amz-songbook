@@ -1,0 +1,87 @@
+{
+  "name": "amz-songbook",
+  "productName": "AMZ Songbook",
+  "version": "1.0.0",
+  "description": "Performance teleprompter and take log for AMZ · Acoustic Music Zone",
+  "main": "out/main/index.js",
+  "private": true,
+  "author": "AMZ · Acoustic Music Zone",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "icons": "electron scripts/make-icons.mjs",
+    "dist": "npm run build && electron-builder --mac --arm64",
+    "install-app": "bash scripts/install-mac.sh",
+    "smoke": "npm run build && node test/smoke.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "playwright-core": "^1.65.1",
+    "png-to-ico": "^3.0.2",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "build": {
+    "appId": "ca.makselis.amz-songbook",
+    "productName": "AMZ Songbook",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "out/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "mac": {
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "arm64"
+          ]
+        },
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "icon": "build/icon.icns",
+      "category": "public.app-category.music",
+      "identity": null,
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "AMZ Songbook uses the microphone for the tuner and level meter (phase 2)."
+      }
+    },
+    "dmg": {
+      "title": "AMZ Songbook",
+      "artifactName": "AMZ-Songbook-${version}-${arch}.${ext}"
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
+  }
+}

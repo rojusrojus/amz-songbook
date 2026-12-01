@@ -1,0 +1,74 @@
+import { useEffect, useState } from 'react';
+import type { ShareInfo } from '../../shared/api';
+import { api, isDesktop } from '../api';
+import { useApp } from '../App';
+import { Checklist } from './Checklist';
+
+export function SettingsView() {
+  const { settings: s, update, go } = useApp();
+  const [share, setShare] = useState<ShareInfo | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => { void api.shareInfo().then(setShare); }, [s.share]);
+
+  async function toggleShare(on: boolean) {
+    setBusy(true);
+    try { await update({ share: on }); setShare(await api.shareInfo()); } finally { setBusy(false); }
+  }
+
+  return (
+    <main className="page settings">
+      <header className="topbar">
+        <button onClick={() => go({ name: 'library' })}>← Library</button>
+        <h1>Settings</h1><span />
+      </header>
+
+      <section className="panel">
+        <h3>Songs folder</h3>
+        <p><code>{s.dataDir}</code></p>
+        <p className="muted small">Plain files: songs/&lt;song&gt;.cho (ChordPro) + .json (details), takes/&lt;song&gt;.csv. Safe to keep in git or Dropbox.</p>
+        {isDesktop && <div className="row"><button onClick={() => void api.chooseDataDir().then(n => update({ dataDir: n.dataDir }))}>Choose folder…</button><button onClick={() => void api.showDataFolder()}>Show in Finder</button></div>}
+      </section>
+
+      <section className="panel">
+        <h3>Share on home Wi-Fi</h3>
+        <label className="toggle"><input type="checkbox" disabled={busy || !isDesktop} checked={s.share} onChange={e => void toggleShare(e.target.checked)} /> Serve the songbook on this network (iPad on the music stand)</label>
+        <p className="muted small">Works only while this app is open. Anyone on your home Wi-Fi can open it; turn it off on other networks.</p>
+        {share?.error && <p className="error">{share.error}</p>}
+        {share?.on && <div className="share">
+          {share.qr && <img src={share.qr} alt="QR code for the songbook address" width={200} height={200} />}
+          <div>
+            {share.urls.map(u => <p key={u}><code className="big">{u}</code></p>)}
+            {!share.urls.length && <p className="error">No network address found. Is Wi-Fi on?</p>}
+            <p className="small">On the iPad: scan the code with the Camera, open in Safari, then Share → Add to Home Screen.
+              Safari can’t keep the screen awake over home Wi-Fi, so set Settings → Display &amp; Brightness → Auto-Lock → Never while you record.</p>
+          </div>
+        </div>}
+      </section>
+
+      <section className="panel">
+        <h3>Stage</h3>
+        <div className="meta-grid">
+          <label>Theme<select value={s.theme} onChange={e => void update({ theme: e.target.value as 'dark' | 'light' })}><option value="dark">Dark (fireplace)</option><option value="light">Light</option></select></label>
+          <label>Default mode<select value={s.stageMode} onChange={e => void update({ stageMode: e.target.value as 'scroll' | 'page' })}><option value="scroll">Scroll</option><option value="page">Page (no scrolling)</option></select></label>
+          <label>Page mode lines<select value={s.pageLines} onChange={e => void update({ pageLines: Number(e.target.value) as 2 | 4 })}><option value={2}>2</option><option value={4}>4</option></select></label>
+          <label>Text size<input type="range" min={28} max={140} value={s.fontSize} onChange={e => void update({ fontSize: Number(e.target.value) })} /><output>{s.fontSize}px</output></label>
+          <label className="check"><input type="checkbox" checked={s.showChords} onChange={e => void update({ showChords: e.target.checked })} /> Show chords over lyrics</label>
+          <label className="check"><input type="checkbox" checked={s.showDiagrams} onChange={e => void update({ showDiagrams: e.target.checked })} /> Show chord diagrams</label>
+          <label className="check"><input type="checkbox" checked={s.countIn} onChange={e => void update({ countIn: e.target.checked })} /> One-bar count-in</label>
+          <label className="check"><input type="checkbox" checked={s.click} onChange={e => void update({ click: e.target.checked })} /> Quiet click (headphones)</label>
+          <label className="check"><input type="checkbox" checked={s.autoTake} onChange={e => void update({ autoTake: e.target.checked })} /> Start a take when I press Play from the top</label>
+        </div>
+        <p className="muted small">Keys: Space play/pause · ←/→ or PageUp/PageDown (pedal) line · ↑/↓ tempo · −/+ transpose · R restart · F fullscreen · Esc stop.</p>
+      </section>
+
+      <section className="panel">
+        <h3>Link import</h3>
+        <label className="toggle"><input type="checkbox" checked={s.linkImport} onChange={e => void update({ linkImport: e.target.checked })} /> Allow fetching one song page from a link</label>
+        <p className="muted small">Chord sites (Ultimate Guitar included) have no public API and their terms may not allow automated fetching. This only fetches the single page you paste, when you press Fetch, and may stop working. Pasting the sheet always works.</p>
+      </section>
+
+      <Checklist />
+    </main>
+  );
+}

@@ -1,0 +1,259 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { parseChordPro } from '../../shared/chordpro';
+import { displayChord } from '../../shared/chords';
+import type { SongMeta } from '../../shared/model';
+import { localStamp } from '../../shared/takes';
+import { beatsPerBar, buildTimeline, locate, segmentFills, tapTempo } from '../../shared/timing';
+import { voicingFor } from '../../shared/voicings';
+import { api, isDesktop } from '../api';
+import { useApp } from '../App';
+import { ChordDiagram } from '../components/ChordDiagram';
+import { SheetLine } from '../components/SheetLine';
+import { click, useTicker, useWakeLock } from '../stage/useTicker';
+import { Checklist } from './Checklist';
+import { TakeDialog } from './TakeDialog';
+
+type Phase = 'stopped' | 'counting' | 'playing';
+
+export function Stage({ slug }: { slug: string }) {
+  const { settings, update, go } = useApp();
+  const [meta, setMeta] = useState<SongMeta | null>(null);
+  const [cho, setCho] = useState('');
+  const [error, setError] = useState('');
+  const [beat, setBeat] = useState(0); // song position in beats
+  const [phase, setPhase] = useState<Phase>('stopped');
+  const [countLeft, setCountLeft] = useState(0);
+  const [auto, setAuto] = useState(true); // auto-advance with the tempo, or manual (pedal) mode
+  const [trim, setTrim] = useState(1);
+  const [controls, setControls] = useState(true);
+  const [panel, setPanel] = useState<'none' | 'checklist'>('none');
+  const [take, setTake] = useState<{ start: string; t0: number } | null>(null);
+  const [finished, setFinished] = useState<{ start: string; durationSec: number } | null>(null);
+  const taps = useRef<number[]>([]);
+  const hideTimer = useRef<number>(0);
+  const saveTimer = useRef<number>(0);
+  const lastBeatTick = useRef(-1);
+
+  useEffect(() => { api.getSong(slug).then(s => { setMeta(s.meta); setCho(s.cho); }).catch(e => setError(String(e))); }, [slug]);
+
+  const sheet = useMemo(() => parseChordPro(cho), [cho]);
+  const timeline = useMemo(() => (meta ? buildTimeline(sheet.sections, meta) : []), [sheet, meta?.timeSignature, meta?.barOverrides]);
+  const totalBeats = timeline.length ? timeline[timeline.length - 1].startBeat + timeline[timeline.length - 1].beats : 0;
+  const bpb = meta ? beatsPerBar(meta.timeSignature) : 4;
+  const { index, beatInLine } = locate(timeline, beat);
+  const cur = timeline[index];
+
+  /** Save song settings changed on stage (BPM, transpose, bar overrides), lightly debounced. */
+  const changeMeta = useCallback((patch: Partial<SongMeta>) => {
+    setMeta(m => {
+      if (!m) return m;
+      const next = { ...m, ...patch };
+      window.clearTimeout(saveTimer.current);
+      saveTimer.current = window.setTimeout(() => void api.saveSong(next, null).catch(e => setError(String(e))), 500);
+      return next;
+    });
+  }, []);
+
+  // ---- tempo engine ----
+  useTicker(phase !== 'stopped', dt => {
+    if (!meta) return;
+    const db = (dt * meta.bpm * trim) / 60;
+    if (phase === 'counting') {
+      const left = countLeft - db;
+      if (settings.click && Math.ceil(left) !== Math.ceil(countLeft) && left > 0) click(Math.ceil(left) === bpb);
+      if (left <= 0) { setCountLeft(0); setPhase('playing'); if (settings.click) click(true); } else setCountLeft(left);
+      return;
+    }
+    if (!auto) return;
+    const next = beat + db;
+    if (settings.click) {
+      const whole = Math.floor(next);
+      if (whole !== lastBeatTick.current && whole > Math.floor(beat)) { lastBeatTick.current = whole; click(locate(timeline, whole).beatInLine % bpb === 0); }
+    }
+    if (next >= totalBeats) { setBeat(totalBeats - 0.0001); stop(); } else setBeat(next);
+  });
+
+  useWakeLock(phase !== 'stopped', on => { if (isDesktop) void api.setPlaying(on); });
+
+  function startTake() { setTake({ start: localStamp(), t0: performance.now() }); }
+  function endTake() {
+    if (!take) return;
+    setFinished({ start: take.start, durationSec: Math.round((performance.now() - take.t0) / 1000) });
+    setTake(null);
+  }
+
+  function play() {
+    if (!timeline.length) return;
+    if (beat >= totalBeats - 0.01) setBeat(0);
+    if (settings.autoTake && beat === 0 && !take) startTake();
+    if (!auto) { setPhase('playing'); return; }
+    if (settings.countIn) { setCountLeft(bpb); setPhase('counting'); if (settings.click) click(true); } else setPhase('playing');
+  }
+  function stop() { setPhase('stopped'); setCountLeft(0); }
+  const toggle = () => (phase === 'stopped' ? play() : stop());
+  const goLine = (i: number) => { const t = timeline[Math.max(0, Math.min(timeline.length - 1, i))]; if (t) setBeat(t.startBeat); };
+  const restart = () => { stop(); setBeat(0); };
+  const fullscreen = () => { if (isDesktop) void api.toggleFullscreen(); else if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen?.().catch(() => undefined); };
+  const setBpm = (bpm: number) => changeMeta({ bpm: Math.max(30, Math.min(240, Math.round(bpm))) });
+  const transpose = (d: number) => meta && changeMeta({ transpose: meta.transpose + d });
+  const lineBars = (d: number) => {
+    if (!meta || !cur) return;
+    const start = cur.startBeat;
+    changeMeta({ barOverrides: { ...meta.barOverrides, [cur.line.id]: Math.max(1, Math.min(16, cur.bars + d)) } });
+    setBeat(start);
+  };
+  const tap = () => {
+    const now = performance.now();
+    taps.current = [...taps.current.filter(t => now - t < 4000), now];
+    const bpm = tapTempo(taps.current);
+    if (bpm) setBpm(bpm);
+  };
+
+  // ---- keys and pedals (page turners send arrows, PageUp/PageDown or Space) ----
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (finished || (e.target as HTMLElement)?.closest?.('input, textarea, select')) return;
+      const k = e.key;
+      const handled = true;
+      if (k === ' ' || k === 'Spacebar') toggle();
+      else if (k === 'ArrowRight' || k === 'PageDown') goLine(index + 1);
+      else if (k === 'ArrowLeft' || k === 'PageUp') goLine(beatInLine > bpb && phase === 'playing' && auto ? index : index - 1);
+      else if (k === 'ArrowUp') meta && setBpm(meta.bpm + 1);
+      else if (k === 'ArrowDown') meta && setBpm(meta.bpm - 1);
+      else if (k === 'r' || k === 'R') restart();
+      else if (k === 'f' || k === 'F') fullscreen();
+      else if (k === '+' || k === '=') transpose(1);
+      else if (k === '-' || k === '_') transpose(-1);
+      else if (k === 'Escape') { stop(); setControls(true); return; }
+      else return;
+      if (handled) { e.preventDefault(); poke(); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  // ---- controls hide while playing; any move or tap shows them ----
+  const poke = useCallback(() => {
+    setControls(true);
+    window.clearTimeout(hideTimer.current);
+    hideTimer.current = window.setTimeout(() => setControls(false), 2500);
+  }, []);
+  useEffect(() => { if (phase === 'stopped') { window.clearTimeout(hideTimer.current); setControls(true); } else poke(); }, [phase]);
+
+  // ---- scroll mode: hold the current line at one third of the height ----
+  const viewport = useRef<HTMLDivElement>(null);
+  const lineRefs = useRef<(HTMLElement | null)[]>([]);
+  const [offset, setOffset] = useState(0);
+  const smooth = phase !== 'playing' || !auto;
+  useLayoutEffect(() => {
+    if (settings.stageMode !== 'scroll' || !viewport.current || !cur) return;
+    const el = lineRefs.current[index]; const nx = lineRefs.current[index + 1];
+    if (!el) return;
+    const frac = phase === 'playing' && auto ? Math.min(1, beatInLine / cur.beats) : 0;
+    const top = el.offsetTop + (nx ? (nx.offsetTop - el.offsetTop) * frac : 0);
+    setOffset(top - viewport.current.clientHeight / 3);
+  });
+
+  if (error) return <main className="page"><p className="error">{error}</p><button onClick={() => go({ name: 'library' })}>← Library</button></main>;
+  if (!meta) return <main className="stage"><p className="muted">Loading…</p></main>;
+
+  const fillsFor = (i: number) => (i === index && auto && phase !== 'stopped' ? segmentFills(timeline[i], phase === 'counting' ? 0 : beatInLine) : undefined);
+  const stateOf = (i: number) => (i < index ? 'past' : i === index ? 'current' : i === index + 1 ? 'next' : 'future');
+
+  // Chords: current (at the playhead) and next.
+  const events = timeline.flatMap(t => t.segmentBeats.flatMap((b, si) => {
+    const seg = t.line.kind === 'lyric' ? t.line.segments[si] : null;
+    return b !== null && seg?.chord ? [{ beat: t.startBeat + b, chord: seg.chord }] : [];
+  }));
+  const at = auto ? beat : (cur?.startBeat ?? 0) + 0.0001;
+  const ci = events.reduce((acc, e, i) => (e.beat <= at ? i : acc), -1);
+  const curChord = events[Math.max(0, ci)]?.chord; const nextChord = events[ci + 1]?.chord;
+  const show = (c?: string) => (c ? displayChord(c, meta.transpose, meta.simplify) : '');
+  const vctx = { tuning: meta.tuning, chordsAreShapes: meta.chordsAreShapes, defines: sheet.defines };
+  const sectionStarts = sheet.sections.map((s, si) => ({ name: s.name || `Part ${si + 1}`, i: timeline.findIndex(t => t.section === si) })).filter(s => s.i >= 0);
+  const fs = settings.fontSize;
+
+  return (
+    <main className={`stage ${controls ? '' : 'hide-controls'}`} onMouseMove={poke} onPointerDown={poke}>
+      <header className="stage-top controls">
+        <button onClick={() => { stop(); go({ name: 'library' }); }}>← Library</button>
+        <div className="title"><strong>{meta.title}</strong> <span className="muted">{meta.artist}</span>
+          <span className="muted small"> · {meta.tuning !== 'E A D G B E' ? `${meta.tuning} · ` : ''}{meta.capo ? `capo ${meta.capo}` : 'no capo'}</span></div>
+        <nav className="sections" aria-label="Jump to section">
+          {sectionStarts.map(s => <button key={s.i} className={timeline[index]?.section === timeline[s.i].section ? 'chip on' : 'chip'} onClick={() => goLine(s.i)}>{s.name}</button>)}
+        </nav>
+      </header>
+
+      <div className="stage-body">
+        {settings.stageMode === 'scroll' ? (
+          <div className="viewport" ref={viewport}>
+            <div className={`scroller ${smooth ? 'smooth' : ''}`} style={{ transform: `translateY(${-offset}px)`, fontSize: fs }}>
+              {timeline.map((t, i) => (
+                <div key={t.line.id} ref={el => { lineRefs.current[i] = el; }} className={`stage-line ${stateOf(i)}`} onClick={() => goLine(i)}>
+                  {(i === 0 || timeline[i - 1].section !== t.section) && sheet.sections[t.section].name && <div className="section-label">{sheet.sections[t.section].name}</div>}
+                  <SheetLine line={t.line} transpose={meta.transpose} simplify={meta.simplify} showChords={settings.showChords} fills={fillsFor(i)} state={stateOf(i)} />
+                </div>
+              ))}
+              <div className="end-space" />
+            </div>
+          </div>
+        ) : (
+          <div className="page-mode" aria-live="polite">
+            {cur && <>
+              {sheet.sections[cur.section].name && <div className="section-label">{sheet.sections[cur.section].name}</div>}
+              <div className="page-current" style={{ fontSize: fs * 1.25 }}>
+                <SheetLine line={cur.line} transpose={meta.transpose} simplify={meta.simplify} showChords={settings.showChords} fills={fillsFor(index)} state="current" />
+              </div>
+              {timeline.slice(index + 1, index + settings.pageLines).map(t => (
+                <div key={t.line.id} className="page-next" style={{ fontSize: fs * 0.6 }}>
+                  <SheetLine line={t.line} transpose={meta.transpose} simplify={meta.simplify} showChords={settings.showChords} state="next" />
+                </div>
+              ))}
+            </>}
+          </div>
+        )}
+
+        {settings.showDiagrams && curChord && (
+          <aside className="chord-panel" aria-label="Chord diagrams">
+            <ChordDiagram name={show(curChord)} shape={voicingFor(show(curChord), vctx)} size={190} capo={meta.capo} />
+            {nextChord && <div className="next-chord"><span className="muted small">next</span><ChordDiagram name={show(nextChord)} shape={voicingFor(show(nextChord), vctx)} size={110} /></div>}
+          </aside>
+        )}
+
+        {phase === 'counting' && <div className="count-in" aria-live="assertive">{Math.max(1, bpb - Math.ceil(countLeft) + 1)}</div>}
+        {panel === 'checklist' && <div className="overlay-panel"><Checklist tuning={meta.tuning} onClose={() => setPanel('none')} /></div>}
+      </div>
+
+      <footer className="stage-bottom controls">
+        <div className="row">
+          <button className="play" onClick={toggle} aria-label={phase === 'stopped' ? 'Play' : 'Pause'}>{phase === 'stopped' ? '▶' : '❚❚'}</button>
+          <button onClick={restart} title="Restart (R)">⟲</button>
+          <button onClick={() => goLine(index - 1)} aria-label="Previous line">◀</button>
+          <button onClick={() => goLine(index + 1)} aria-label="Next line">▶▏</button>
+          <span className="beats" aria-hidden="true">{Array.from({ length: bpb }, (_, b) => <i key={b} className={phase === 'playing' && auto && Math.floor(beatInLine % bpb) === b ? 'on' : ''} />)}</span>
+          <label className="toggle"><input type="checkbox" checked={!auto} onChange={e => { setAuto(!e.target.checked); stop(); }} /> Manual</label>
+        </div>
+        <div className="row">
+          <span className="stepper" title="Tempo (↑/↓)"><button onClick={() => setBpm(meta.bpm - 1)} aria-label="Slower">−</button><output>{meta.bpm} BPM</output><button onClick={() => setBpm(meta.bpm + 1)} aria-label="Faster">+</button></span>
+          <button onClick={tap}>Tap</button>
+          <label className="trim">Speed {Math.round(trim * 100)}%<input type="range" min={0.9} max={1.1} step={0.01} value={trim} onChange={e => setTrim(Number(e.target.value))} /></label>
+          <span className="stepper" title="Transpose (− / +)"><button onClick={() => transpose(-1)} aria-label="Transpose down">♭</button><output>Key {meta.transpose > 0 ? '+' : ''}{meta.transpose}</output><button onClick={() => transpose(1)} aria-label="Transpose up">♯</button></span>
+          {cur && <span className="stepper" title="Bars for this line"><button onClick={() => lineBars(-1)} aria-label="This line is shorter">−</button><output>{cur.bars} bar{cur.bars > 1 ? 's' : ''}</output><button onClick={() => lineBars(1)} aria-label="This line is longer">+</button></span>}
+        </div>
+        <div className="row">
+          {take ? <button className="rec on" onClick={endTake}>● End take</button> : <button className="rec" onClick={startTake}>● New take</button>}
+          <button onClick={() => setPanel(p => (p === 'checklist' ? 'none' : 'checklist'))}>Checklist</button>
+          <button onClick={() => void update({ stageMode: settings.stageMode === 'scroll' ? 'page' : 'scroll' })}>{settings.stageMode === 'scroll' ? 'Page mode' : 'Scroll mode'}</button>
+          {settings.stageMode === 'page' && <button onClick={() => void update({ pageLines: settings.pageLines === 2 ? 4 : 2 })}>{settings.pageLines} lines</button>}
+          <button onClick={() => void update({ showDiagrams: !settings.showDiagrams })}>{settings.showDiagrams ? 'Hide' : 'Show'} diagrams</button>
+          <label className="trim">Text<input type="range" min={28} max={140} value={fs} onChange={e => void update({ fontSize: Number(e.target.value) })} /></label>
+          <button onClick={() => void update({ theme: settings.theme === 'dark' ? 'light' : 'dark' })}>{settings.theme === 'dark' ? 'Light' : 'Dark'}</button>
+          <button onClick={fullscreen} title="Fullscreen (F)">⛶</button>
+        </div>
+      </footer>
+
+      {finished && <TakeDialog slug={slug} meta={meta} finished={finished} onDone={() => setFinished(null)} />}
+    </main>
+  );
+}
+

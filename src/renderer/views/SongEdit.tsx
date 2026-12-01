@@ -1,0 +1,179 @@
+import { useEffect, useMemo, useState } from 'react';
+import { chordsUsed, parseChordPro, serializeChordPro } from '../../shared/chordpro';
+import { simplifyChord, transposeChord } from '../../shared/chords';
+import { importSheet } from '../../shared/importer';
+import { LANGUAGES, newMeta, SPOTS, STATUSES, TIME_SIGNATURES, type Sheet, type SongMeta } from '../../shared/model';
+import { voicingFor } from '../../shared/voicings';
+import { api } from '../api';
+import { useApp } from '../App';
+import { ChordDiagram } from '../components/ChordDiagram';
+import { SheetLine } from '../components/SheetLine';
+
+export const TUNINGS: [string, string][] = [
+  ['E A D G B E', 'Standard'], ['Eb Ab Db Gb Bb Eb', 'Half step down'], ['D G C F A D', 'Whole step down'], ['D A D G B E', 'Drop D'],
+  ['D A D F# B E', 'D A D F# B E (How Low)'], ['D A D G A D', 'DADGAD'], ['D G D G B D', 'Open G'], ['D A D F# A D', 'Open D'],
+];
+
+/** Rewrite every chord in a sheet. */
+function mapChords(sheet: Sheet, f: (c: string) => string): Sheet {
+  return { ...sheet, sections: sheet.sections.map(s => ({ ...s, lines: s.lines.map(l => (l.kind === 'lyric' ? { ...l, segments: l.segments.map(g => (g.chord && g.chord !== 'N.C.' ? { ...g, chord: f(g.chord) } : g)) } : l)) })) };
+}
+
+export function SongEdit({ slug }: { slug: string | null }) {
+  const { go, settings } = useApp();
+  const [meta, setMeta] = useState<SongMeta>(() => ({ ...newMeta({ title: '' }), slug: '' }));
+  const [cho, setCho] = useState('');
+  const [paste, setPaste] = useState('');
+  const [link, setLink] = useState('');
+  const [msg, setMsg] = useState(''); const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => { if (slug) api.getSong(slug).then(s => { setMeta(s.meta); setCho(s.cho); }).catch(e => setError(String(e))); }, [slug]);
+
+  const sheet = useMemo(() => parseChordPro(cho), [cho]);
+  const set = <K extends keyof SongMeta>(k: K, v: SongMeta[K]) => setMeta(m => ({ ...m, [k]: v }));
+
+  function doImport(text: string) {
+    setError(''); setMsg('');
+    if (!text.trim()) { setError('Paste a chord sheet first.'); return; }
+    const s = importSheet(text);
+    const lines = s.sections.reduce((n, x) => n + x.lines.length, 0);
+    if (!lines) { setError('Nothing recognisable in that text.'); return; }
+    // Metadata found in the sheet fills empty or default fields.
+    setMeta(m => ({
+      ...m,
+      title: m.title || s.meta.title || '', artist: m.artist || s.meta.artist || '', key: s.meta.key ?? m.key,
+      capo: s.meta.capo ?? m.capo, tuning: s.meta.tuning ?? m.tuning, bpm: s.meta.bpm ?? m.bpm, timeSignature: s.meta.timeSignature ?? m.timeSignature,
+    }));
+    setCho(serializeChordPro({ ...s, meta: {} }));
+    setMsg(`Imported ${s.sections.length} section${s.sections.length === 1 ? '' : 's'}, ${lines} lines${s.meta.capo !== undefined ? `, capo ${s.meta.capo}` : ''}${s.meta.tuning ? `, tuning ${s.meta.tuning}` : ''}. Check the preview, fix anything in the ChordPro box, then Save.`);
+  }
+
+  async function fetchLink() {
+    setBusy(true); setError('');
+    try { const text = await api.fetchLink(link.trim()); setPaste(text); doImport(text); }
+    catch (e) { setError(`${e instanceof Error ? e.message : e} — copy the sheet from the page and paste it instead.`); }
+    finally { setBusy(false); }
+  }
+
+  async function save() {
+    setError('');
+    if (!meta.title.trim()) { setError('Give the song a title.'); return; }
+    setBusy(true);
+    try {
+      // The .cho carries the metadata as directives too (the .json is the source of truth).
+      const saved = await api.saveSong({ ...meta, title: meta.title.trim(), artist: meta.artist.trim() }, serializeChordPro({ ...sheet, meta: { title: meta.title.trim(), artist: meta.artist.trim(), key: meta.key || undefined, capo: meta.capo || undefined, tuning: meta.tuning, bpm: meta.bpm, timeSignature: meta.timeSignature } }));
+      setMeta(saved); setMsg('Saved.');
+      if (!slug) go({ name: 'edit', slug: saved.slug });
+    } catch (e) { setError(String(e)); } finally { setBusy(false); }
+  }
+
+  async function remove() {
+    if (!slug || !confirm(`Delete “${meta.title}”? Its takes file stays in the takes folder.`)) return;
+    await api.deleteSong(slug); go({ name: 'library' });
+  }
+
+  const rewrite = (f: (c: string) => string, note: string) => { setCho(serializeChordPro(mapChords(sheet, f))); setMsg(note); };
+  const moveCapo = (d: number) => {
+    const capo = Math.max(0, Math.min(12, meta.capo + d));
+    if (capo === meta.capo) return;
+    // Same sounding key: capo up one fret → shapes down one semitone.
+    rewrite(c => transposeChord(c, -(capo - meta.capo)), `Capo ${capo}: chord shapes moved so the song sounds in the same key.`);
+    set('capo', capo);
+  };
+
+  const chords = chordsUsed(sheet);
+  const ctx = { tuning: meta.tuning, chordsAreShapes: meta.chordsAreShapes, defines: sheet.defines };
+
+  return (
+    <main className="page edit">
+      <header className="topbar">
+        <button onClick={() => go({ name: 'library' })}>← Library</button>
+        <h1>{slug ? meta.title || 'Song' : 'New song'}</h1>
+        <div className="row">
+          {slug && <button onClick={() => go({ name: 'stage', slug })}>▶ Stage</button>}
+          <button className="primary" disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : 'Save'}</button>
+        </div>
+      </header>
+      {error && <p className="error" role="alert">{error}</p>}
+      {msg && <p className="note" role="status">{msg}</p>}
+
+      <section className="meta-grid">
+        <label>Title<input value={meta.title} onChange={e => set('title', e.target.value)} /></label>
+        <label>Artist<input value={meta.artist} onChange={e => set('artist', e.target.value)} /></label>
+        <label>Key<input value={meta.key} onChange={e => set('key', e.target.value)} placeholder="e.g. Am" /></label>
+        <label>Tuning
+          <select value={TUNINGS.some(t => t[0] === meta.tuning) ? meta.tuning : 'custom'} onChange={e => e.target.value !== 'custom' && set('tuning', e.target.value)}>
+            {TUNINGS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}<option value="custom">Custom…</option>
+          </select>
+          <input value={meta.tuning} onChange={e => set('tuning', e.target.value)} aria-label="Tuning, low to high" />
+        </label>
+        <label>Capo
+          <span className="stepper"><button onClick={() => set('capo', Math.max(0, meta.capo - 1))}>−</button><output>{meta.capo}</output><button onClick={() => set('capo', Math.min(12, meta.capo + 1))}>+</button></span>
+          <span className="row small"><button className="small" onClick={() => moveCapo(-1)}>Capo −1, keep key</button><button className="small" onClick={() => moveCapo(1)}>Capo +1, keep key</button></span>
+        </label>
+        <label>Transpose (display)
+          <span className="stepper"><button onClick={() => set('transpose', meta.transpose - 1)} aria-label="Transpose down">−</button><output>{meta.transpose > 0 ? '+' : ''}{meta.transpose}</output><button onClick={() => set('transpose', meta.transpose + 1)} aria-label="Transpose up">+</button></span>
+          <span className="row small">
+            <button className="small" disabled={!meta.transpose} onClick={() => { rewrite(c => transposeChord(c, meta.transpose), `Chords in the sheet moved ${meta.transpose > 0 ? 'up' : 'down'} ${Math.abs(meta.transpose)}.`); set('transpose', 0); }}>Write into sheet</button>
+            <button className="small" disabled={!meta.transpose} onClick={() => set('transpose', 0)}>Reset</button>
+          </span>
+        </label>
+        <label className="check"><input type="checkbox" checked={meta.simplify} onChange={e => set('simplify', e.target.checked)} /><span>Simplify chords (Fm9 → Fm)</span>
+          <button className="small" onClick={() => rewrite(simplifyChord, 'Chords in the sheet simplified.')}>Simplify the sheet itself</button>
+        </label>
+        <label className="check"><input type="checkbox" checked={meta.chordsAreShapes} onChange={e => set('chordsAreShapes', e.target.checked)} /><span>Chord names are the shapes I play (detuned songs)</span></label>
+        <label>BPM<input type="number" min={30} max={240} value={meta.bpm} onChange={e => set('bpm', Number(e.target.value) || 80)} /></label>
+        <label>Time<select value={meta.timeSignature} onChange={e => set('timeSignature', e.target.value as SongMeta['timeSignature'])}>{TIME_SIGNATURES.map(t => <option key={t}>{t}</option>)}</select></label>
+        <label>Status<select value={meta.status} onChange={e => set('status', e.target.value as SongMeta['status'])}>{STATUSES.map(t => <option key={t}>{t}</option>)}</select></label>
+        <label>Language<select value={meta.language} onChange={e => set('language', e.target.value as SongMeta['language'])}>{LANGUAGES.map(t => <option key={t}>{t}</option>)}</select></label>
+        <label>Recording spot<input list="spots" value={meta.spot} onChange={e => set('spot', e.target.value)} /><datalist id="spots">{SPOTS.map(s => <option key={s} value={s} />)}</datalist></label>
+        <label className="wide">Notes<textarea rows={2} value={meta.notes} onChange={e => set('notes', e.target.value)} /></label>
+      </section>
+
+      <section className="import panel">
+        <h3>Import a chord sheet</h3>
+        <p className="muted small">Paste a sheet copied from any chord site (chords above lyrics, [Verse] headers, tabs, Capo/Tuning lines) or ChordPro. It replaces the sheet below.</p>
+        <textarea className="mono" rows={7} value={paste} onChange={e => setPaste(e.target.value)} placeholder="Paste here…" aria-label="Paste a chord sheet" />
+        <div className="row">
+          <button className="primary" onClick={() => doImport(paste)}>Convert to ChordPro</button>
+          {settings.linkImport && <>
+            <input value={link} onChange={e => setLink(e.target.value)} placeholder="…or one song’s page link" aria-label="Song page link" />
+            <button disabled={busy || !link.trim()} onClick={() => void fetchLink()}>Fetch</button>
+          </>}
+        </div>
+      </section>
+
+      <section className="split">
+        <div>
+          <h3>ChordPro <span className="muted small">(saved as songs/{meta.slug || '…'}.cho)</span></h3>
+          <textarea className="mono cho" value={cho} onChange={e => setCho(e.target.value)} spellCheck={false} aria-label="ChordPro sheet" />
+        </div>
+        <div>
+          <h3>Preview</h3>
+          <div className="preview">
+            {sheet.sections.map((s, i) => (
+              <div key={i} className="preview-section">
+                {s.name && <h4>{s.name}</h4>}
+                {s.lines.map(l => <SheetLine key={l.id} line={l} transpose={meta.transpose} simplify={meta.simplify} showChords />)}
+              </div>
+            ))}
+            {!sheet.sections.length && <p className="muted">Paste a sheet above, or type ChordPro on the left: <code>[Am]Hello [G]world</code>.</p>}
+          </div>
+        </div>
+      </section>
+
+      {chords.length > 0 && (
+        <section className="panel">
+          <h3>Chords in this song <span className="muted small">(shapes for {meta.tuning}{meta.capo ? `, relative to capo ${meta.capo}` : ''})</span></h3>
+          <div className="diagram-row">
+            {chords.map(c => { const d = (meta.simplify ? simplifyChord(transposeChord(c, meta.transpose)) : transposeChord(c, meta.transpose)); return <ChordDiagram key={c} name={d} shape={voicingFor(d, ctx)} size={110} />; })}
+          </div>
+          <p className="muted small">Custom shape: add a line like <code>{'{define: F9 base-fret 1 frets 1 x 3 2 1 3}'}</code> to the sheet.</p>
+        </section>
+      )}
+
+      {slug && <p><button className="danger" onClick={() => void remove()}>Delete song</button></p>}
+    </main>
+  );
+}
