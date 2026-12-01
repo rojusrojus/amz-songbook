@@ -122,3 +122,23 @@ describe('transpose and simplify', () => {
     expect(displayChord('Fm9', 2, true)).toBe('Gm');
   });
 });
+
+describe('link import helpers', async () => {
+  const { parseSearch, extractSheet, decodeEntities } = await import('../src/main/linkImport');
+  const store = (data: unknown) => `<div class="js-store" data-content="${JSON.stringify(data).replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"></div>`;
+  it('parses search results, chords first, and decodes names', () => {
+    const html = store({ store: { page: { data: { results: [
+      { type: 'Tabs', song_name: 'Made Up', artist_name: 'Jos&eacute; Test', version: 1, rating: 4.5, votes: 90, tab_url: 'https://tabs.ultimate-guitar.com/tab/1' },
+      { type: 'Chords', song_name: 'Made Up', artist_name: 'Jos&eacute; Test', version: 2, rating: 4.14, votes: 7, tab_url: 'https://tabs.ultimate-guitar.com/tab/2' },
+      { type: 'Pro', song_name: 'x', tab_url: 'https://www.ultimate-guitar.com/pro/' },
+    ] } } } });
+    const r = parseSearch(html);
+    expect(r.map(x => x.url)).toEqual(['https://tabs.ultimate-guitar.com/tab/2', 'https://tabs.ultimate-guitar.com/tab/1']);
+    expect(r[0]).toMatchObject({ artist: 'José Test', rating: 4.1, votes: 7 });
+  });
+  it('extracts the sheet text from a page', () => {
+    const html = store({ store: { page: { data: { tab_view: { wiki_tab: { content: '[Verse]\r\n[ch]Am[/ch]\r\nmade up words' } } } } } });
+    expect(extractSheet(html)).toContain('[ch]Am[/ch]');
+    expect(decodeEntities('Gonz&aacute;lez &amp; Co')).toBe('González & Co');
+  });
+});

@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Api } from '../shared/api';
 import { slugify, type Settings, type SongMeta, type Take } from '../shared/model';
-import { fetchSheet } from './linkImport';
+import { fetchSheet, searchChords } from './linkImport';
 import { seed } from './seed';
 import { ShareServer } from './share';
 import { SettingsFile, Store } from './storage';
@@ -70,6 +70,10 @@ const handlers: Api = {
   async fetchLink(url) {
     if (!settingsFile.read().linkImport) throw new Error('Link import is off. Turn it on in Settings, or paste the sheet.');
     return fetchSheet(url);
+  },
+  async searchChords(q, want) {
+    if (!settingsFile.read().linkImport) throw new Error('Link import is off. Turn it on in Settings, or paste the sheet.');
+    return searchChords(q, want);
   },
   async exportTakes() {
     const r = await dialog.showSaveDialog(win!, { defaultPath: join(app.getPath('documents'), 'AMZ takes.csv'), filters: [{ name: 'CSV', extensions: ['csv'] }] });

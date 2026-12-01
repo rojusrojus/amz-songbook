@@ -77,6 +77,9 @@ label.check input, label.toggle input { min-height: 0; width: 20px; height: 20px
 .stepper button { border: none; border-radius: 0; min-width: 40px; }
 .stepper output { padding: 0 12px; min-width: 64px; text-align: center; color: var(--text); font-variant-numeric: tabular-nums; }
 .import .row input { flex: 1; min-width: 200px; }
+.find .row input { flex: 1; min-width: 220px; }
+.results { list-style: none; padding: 0; margin: 10px 0; display: grid; gap: 6px; }
+.results li { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
 .split { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .split h3 { margin: 10px 0; }
 .cho { height: 520px; }

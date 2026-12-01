@@ -15,6 +15,7 @@ export interface Api {
   saveSettings(patch: Partial<Settings>): Promise<Settings>;
   shareInfo(): Promise<ShareInfo>;
   fetchLink(url: string): Promise<string>;
+  searchChords(query: string, want?: { title: string; artist: string }): Promise<{ title: string; artist: string; type: string; version: number; rating: number; votes: number; url: string }[]>;
   // Desktop only:
   exportTakes(): Promise<string | null>;
   chooseDataDir(): Promise<Settings>;

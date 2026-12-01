@@ -20,13 +20,15 @@ function mapChords(sheet: Sheet, f: (c: string) => string): Sheet {
 }
 
 export function SongEdit({ slug }: { slug: string | null }) {
-  const { go, settings } = useApp();
+  const { go, settings, update } = useApp();
   const [meta, setMeta] = useState<SongMeta>(() => ({ ...newMeta({ title: '' }), slug: '' }));
   const [cho, setCho] = useState('');
   const [paste, setPaste] = useState('');
   const [link, setLink] = useState('');
   const [msg, setMsg] = useState(''); const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [results, setResults] = useState<Awaited<ReturnType<typeof api.searchChords>> | null>(null);
+  const [query, setQuery] = useState('');
 
   useEffect(() => { if (slug) api.getSong(slug).then(s => { setMeta(s.meta); setCho(s.cho); }).catch(e => setError(String(e))); }, [slug]);
 
@@ -47,6 +49,22 @@ export function SongEdit({ slug }: { slug: string | null }) {
     }));
     setCho(serializeChordPro({ ...s, meta: {} }));
     setMsg(`Imported ${s.sections.length} section${s.sections.length === 1 ? '' : 's'}, ${lines} lines${s.meta.capo !== undefined ? `, capo ${s.meta.capo}` : ''}${s.meta.tuning ? `, tuning ${s.meta.tuning}` : ''}. Check the preview, fix anything in the ChordPro box, then Save.`);
+  }
+
+  async function findChords() {
+    const q = (query || `${meta.title} ${meta.artist}`).trim();
+    if (!q) { setError('Type a title and artist first.'); return; }
+    setBusy(true); setError(''); setResults(null);
+    try { const r = await api.searchChords(q, query ? undefined : { title: meta.title, artist: meta.artist }); setResults(r); if (!r.length) setError(`Nothing found for “${q}”. Try other words, or use the Ultimate Guitar ↗ button in the Library and paste.`); }
+    catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    finally { setBusy(false); }
+  }
+
+  async function importFrom(url: string) {
+    setBusy(true); setError('');
+    try { const text = await api.fetchLink(url); setPaste(text); doImport(text); setResults(null); }
+    catch (e) { setError(`${e instanceof Error ? e.message : e} — copy the sheet from the page and paste it instead.`); }
+    finally { setBusy(false); }
   }
 
   async function fetchLink() {
@@ -133,6 +151,25 @@ export function SongEdit({ slug }: { slug: string | null }) {
 
       <section className="import panel">
         <h3>Import a chord sheet</h3>
+        {settings.linkImport ? (
+          <div className="find">
+            <div className="row">
+              <input value={query} onChange={e => setQuery(e.target.value)} placeholder={`${meta.title} ${meta.artist}`.trim() || 'title + artist'} aria-label="Search for chords" onKeyDown={e => e.key === 'Enter' && void findChords()} />
+              <button className="primary" disabled={busy} onClick={() => void findChords()}>{busy && !results ? 'Searching…' : 'Find chords'}</button>
+            </div>
+            {results && results.length > 0 && (
+              <ul className="results">
+                {results.slice(0, 10).map(r => (
+                  <li key={r.url}>
+                    <span><strong>{r.title}</strong> · {r.artist} <span className="muted small">· {r.type} v{r.version} · ★ {r.rating || '–'} ({r.votes} votes)</span></span>
+                    <button className="small" disabled={busy} onClick={() => void importFrom(r.url)}>Import</button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="muted small">Fetches one page from Ultimate Guitar when you press Import. Pick the version with the most votes; check the preview before saving.</p>
+          </div>
+        ) : <p className="small">Want the app to search for you? <button className="link" onClick={() => void update({ linkImport: true })}>Turn on link import</button> (fetches one song page when you ask).</p>}
         <p className="muted small">Paste a sheet copied from any chord site (chords above lyrics, [Verse] headers, tabs, Capo/Tuning lines) or ChordPro. It replaces the sheet below.</p>
         <textarea className="mono" rows={7} value={paste} onChange={e => setPaste(e.target.value)} placeholder="Paste here…" aria-label="Paste a chord sheet" />
         <div className="row">
