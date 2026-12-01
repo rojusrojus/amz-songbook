@@ -71,6 +71,7 @@ export interface Settings {
   click: boolean; // metronome on/off
   clickVolume: number; // 0..1
   flash: boolean; // the stage frame flashes with the beat
+  fill: boolean; // karaoke fill across the active line (separate from auto-scroll)
   autoTake: boolean;
   linkImport: boolean;
   share: boolean;

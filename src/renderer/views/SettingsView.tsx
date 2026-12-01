@@ -61,6 +61,7 @@ export function SettingsView() {
           <label className="check"><input type="checkbox" checked={s.showDiagrams} onChange={e => void update({ showDiagrams: e.target.checked })} /> Show chord diagrams</label>
           <label className="check"><input type="checkbox" checked={s.countIn} onChange={e => void update({ countIn: e.target.checked })} /> One-bar count-in</label>
           <label className="check"><input type="checkbox" checked={s.click} onChange={e => void update({ click: e.target.checked })} /> Metronome click (M on the stage mutes it)</label>
+          <label className="check"><input type="checkbox" checked={s.fill} onChange={e => void update({ fill: e.target.checked })} /> Lyrics fill (karaoke highlight on the active line; scrolling works either way)</label>
           <label className="check"><input type="checkbox" checked={s.flash} onChange={e => void update({ flash: e.target.checked })} /> Beat flash (the stage frame flashes on every beat, stronger on beat 1)</label>
           <label>Metronome volume<input type="range" min={0.05} max={1} step={0.05} value={s.clickVolume ?? 0.6} onChange={e => void update({ clickVolume: Number(e.target.value) })} /></label>
           <label className="check"><input type="checkbox" checked={s.autoTake} onChange={e => void update({ autoTake: e.target.checked })} /> Start a take when I press Play from the top</label>

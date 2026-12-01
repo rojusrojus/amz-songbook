@@ -329,7 +329,7 @@ export function Stage({ slug }: { slug: string }) {
   if (error) return <main className="page"><p className="error">{error}</p><button onClick={() => go({ name: 'library' })}>← Library</button></main>;
   if (!meta) return <main className="stage"><p className="muted">Loading…</p></main>;
 
-  const fillsFor = (i: number) => (i === index && auto && phase !== 'stopped' ? segmentFills(timeline[i], phase === 'counting' ? 0 : beatInLine) : undefined);
+  const fillsFor = (i: number) => (i === index && auto && settings.fill && phase !== 'stopped' ? segmentFills(timeline[i], phase === 'counting' ? 0 : beatInLine) : undefined);
   const stateOf = (i: number) => (i < index ? 'past' : i === index ? 'current' : i === index + 1 ? 'next' : 'future');
 
   // Chords: current (at the playhead) and next.
@@ -440,7 +440,8 @@ export function Stage({ slug }: { slug: string }) {
       <footer className="stage-bottom controls">
         {more && (
           <div className="more-panel" role="group" aria-label="More controls">
-            <label className="toggle"><input type="checkbox" checked={!auto} onChange={e => { setAuto(!e.target.checked); stop(); }} /> Manual</label>
+            <label className="toggle" title="Lines move with the tempo; off: move them yourself with → / the pedal"><input type="checkbox" checked={auto} onChange={e => { setAuto(e.target.checked); stop(); }} /> Auto-scroll</label>
+            <label className="toggle" title="Karaoke highlight across the active line"><input type="checkbox" checked={settings.fill} onChange={e => void update({ fill: e.target.checked })} /> Lyrics fill</label>
             <button onClick={tap}>Tap tempo</button>
             <button className={settings.flash ? 'on' : ''} aria-pressed={settings.flash} onClick={() => void update({ flash: !settings.flash })}>Beat flash</button>
             {settings.click && <label className="trim" title="Metronome volume">Vol<input type="range" min={0.05} max={1} step={0.05} value={settings.clickVolume ?? 0.6} onChange={e => void update({ clickVolume: Number(e.target.value) })} aria-label="Metronome volume" /></label>}
