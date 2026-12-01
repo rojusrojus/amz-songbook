@@ -8,6 +8,7 @@ export function SettingsView() {
   const { settings: s, update, go } = useApp();
   const [share, setShare] = useState<ShareInfo | null>(null);
   const [busy, setBusy] = useState(false);
+  const [bigQr, setBigQr] = useState(false);
 
   useEffect(() => { void api.shareInfo().then(setShare); }, [s.share]);
 
@@ -36,11 +37,14 @@ export function SettingsView() {
         <p className="muted small">Works only while this app is open. Anyone on your home Wi-Fi can open it; turn it off on other networks.</p>
         {share?.error && <p className="error">{share.error}</p>}
         {share?.on && <div className="share">
-          {share.qr && <img src={share.qr} alt="QR code for the songbook address" width={200} height={200} />}
+          {share.qr && <div className="qr-box">
+            <img src={share.qr} alt="QR code for the songbook address" width={260} height={260} />
+            <button className="small" onClick={() => setBigQr(true)}>Show large QR</button>
+          </div>}
           <div>
             {share.urls.map(u => <p key={u}><code className="big">{u}</code></p>)}
             {!share.urls.length && <p className="error">No network address found. Is Wi-Fi on?</p>}
-            <p className="small">On the iPad: scan the code with the Camera, open in Safari, then Share → Add to Home Screen.
+            <p className="small">On the iPad: open the Camera, point it at the code from about 30 cm, and tap the yellow link that appears (it does not open by itself). Or type the address above into Safari. Then Share → Add to Home Screen.
               Safari can’t keep the screen awake over home Wi-Fi, so set Settings → Display &amp; Brightness → Auto-Lock → Never while you record.</p>
           </div>
         </div>}
@@ -71,6 +75,13 @@ export function SettingsView() {
       </section>
 
       <Checklist />
+      {bigQr && share?.qr && (
+        <div className="qr-full" role="dialog" aria-label="Large QR code" onClick={() => setBigQr(false)}>
+          <img src={share.qr} alt="QR code for the songbook address" />
+          <p><code className="big">{share.urls[0]}</code></p>
+          <button onClick={() => setBigQr(false)}>Close</button>
+        </div>
+      )}
     </main>
   );
 }

@@ -64,7 +64,8 @@ export class ShareServer {
   async info(error?: string): Promise<ShareInfo> {
     if (!this.server) return { on: false, urls: [], qr: null, error };
     const urls = lanAddresses().map(a => `http://${a}:${this.port}/`);
-    const qr = urls[0] ? await QRCode.toDataURL(urls[0], { margin: 1, width: 320 }) : null;
+    // Standard 4-module quiet zone and medium error correction: easier for a camera to lock on to a screen.
+    const qr = urls[0] ? await QRCode.toDataURL(urls[0], { margin: 4, width: 640, errorCorrectionLevel: 'M', color: { dark: '#000000', light: '#ffffff' } }) : null;
     return { on: true, urls, qr, error };
   }
 }

@@ -209,7 +209,11 @@ table.takes { width: 100%; border-collapse: collapse; }
 .rating .keeper { background: var(--keeper); color: #1a1406; border-color: var(--keeper); }
 .rating .flubbed { color: var(--bad); }
 .share { display: flex; gap: 20px; align-items: flex-start; flex-wrap: wrap; }
-.share img { background: #fff; border-radius: 10px; padding: 8px; }
+.share img { background: #fff; border-radius: 10px; display: block; image-rendering: pixelated; }
+.qr-box { display: grid; gap: 8px; justify-items: center; }
+.qr-full { position: fixed; inset: 0; z-index: 30; background: #fff; color: #111; display: grid; place-items: center; align-content: center; gap: 16px; padding: 20px; }
+.qr-full img { width: min(80vh, 90vw); height: auto; image-rendering: pixelated; }
+.qr-full button { background: #eee; color: #111; border-color: #ccc; }
 
 /* iPad / phone */
 @media (max-width: 760px) {
