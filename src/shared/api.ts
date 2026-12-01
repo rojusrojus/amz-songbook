@@ -27,4 +27,5 @@ export interface Api {
 
 export const REMOTE_METHODS: (keyof Api)[] = [
   'listSongs', 'getSong', 'saveSong', 'deleteSong', 'listTakes', 'saveTakes', 'allTakesCsv', 'getSettings', 'saveSettings', 'shareInfo',
+  'searchChords', 'fetchLink', // so the iPad can find and import chords too (public sites only, see linkImport.ts)
 ];

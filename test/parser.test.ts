@@ -194,3 +194,13 @@ describe('chord charts and bracketed lines', () => {
     expect(s.sections[0].lines.map(l => l.kind)).toEqual(['lyric', 'comment', 'lyric', 'comment']);
   });
 });
+
+describe('link import only reaches public pages', async () => {
+  const { isPublicHost, fetchSheet } = await import('../src/main/linkImport');
+  it('refuses the Mac, the router and the home network', async () => {
+    for (const h of ['localhost', '127.0.0.1', '10.0.0.1', '192.168.1.20', '172.20.0.5', '169.254.1.1', 'my-mac.local', 'router', '[::1]', 'fd00::1'])
+      expect(isPublicHost(h), h).toBe(false);
+    for (const h of ['tabs.ultimate-guitar.com', 'www.google.com', '8.8.8.8']) expect(isPublicHost(h), h).toBe(true);
+    await expect(fetchSheet('http://10.0.0.1/admin')).rejects.toThrow(/public/);
+  });
+});

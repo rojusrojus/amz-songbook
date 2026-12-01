@@ -64,10 +64,34 @@ export async function searchChords(query: string, want?: { title: string; artist
   return found.map((r, i) => ({ r, i, s: score(r) })).sort((a, b) => b.s - a.s || a.i - b.i).map(x => x.r);
 }
 
+/** Only public web pages: never the Mac itself, the router or other devices on the home network. */
+export function isPublicHost(host: string): boolean {
+  const h = host.toLowerCase().replace(/^\[|\]$/g, '');
+  if (h === 'localhost' || h.endsWith('.local') || h.endsWith('.localhost') || h.endsWith('.internal') || h.endsWith('.lan') || h.endsWith('.home')) return false;
+  if (!h.includes('.') && !h.includes(':')) return false; // bare names resolve on the local network
+  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
+  if (v4) {
+    const [a, b] = [Number(v4[1]), Number(v4[2])];
+    return !(a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224);
+  }
+  if (h.includes(':')) return !(h === '::1' || h.startsWith('fe80') || h.startsWith('fc') || h.startsWith('fd') || h === '::' || h.startsWith('::ffff:'));
+  return true;
+}
+
 export async function fetchSheet(url: string): Promise<string> {
   const u = new URL(url);
   if (!/^https?:$/.test(u.protocol)) throw new Error('Only http(s) links.');
-  const res = await fetch(u, { headers: { 'user-agent': 'Mozilla/5.0 (Macintosh) AMZ-Songbook/1.0', accept: 'text/html' }, redirect: 'follow', signal: AbortSignal.timeout(15000) });
+  if (!isPublicHost(u.hostname)) throw new Error('Only public web pages can be imported.');
+  // Follow redirects ourselves so a public page can't bounce the fetch into the home network.
+  let res: Response; let at = u;
+  for (let hop = 0; ; hop++) {
+    res = await fetch(at, { headers: { 'user-agent': 'Mozilla/5.0 (Macintosh) AMZ-Songbook/1.0', accept: 'text/html' }, redirect: 'manual', signal: AbortSignal.timeout(15000) });
+    const loc = res.headers.get('location');
+    if (res.status < 300 || res.status >= 400 || !loc) break;
+    if (hop >= 5) throw new Error('Too many redirects.');
+    at = new URL(loc, at);
+    if (!/^https?:$/.test(at.protocol) || !isPublicHost(at.hostname)) throw new Error('Only public web pages can be imported.');
+  }
   if (!res.ok) throw new Error(`The page answered ${res.status}. Paste the sheet instead.`);
   const sheet = extractSheet(await res.text());
   if (!sheet) throw new Error('No chord sheet found on that page. Copy the sheet and paste it instead.');
