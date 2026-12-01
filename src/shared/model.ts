@@ -55,7 +55,7 @@ export interface Take {
   note: string;
 }
 
-export interface SongSummary { meta: SongMeta; takes: number; best: Take | null }
+export interface SongSummary { meta: SongMeta; takes: number; best: Take | null; hasSheet: boolean }
 
 export interface ChecklistItem { id: string; text: string; done: boolean }
 export interface Settings {

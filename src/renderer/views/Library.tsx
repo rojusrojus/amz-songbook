@@ -66,7 +66,7 @@ export function Library() {
       {error && <p className="error">{error}</p>}
       {!songs ? <p className="muted">Loading…</p> : !shown.length ? <p className="muted">No songs here yet.</p> : (
         <ul className="song-grid">
-          {shown.map(({ meta: m, takes, best }) => (
+          {shown.map(({ meta: m, takes, best, hasSheet }) => (
             <li key={m.slug} className="song-card">
               <div className="song-head">
                 <div><h2>{m.title}</h2><p className="muted">{m.artist}</p></div>
@@ -82,9 +82,11 @@ export function Library() {
               </p>
               <p className="small">{takes ? `${takes} take${takes > 1 ? 's' : ''}` : 'No takes yet'}
                 {best && <> · best: <strong>take {best.take}</strong> {best.rating === 'keeper' ? '★' : '(OK)'} {formatDuration(best.durationSec)}, {best.start.slice(0, 16).replace('T', ' ')}</>}</p>
+              {!hasSheet && <p className="small note">No chord sheet yet: paste one in Edit to play it on the stage.</p>}
               <div className="row">
-                <button className="primary" onClick={() => go({ name: 'stage', slug: m.slug })}>▶ Stage</button>
-                <button onClick={() => go({ name: 'edit', slug: m.slug })}>Edit</button>
+                {hasSheet ? <button className="primary" onClick={() => go({ name: 'stage', slug: m.slug })}>▶ Stage</button>
+                  : <button className="primary" onClick={() => go({ name: 'edit', slug: m.slug })}>+ Add sheet</button>}
+                <button onClick={() => go({ name: hasSheet ? 'edit' : 'stage', slug: m.slug })}>{hasSheet ? 'Edit' : '▶ Stage'}</button>
                 <button onClick={() => go({ name: 'takes', slug: m.slug })}>Takes</button>
               </div>
             </li>

@@ -123,6 +123,8 @@ label.check input, label.toggle input { min-height: 0; width: 20px; height: 20px
 .sheet-line.current:not(:has(.lyr-fill)) .lyr-base { color: var(--text); }
 .section-label { font-size: max(14px, .26em); text-transform: uppercase; letter-spacing: .12em; color: var(--accent); margin: .8em 0 .2em; font-weight: 700; }
 .end-space { height: 70vh; }
+.empty-stage { margin: auto; max-width: 560px; text-align: center; padding: 24px; }
+.empty-stage h2 { margin: 0 0 8px; }
 .page-mode { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 0 5vw 6vh; overflow: hidden; }
 .page-current { font-weight: 600; margin-bottom: .4em; }
 .page-current .lyr-base { color: color-mix(in srgb, var(--text) 45%, transparent); }

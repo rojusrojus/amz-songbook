@@ -35,7 +35,9 @@ export class Store {
     return readdirSync(this.songsDir).filter(f => f.endsWith('.json')).map(f => {
       const meta = this.readMeta(f.slice(0, -5));
       const takes = this.listTakes(meta.slug);
-      return { meta, takes: takes.length, best: bestTake(takes) };
+      const cho = join(this.songsDir, `${meta.slug}.cho`);
+      const hasSheet = existsSync(cho) && /\S/.test(readFileSync(cho, 'utf8').replace(/^\s*\{[^}]*\}\s*$/gm, ''));
+      return { meta, takes: takes.length, best: bestTake(takes), hasSheet };
     }).sort((a, b) => a.meta.title.localeCompare(b.meta.title));
   }
 

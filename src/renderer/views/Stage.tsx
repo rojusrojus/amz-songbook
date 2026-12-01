@@ -185,7 +185,13 @@ export function Stage({ slug }: { slug: string }) {
       </header>
 
       <div className="stage-body">
-        {settings.stageMode === 'scroll' ? (
+        {!timeline.length ? (
+          <div className="empty-stage">
+            <h2>No chord sheet for “{meta.title}” yet</h2>
+            <p className="muted">Find the chords (Library → search), copy the sheet, then paste it here. Play starts once the song has lines.</p>
+            <button className="primary" onClick={() => go({ name: 'edit', slug })}>+ Add the chord sheet</button>
+          </div>
+        ) : settings.stageMode === 'scroll' ? (
           <div className="viewport" ref={viewport}>
             <div className={`scroller ${smooth ? 'smooth' : ''}`} style={{ transform: `translateY(${-offset}px)`, fontSize: fs }}>
               {timeline.map((t, i) => (
@@ -226,7 +232,7 @@ export function Stage({ slug }: { slug: string }) {
 
       <footer className="stage-bottom controls">
         <div className="row">
-          <button className="play" onClick={toggle} aria-label={phase === 'stopped' ? 'Play' : 'Pause'}>{phase === 'stopped' ? '▶' : '❚❚'}</button>
+          <button className="play" disabled={!timeline.length} onClick={toggle} aria-label={phase === 'stopped' ? 'Play' : 'Pause'}>{phase === 'stopped' ? '▶' : '❚❚'}</button>
           <button onClick={restart} title="Restart (R)">⟲</button>
           <button onClick={() => goLine(index - 1)} aria-label="Previous line">◀</button>
           <button onClick={() => goLine(index + 1)} aria-label="Next line">▶▏</button>
