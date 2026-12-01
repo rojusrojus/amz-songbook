@@ -1,6 +1,6 @@
 // End-to-end smoke test of the built app (npm run smoke). Uses a temporary songs folder.
 import { _electron as electron } from 'playwright-core';
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
@@ -10,6 +10,8 @@ const data = mkdtempSync(join(tmpdir(), 'amz-data-'));
 const user = mkdtempSync(join(tmpdir(), 'amz-user-'));
 const shots = process.env.SHOTS || tmpdir();
 const env = { ...process.env, AMZ_DATA_DIR: data, AMZ_USER_DATA: user };
+// Its own share port, so a running copy of the app (sharing on 4747) doesn't get in the way.
+writeFileSync(join(user, 'settings.json'), JSON.stringify({ sharePort: 4799 }));
 const errors = [];
 
 async function launch() {
