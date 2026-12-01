@@ -11,9 +11,11 @@ export interface TimedLine {
   index: number; // in the flat list of playable lines
   section: number;
   line: PlayLine;
-  bars: number;
+  bars: number; // sung bars (the karaoke fill runs over these)
+  rest: number; // bars of vocal pause after the line (the line waits; the click goes on)
   startBeat: number;
-  beats: number;
+  beats: number; // whole line: sung + rest
+  singBeats: number;
   /** Beat (from the line start) at which each segment's chord starts; null for text before the first chord. */
   segmentBeats: (number | null)[];
 }
@@ -27,23 +29,37 @@ export function lineBars(line: PlayLine, overrides: Record<string, number>): num
   const o = overrides[line.id] ?? line.bars;
   if (o && o > 0) return o;
   if (line.kind === 'tab') return 4;
-  return chordCount(line) || 2;
+  const chords = chordCount(line);
+  // A chord-only line (intro, instrumental) marked "x2" plays that many times.
+  if (chords && line.kind === 'lyric' && line.segments.every(s => /^\s*(\(?x\s*\d{1,2}\)?|\d{1,2}\s*x)?\s*$/i.test(s.text))) {
+    const rep = /x\s*(\d{1,2})|(\d{1,2})\s*x/i.exec(line.segments.map(s => s.text).join(' '));
+    if (rep) return chords * Math.max(1, Number(rep[1] ?? rep[2]));
+  }
+  return chords || 2;
 }
 
-export function buildTimeline(sections: Section[], meta: Pick<SongMeta, 'timeSignature' | 'barOverrides'>): TimedLine[] {
+/** Rest bars after a line (a vocal pause): song metadata → {rest:n} in the sheet → none. */
+export function lineRest(line: PlayLine, rests: Record<string, number> | undefined): number {
+  const r = rests?.[line.id] ?? (line as { rest?: number }).rest;
+  return r && r > 0 ? r : 0;
+}
+
+export function buildTimeline(sections: Section[], meta: Pick<SongMeta, 'timeSignature' | 'barOverrides'> & { restOverrides?: Record<string, number> }): TimedLine[] {
   const bpb = beatsPerBar(meta.timeSignature);
   const out: TimedLine[] = [];
   let beat = 0;
   sections.forEach((s, si) => s.lines.forEach(l => {
     if (l.kind === 'comment') return;
     const bars = lineBars(l, meta.barOverrides);
-    const beats = bars * bpb;
+    const rest = lineRest(l, meta.restOverrides);
+    const singBeats = bars * bpb;
+    const beats = (bars + rest) * bpb;
     const n = chordCount(l);
     let k = 0;
     const segmentBeats = l.kind === 'lyric'
-      ? l.segments.map(seg => (seg.chord !== undefined ? (beats * k++) / n : null))
+      ? l.segments.map(seg => (seg.chord !== undefined ? (singBeats * k++) / n : null))
       : [];
-    out.push({ index: out.length, section: si, line: l, bars, startBeat: beat, beats, segmentBeats });
+    out.push({ index: out.length, section: si, line: l, bars, rest, startBeat: beat, beats, singBeats, segmentBeats });
     beat += beats;
   }));
   return out;
@@ -61,11 +77,11 @@ export function chordTimes(t: TimedLine, bpm: number, trim = 1): number[] {
  * left edge as a fraction of the line width. The fill reaches a chord's segment exactly when that chord starts.
  */
 export function fillFraction(t: TimedLine, beat: number, segmentX: number[]): number {
-  const b = Math.max(0, Math.min(beat, t.beats));
+  const b = Math.max(0, Math.min(beat, t.singBeats));
   const pts: [number, number][] = [];
   t.segmentBeats.forEach((sb, i) => { if (sb !== null) pts.push([sb, segmentX[i] ?? 0]); });
-  if (!pts.length) return b / t.beats;
-  pts.push([t.beats, 1]);
+  if (!pts.length) return b / t.singBeats;
+  pts.push([t.singBeats, 1]);
   if (b <= pts[0][0]) return pts[0][1];
   for (let i = 0; i < pts.length - 1; i++) {
     const [b0, x0] = pts[i]; const [b1, x1] = pts[i + 1];
@@ -102,11 +118,21 @@ export function tapTempo(taps: number[]): number | null {
 export function segmentFills(t: TimedLine, beat: number): number[] {
   const n = t.segmentBeats.length;
   const starts = t.segmentBeats;
-  if (!starts.some(b => b !== null)) return starts.map(() => Math.max(0, Math.min(1, beat / t.beats)));
+  if (!starts.some(b => b !== null)) return starts.map(() => Math.max(0, Math.min(1, beat / t.singBeats)));
   return starts.map((s, i) => {
     if (s === null) return 1;
-    let end = t.beats;
+    let end = t.singBeats;
     for (let j = i + 1; j < n; j++) if (starts[j] !== null) { end = starts[j]!; break; }
     return Math.max(0, Math.min(1, (beat - s) / (end - s || 1)));
   });
+}
+
+/**
+ * Learn timing: the singer pressed "next line" after `measuredBeats` beats on a line. Split that into sung bars
+ * and a rest: a line that took longer than its chords suggest keeps its sung bars and gets the extra as rest;
+ * a line that took fewer bars gets that many sung bars and no rest.
+ */
+export function learnedTiming(defaultBars: number, measuredBeats: number, bpb: number): { bars: number; rest: number } {
+  const measured = Math.max(1, Math.round(measuredBeats / bpb));
+  return measured >= defaultBars ? { bars: defaultBars, rest: measured - defaultBars } : { bars: measured, rest: 0 };
 }

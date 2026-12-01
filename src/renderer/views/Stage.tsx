@@ -3,7 +3,7 @@ import { parseChordPro } from '../../shared/chordpro';
 import { displayChord } from '../../shared/chords';
 import type { SongMeta } from '../../shared/model';
 import { localStamp } from '../../shared/takes';
-import { beatsPerBar, buildTimeline, locate, segmentFills, tapTempo } from '../../shared/timing';
+import { beatsPerBar, buildTimeline, learnedTiming, lineBars as defaultLineBars, locate, segmentFills, tapTempo } from '../../shared/timing';
 import { voicingFor } from '../../shared/voicings';
 import { api, isDesktop } from '../api';
 import { useApp } from '../App';
@@ -40,11 +40,15 @@ export function Stage({ slug }: { slug: string }) {
   const metro = useRef<Metronome | null>(null);
   metro.current ??= new Metronome();
   const rateRef = useRef(1);
+  // Learn timing: the singer presses → (or the pedal) as each line starts; we measure how long each line really took.
+  const learn = useRef<{ on: boolean; index: number; start: number; measured: Map<string, number> }>({ on: false, index: 0, start: 0, measured: new Map() });
+  const [learning, setLearning] = useState(false);
+  const [learnMsg, setLearnMsg] = useState('');
 
   useEffect(() => { api.getSong(slug).then(s => { setMeta(s.meta); setCho(s.cho); }).catch(e => setError(String(e))); }, [slug]);
 
   const sheet = useMemo(() => parseChordPro(cho), [cho]);
-  const timeline = useMemo(() => (meta ? buildTimeline(sheet.sections, meta) : []), [sheet, meta?.timeSignature, meta?.barOverrides]);
+  const timeline = useMemo(() => (meta ? buildTimeline(sheet.sections, meta) : []), [sheet, meta?.timeSignature, meta?.barOverrides, meta?.restOverrides]);
   const totalBeats = timeline.length ? timeline[timeline.length - 1].startBeat + timeline[timeline.length - 1].beats : 0;
   const bpb = meta ? beatsPerBar(meta.timeSignature) : 4;
   /** Notes (text before the song, instructions) shown above the timed line they come before; they take no time. */
@@ -89,6 +93,12 @@ export function Stage({ slug }: { slug: string }) {
     if (countTo.current !== null) {
       if (b < countTo.current) { setCountLeft(countTo.current - b); return; }
       countTo.current = null; setCountLeft(0); setPhase('playing');
+    }
+    if (learn.current.on) {
+      // The line fills at the tempo, then waits for the next press (that wait is the vocal pause we are measuring).
+      const t = timeline[learn.current.index];
+      if (t) setBeat(t.startBeat + Math.max(0, Math.min(b - learn.current.start, t.singBeats - 0.001)));
+      return;
     }
     if (!auto) return; // manual (pedal) mode: lines move only by keys; the metronome keeps time
     if (b >= totalBeats) { setBeat(Math.max(0, totalBeats - 0.0001)); stop(); } else setBeat(b);
@@ -138,7 +148,44 @@ export function Stage({ slug }: { slug: string }) {
     else { countTo.current = null; anchor(from); setPhase('playing'); }
     metro.current!.start();
   }
-  function stop() { metro.current?.stop(); countTo.current = null; setPhase('stopped'); setCountLeft(0); }
+  function stop() { metro.current?.stop(); countTo.current = null; setPhase('stopped'); setCountLeft(0); if (learn.current.on) finishLearn(); }
+
+  function startLearn() {
+    if (!timeline.length) return;
+    stop(); setMore(false);
+    learn.current = { on: true, index: 0, start: 0, measured: new Map() };
+    setLearning(true); setLearnMsg('');
+    setBeat(0);
+    // Same as Play from the top; the song's first line starts after the count-in.
+    audio();
+    if (settings.countIn) { countTo.current = 0; anchor(-bpb); setCountLeft(bpb); setPhase('counting'); } else { countTo.current = null; anchor(0); setPhase('playing'); }
+    metro.current!.start();
+  }
+  function learnNext() {
+    const L = learn.current; const t = timeline[L.index];
+    if (!t || countTo.current !== null) return;
+    const now = rawBeat();
+    L.measured.set(t.line.id, now - L.start);
+    L.start = now; L.index++;
+    if (L.index >= timeline.length) { stop(); return; }
+    setBeat(timeline[L.index].startBeat);
+  }
+  function finishLearn() {
+    const L = learn.current; L.on = false; setLearning(false);
+    if (!meta || !L.measured.size) { setLearnMsg('Nothing learned: press → as each line starts.'); return; }
+    const bars = { ...meta.barOverrides }; const rests = { ...(meta.restOverrides ?? {}) };
+    for (const t of timeline) {
+      const m = L.measured.get(t.line.id); if (m === undefined) continue;
+      const def = defaultLineBars(t.line, {});
+      const r = learnedTiming(def, m, bpb);
+      if (r.bars === def) delete bars[t.line.id]; else bars[t.line.id] = r.bars;
+      if (r.rest) rests[t.line.id] = r.rest; else delete rests[t.line.id];
+    }
+    changeMeta({ barOverrides: bars, restOverrides: rests });
+    const paused = [...L.measured.keys()].filter(id => rests[id]).length;
+    setLearnMsg(`Learned the timing of ${L.measured.size} line${L.measured.size > 1 ? 's' : ''}${paused ? ` (${paused} with a vocal pause)` : ''}. Press Play to try it.`);
+    setBeat(0);
+  }
   const toggle = () => (phase === 'stopped' ? play() : stop());
   const goLine = (i: number) => {
     const t = timeline[Math.max(0, Math.min(timeline.length - 1, i))];
@@ -166,6 +213,12 @@ export function Stage({ slug }: { slug: string }) {
     setBeat(start);
     if (phase !== 'stopped' && auto) anchor(start);
   };
+  const lineRest = (d: number) => {
+    if (!meta || !cur) return;
+    changeMeta({ restOverrides: { ...(meta.restOverrides ?? {}), [cur.line.id]: Math.max(0, Math.min(16, cur.rest + d)) } });
+    setBeat(cur.startBeat);
+    if (phase !== 'stopped' && auto) anchor(cur.startBeat);
+  };
   const toggleClick = () => void update({ click: !settings.click });
   const tap = () => {
     const now = performance.now();
@@ -181,6 +234,7 @@ export function Stage({ slug }: { slug: string }) {
       const k = e.key;
       const handled = true;
       if (k === ' ' || k === 'Spacebar') toggle();
+      else if ((k === 'ArrowRight' || k === 'PageDown') && learn.current.on) learnNext();
       else if (k === 'ArrowRight' || k === 'PageDown') goLine(index + 1);
       else if (k === 'ArrowLeft' || k === 'PageUp') goLine(beatInLine > bpb && phase === 'playing' && auto ? index : index - 1);
       else if (k === 'ArrowUp') meta && setBpm(meta.bpm + 1);
@@ -377,6 +431,8 @@ export function Stage({ slug }: { slug: string }) {
         )}
 
         <div className="beat-flash" ref={flashRef} aria-hidden="true" />
+        {learning && <div className="learn-banner" role="status">Learning timing: play along and press → (or the pedal) as each line starts. Stop saves it.</div>}
+        {!learning && learnMsg && <div className="learn-banner done" role="status">{learnMsg} <button className="small" onClick={() => setLearnMsg('')}>OK</button></div>}
         {phase === 'counting' && <div className="count-in" aria-live="assertive">{Math.max(1, bpb - Math.ceil(countLeft) + 1)}</div>}
         {panel === 'checklist' && <div className="overlay-panel"><Checklist tuning={meta.tuning} onClose={() => setPanel('none')} /></div>}
       </div>
@@ -391,6 +447,8 @@ export function Stage({ slug }: { slug: string }) {
             <label className="trim">Speed {Math.round(trim * 100)}%<input type="range" min={0.9} max={1.1} step={0.01} value={trim} onChange={e => setSpeed(Number(e.target.value))} aria-label="Speed" /></label>
             <span className="stepper" title="Transpose (− / +)"><button onClick={() => transpose(-1)} aria-label="Transpose down">♭</button><output>Key {meta.transpose > 0 ? '+' : ''}{meta.transpose}</output><button onClick={() => transpose(1)} aria-label="Transpose up">♯</button></span>
             {cur && <span className="stepper" title="Bars for this line"><button onClick={() => lineBars(-1)} aria-label="This line is shorter">−</button><output>{cur.bars} bar{cur.bars > 1 ? 's' : ''}</output><button onClick={() => lineBars(1)} aria-label="This line is longer">+</button></span>}
+            {cur && <span className="stepper" title="Vocal pause after this line (bars)"><button onClick={() => lineRest(-1)} aria-label="Shorter pause after this line">−</button><output>rest {cur.rest}</output><button onClick={() => lineRest(1)} aria-label="Longer pause after this line">+</button></span>}
+            <button className={learning ? 'on' : ''} onClick={() => (learning ? stop() : startLearn())}>{learning ? 'Stop learning' : 'Learn timing'}</button>
             <button onClick={() => void update({ stageMode: settings.stageMode === 'scroll' ? 'page' : 'scroll' })}>{settings.stageMode === 'scroll' ? 'Page mode' : 'Scroll mode'}</button>
             {settings.stageMode === 'page' && <button onClick={() => void update({ pageLines: settings.pageLines === 2 ? 4 : 2 })}>{settings.pageLines} lines</button>}
             <label className="trim">Text {Math.round(scale * 100)}%<input type="range" min={32} max={128} step={4} value={settings.fontSize} onChange={e => void update({ fontSize: Number(e.target.value) })} aria-label="Text size" /></label>

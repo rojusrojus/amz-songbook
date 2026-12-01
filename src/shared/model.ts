@@ -23,14 +23,15 @@ export interface SongMeta {
   language: Language;
   spot: string;
   notes: string;
-  barOverrides: Record<string, number>; // line id → bars
+  barOverrides: Record<string, number>; // line id → sung bars
+  restOverrides?: Record<string, number>; // line id → rest bars after the line (vocal pause)
   createdAt: string;
   updatedAt: string;
 }
 
 export interface Segment { chord?: string; text: string }
 export type Line =
-  | { kind: 'lyric'; id: string; segments: Segment[]; bars?: number }
+  | { kind: 'lyric'; id: string; segments: Segment[]; bars?: number; rest?: number }
   | { kind: 'tab'; id: string; rows: string[]; bars?: number }
   | { kind: 'comment'; id: string; text: string };
 export interface Section { name: string; type: string; lines: Line[] }

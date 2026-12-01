@@ -111,3 +111,37 @@ describe('takes CSV', () => {
     expect(localStamp(new Date())).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d$/);
   });
 });
+
+describe('vocal pauses (rest bars) and learned timing', async () => {
+  const { learnedTiming } = await import('../src/shared/timing');
+  const s = parseChordPro(`[Am]one [G]two\n{rest: 2}\n[C]three [F]four\n[G]five`);
+  const tl = buildTimeline(s.sections, { timeSignature: '4/4', barOverrides: {}, restOverrides: { 's0.l2': 1 } });
+  it('a rest adds bars after the sung part; the next line starts after it', () => {
+    expect(tl.map(t => [t.bars, t.rest, t.startBeat])).toEqual([[2, 0, 0], [2, 2, 8], [1, 1, 24]]);
+  });
+  it('the fill finishes on the sung part and holds during the rest', () => {
+    expect(segmentFills(tl[1], 8)).toEqual([1, 1]);
+    expect(segmentFills(tl[1], 12)).toEqual([1, 1]);
+    expect(segmentFills(tl[1], 2)).toEqual([0.5, 0]);
+  });
+  it('learn timing splits a measured line into sung bars and rest', () => {
+    expect(learnedTiming(2, 16, 4)).toEqual({ bars: 2, rest: 2 }); // took 4 bars, sung in 2: 2 bars rest
+    expect(learnedTiming(3, 8.3, 4)).toEqual({ bars: 2, rest: 0 }); // took 2 bars, faster than the chords suggest
+    expect(learnedTiming(2, 7.6, 4)).toEqual({ bars: 2, rest: 0 }); // a little early still rounds to the bar
+  });
+});
+
+describe('timing clues in chord sheets', async () => {
+  const { importSheet } = await import('../src/shared/importer');
+  const meta = { timeSignature: '4/4' as const, barOverrides: {} };
+  it('a chord-only line marked x2 plays twice', () => {
+    const tl = buildTimeline(parseChordPro('[G] [Cadd9] [Em] [D] x2\n[G]made up words\n').sections, meta);
+    expect(tl[0].bars).toBe(8);
+    expect(tl[1].startBeat).toBe(32);
+  });
+  it('bar lines count bars, not chords', () => {
+    const s = importSheet('[Intro]\n| Am  G | C | F |\n| Am G | C % | x2\n[Verse]\nAm      G\nmade up words');
+    const tl = buildTimeline(s.sections, meta);
+    expect(tl.map(t => t.bars)).toEqual([3, 4, 2]);
+  });
+});

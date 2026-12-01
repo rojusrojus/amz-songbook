@@ -105,10 +105,17 @@ export function parseChordPro(src: string): Sheet {
   const sections: Section[] = [];
   let cur: Section | null = null;
   let pendingBars: number | undefined;
+  let pendingRest: number | undefined;
   let tab: string[] | null = null;
   const section = (name: string, type?: string) => { cur = { name, type: type ?? sectionType(name), lines: [] }; sections.push(cur); return cur; };
   const ensure = () => cur ?? section('', 'part');
-  const push = (l: Line) => { if (pendingBars && l.kind !== 'comment') { (l as { bars?: number }).bars = pendingBars; pendingBars = undefined; } ensure().lines.push(l); };
+  const push = (l: Line) => {
+    if (l.kind !== 'comment') {
+      if (pendingBars) { (l as { bars?: number }).bars = pendingBars; pendingBars = undefined; }
+      if (pendingRest) { (l as { rest?: number }).rest = pendingRest; pendingRest = undefined; }
+    }
+    ensure().lines.push(l);
+  };
 
   for (const raw of src.replace(/\r\n?/g, '\n').split('\n')) {
     const line = raw.replace(/\s+$/, '');
@@ -128,6 +135,7 @@ export function parseChordPro(src: string): Sheet {
       else if (key === 'time') { if (['4/4', '3/4', '6/8'].includes(val)) meta.timeSignature = val as TimeSignature; }
       else if (key === 'tuning') meta.tuning = val;
       else if (key === 'bars') pendingBars = Number(val) || undefined;
+      else if (key === 'rest') pendingRest = Number(val) || undefined;
       else if (key === 'define') { const def = parseDefine(val); if (def) defines[def[0]] = def[1]; }
       else if (key === 'start_of_tab' || key === 'sot') tab = [];
       else if (key === 'soc') section(val || 'Chorus', 'chorus');
@@ -175,6 +183,7 @@ export function serializeChordPro(sheet: Sheet): string {
     if (env) out.push(`{${env}: ${s.name}}`);
     for (const l of s.lines) {
       if (l.kind !== 'comment' && l.bars) out.push(`{bars: ${l.bars}}`);
+      if (l.kind === 'lyric' && l.rest) out.push(`{rest: ${l.rest}}`);
       if (l.kind === 'lyric') out.push(segmentsToInline(l.segments));
       else if (l.kind === 'tab') out.push('{start_of_tab}', ...l.rows, '{end_of_tab}');
       else out.push(`{comment: ${l.text}}`);

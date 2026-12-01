@@ -99,14 +99,20 @@ export function mergeChordLine(chordLine: string, lyric: string): Segment[] {
   return segs;
 }
 
-function chordOnly(chordLine: string): Segment[] {
+function chordOnly(chordLine: string): { segments: Segment[]; bars?: number } {
   const segs: Segment[] = [];
   for (const t of tokens(chordLine)) {
     const c = chordToken(t.text);
     if (c) segs.push({ chord: c, text: ' ' });
     else if (REPEAT.test(t.text) && segs.length) segs[segs.length - 1].text = ` ${t.text.replace(/[()\s]/g, '')} `;
   }
-  return segs;
+  // Bar lines: "| Am G | C |" is 2 bars (Am and G share the first); "%" repeats the bar before.
+  if (/\|/.test(chordLine)) {
+    const groups = chordLine.split('|').map(g => g.trim()).filter(g => g && tokens(g).some(t => chordToken(t.text) || t.text === '%'));
+    const rep = /x\s*(\d{1,2})|(\d{1,2})\s*x/i.exec(chordLine);
+    if (groups.length) return { segments: segs, bars: groups.length * (rep ? Number(rep[1] ?? rep[2]) : 1) };
+  }
+  return { segments: segs };
 }
 
 export function looksLikeChordPro(src: string): boolean {
@@ -151,7 +157,7 @@ export function importSheet(input: string): Sheet {
       if (next.trim() && !isChordLine(next) && !isTabLine(next) && !headerName(next) && !metaLine(next, { ...meta })) {
         push({ kind: 'lyric', id: '', segments: mergeChordLine(line, next.replace(/\s+$/, '')) });
         i++;
-      } else push({ kind: 'lyric', id: '', segments: chordOnly(line) });
+      } else { const c = chordOnly(line); push({ kind: 'lyric', id: '', segments: c.segments, ...(c.bars ? { bars: c.bars } : {}) }); }
       continue;
     }
     if (REPEAT.test(line.trim())) {
