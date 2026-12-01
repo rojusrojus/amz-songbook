@@ -69,6 +69,7 @@ export interface Settings {
   countIn: boolean;
   click: boolean; // metronome on/off
   clickVolume: number; // 0..1
+  flash: boolean; // the stage frame flashes with the beat
   autoTake: boolean;
   linkImport: boolean;
   share: boolean;

@@ -95,6 +95,29 @@ export function Stage({ slug }: { slug: string }) {
   });
   useEffect(() => () => metro.current?.stop(), []);
 
+  // ---- visual metronome: the frame flashes on every beat, stronger on beat 1 (same clock as the click) ----
+  const flashRef = useRef<HTMLDivElement>(null);
+  const bpbRef = useRef(bpb); bpbRef.current = bpb;
+  const running = phase !== 'stopped'; // count-in and playing: one continuous flash loop
+  useEffect(() => {
+    const el = flashRef.current;
+    if (!el) return;
+    if (!running || !settings.flash) { el.style.opacity = '0'; return; }
+    let raf = 0;
+    const loop = () => {
+      const raw = rawBeat();
+      const beatNo = Math.floor(raw + 1e-6);
+      const into = raw - beatNo; // 0 right on the beat
+      const down = ((beatNo % bpbRef.current) + bpbRef.current) % bpbRef.current === 0;
+      const a = Math.max(0, 1 - into / 0.25);
+      el.classList.toggle('down', down);
+      el.style.opacity = String(a * a * (down ? 1 : 0.6));
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => { cancelAnimationFrame(raf); el.style.opacity = '0'; };
+  }, [running, settings.flash]);
+
   useWakeLock(phase !== 'stopped', on => { if (isDesktop) void api.setPlaying(on); });
 
   function startTake() { setTake({ start: localStamp(), t0: performance.now() }); }
@@ -353,6 +376,7 @@ export function Stage({ slug }: { slug: string }) {
           </aside>
         )}
 
+        <div className="beat-flash" ref={flashRef} aria-hidden="true" />
         {phase === 'counting' && <div className="count-in" aria-live="assertive">{Math.max(1, bpb - Math.ceil(countLeft) + 1)}</div>}
         {panel === 'checklist' && <div className="overlay-panel"><Checklist tuning={meta.tuning} onClose={() => setPanel('none')} /></div>}
       </div>
@@ -362,6 +386,7 @@ export function Stage({ slug }: { slug: string }) {
           <div className="more-panel" role="group" aria-label="More controls">
             <label className="toggle"><input type="checkbox" checked={!auto} onChange={e => { setAuto(!e.target.checked); stop(); }} /> Manual</label>
             <button onClick={tap}>Tap tempo</button>
+            <button className={settings.flash ? 'on' : ''} aria-pressed={settings.flash} onClick={() => void update({ flash: !settings.flash })}>Beat flash</button>
             {settings.click && <label className="trim" title="Metronome volume">Vol<input type="range" min={0.05} max={1} step={0.05} value={settings.clickVolume ?? 0.6} onChange={e => void update({ clickVolume: Number(e.target.value) })} aria-label="Metronome volume" /></label>}
             <label className="trim">Speed {Math.round(trim * 100)}%<input type="range" min={0.9} max={1.1} step={0.01} value={trim} onChange={e => setSpeed(Number(e.target.value))} aria-label="Speed" /></label>
             <span className="stepper" title="Transpose (− / +)"><button onClick={() => transpose(-1)} aria-label="Transpose down">♭</button><output>Key {meta.transpose > 0 ? '+' : ''}{meta.transpose}</output><button onClick={() => transpose(1)} aria-label="Transpose up">♯</button></span>
