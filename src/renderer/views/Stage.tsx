@@ -387,10 +387,10 @@ export function Stage({ slug }: { slug: string }) {
                 <div ref={el => { rowRefs.current[i] = el; }} className={`stage-line ${stateOf(i)}`}>
                   {sectionLabel(i)}
                   <div className="row-wrap">
-                    {!learning && <button className="row-go" onClick={() => goRow(i)} aria-label={`Go to row ${i + 1}`} title="Go to this row">▶</button>}
-                    {phase === 'stopped' && !learning && <button className="row-rhythm" onClick={() => { goRow(i); setPanel('rhythm'); }} aria-label={`Rhythm editor for row ${i + 1}`} title="Rhythm editor for this row">♩</button>}
+                    {!learning && <button className="row-go" onClick={() => goRow(i)} aria-label={`Go to row ${i + 1}`} data-tip="Go to row">▶</button>}
+                    {phase === 'stopped' && !learning && <button className="row-rhythm" onClick={() => { goRow(i); setPanel('rhythm'); }} aria-label={`Rhythm editor for row ${i + 1}`} data-tip="Rhythm">♩</button>}
                     {rowView(i)}
-                    {phase === 'stopped' && !learning && <button className="row-edit" onClick={() => { setEditRow({ s: r.section, r: r.row }); setPanel('row'); }} aria-label={`Edit row ${i + 1}`} title="Edit this row">✎</button>}
+                    {phase === 'stopped' && !learning && <button className="row-edit" onClick={() => { setEditRow({ s: r.section, r: r.row }); setPanel('row'); }} aria-label={`Edit row ${i + 1}`} data-tip="Edit row">✎</button>}
                   </div>
                 </div>
               </Fragment>))}
@@ -413,10 +413,10 @@ export function Stage({ slug }: { slug: string }) {
                     <Notes i={i} />
                     {sectionLabel(i)}
                     <div className="row-wrap">
-                      {!learning && <button className="row-go" onClick={() => goRow(i)} aria-label={`Go to row ${i + 1}`} title="Go to this row">▶</button>}
-                      {phase === 'stopped' && !learning && <button className="row-rhythm" onClick={() => { goRow(i); setPanel('rhythm'); }} aria-label={`Rhythm editor for row ${i + 1}`} title="Rhythm editor for this row">♩</button>}
+                      {!learning && <button className="row-go" onClick={() => goRow(i)} aria-label={`Go to row ${i + 1}`} data-tip="Go to row">▶</button>}
+                      {phase === 'stopped' && !learning && <button className="row-rhythm" onClick={() => { goRow(i); setPanel('rhythm'); }} aria-label={`Rhythm editor for row ${i + 1}`} data-tip="Rhythm">♩</button>}
                       {rowView(i, size)}
-                      {phase === 'stopped' && !learning && <button className="row-edit" onClick={() => { setEditRow({ s: r.section, r: r.row }); setPanel('row'); }} aria-label={`Edit row ${i + 1}`} title="Edit this row">✎</button>}
+                      {phase === 'stopped' && !learning && <button className="row-edit" onClick={() => { setEditRow({ s: r.section, r: r.row }); setPanel('row'); }} aria-label={`Edit row ${i + 1}`} data-tip="Edit row">✎</button>}
                     </div>
                   </div>
                 );

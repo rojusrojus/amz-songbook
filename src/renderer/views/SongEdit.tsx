@@ -286,8 +286,8 @@ export function SongEdit({ slug }: { slug: string | null }) {
                     {r.notesBefore?.map((n, k) => <div key={k} className="sheet-comment">{n}</div>)}
                     <BarRow row={r} bpb={bpb} transpose={meta.transpose} simplify={meta.simplify} showChords onWord={click => setWordAt({ s: si, r: ri, click })} />
                     <span className="row-tools">
-                      <button className="small" onClick={() => { setRhythmAt(null); setRowAt(rowAt?.s === si && rowAt.r === ri ? null : { s: si, r: ri }); }} aria-label={`Edit row ${ri + 1}`} title="Edit this row: words, chords, add a row before/after">✎</button>
-                      <button className="small" onClick={() => { setRowAt(null); setRhythmAt(rhythmAt?.s === si && rhythmAt.r === ri ? null : { s: si, r: ri }); }} aria-expanded={rhythmAt?.s === si && rhythmAt.r === ri} title="Rhythm: bars and beats">Rhythm</button>
+                      <button className="small" onClick={() => { setRhythmAt(null); setRowAt(rowAt?.s === si && rowAt.r === ri ? null : { s: si, r: ri }); }} aria-label={`Edit row ${ri + 1}`} data-tip="Edit row: words, chords, add a row">✎</button>
+                      <button className="small" onClick={() => { setRowAt(null); setRhythmAt(rhythmAt?.s === si && rhythmAt.r === ri ? null : { s: si, r: ri }); }} aria-expanded={rhythmAt?.s === si && rhythmAt.r === ri} data-tip="Rhythm: bars and beats">Rhythm</button>
                     </span>
                   </div>
                 ))}

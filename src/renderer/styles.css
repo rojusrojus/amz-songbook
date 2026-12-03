@@ -313,13 +313,13 @@ table.takes { width: 100%; border-collapse: collapse; }
 .row-wrap { position: relative; }
 .row-go, .row-edit, .row-rhythm { position: absolute; top: 50%; transform: translateY(-50%); min-height: 0; width: 36px; height: 36px; padding: 0;
   border-radius: 50%; font-size: 15px; opacity: 0; transition: opacity .15s ease; z-index: 2; }
-.row-go { left: -46px; color: var(--accent); }
-.row-rhythm { left: -88px; font-size: 18px; }
+.row-go { left: -50px; color: var(--accent); }
+.row-rhythm { left: -96px; font-size: 18px; }
 .row-edit { right: -6px; }
 .stage-line:hover .row-go, .stage-line:hover .row-edit, .stage-line:hover .row-rhythm, .page-slot:hover .row-go, .page-slot:hover .row-edit, .page-slot:hover .row-rhythm, .row-go:focus-visible, .row-edit:focus-visible, .row-rhythm:focus-visible { opacity: 1; }
 .hide-controls .row-go, .hide-controls .row-edit, .hide-controls .row-rhythm { opacity: 0 !important; pointer-events: none; }
 @media (hover: none) { .row-go, .row-edit, .row-rhythm { opacity: .45; } }
-.viewport, .page-mode { padding-left: max(5vw, 100px); }
+.viewport, .page-mode { padding-left: max(6vw, 128px); }
 .stage-line { cursor: default; }
 .row-tools { position: absolute; right: 2px; top: 4px; display: flex; gap: 4px; opacity: .5; }
 .row-tools .small { min-height: 26px; padding: 2px 8px; }
@@ -341,3 +341,11 @@ table.takes { width: 100%; border-collapse: collapse; }
 .rh-add { min-height: 0; width: 26px; height: 26px; padding: 0; border-radius: 50%; opacity: .45; font-size: 15px; align-self: center; margin: auto; }
 .rh-cell:hover .rh-add { opacity: 1; }
 .rh-cell .chord-input input { width: 5em; }
+
+/* Quick labels on hover for the row icons (data-tip) */
+[data-tip] { position: relative; }
+[data-tip]:hover::after, [data-tip]:focus-visible::after {
+  content: attr(data-tip); position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%);
+  white-space: nowrap; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px;
+  padding: 4px 8px; font-size: 13px; font-weight: 500; z-index: 20; pointer-events: none; box-shadow: 0 6px 18px rgba(0,0,0,.3); }
+.row-go[data-tip], .row-edit[data-tip], .row-rhythm[data-tip] { position: absolute; }
