@@ -4,7 +4,7 @@ import { displayChord } from '../../shared/chords';
 import { applyLearned, barsFromTaps, suggestBpm, type Tap } from '../../shared/learn';
 import type { SongMeta } from '../../shared/model';
 import { buildBarTimeline, chordsAround, locateBeat, pickupFill, rowFills, rowStart, stopBeat } from '../../shared/playback';
-import { History } from '../../shared/rhythmOps';
+import { History, setRowStop } from '../../shared/rhythmOps';
 import { localStamp } from '../../shared/takes';
 import { beatsPerBar, tapTempo } from '../../shared/timing';
 import { voicingFor } from '../../shared/voicings';
@@ -370,6 +370,7 @@ export function Stage({ slug }: { slug: string }) {
     const editable = editing;
     return <BarRow row={r.ref} bpb={bpb} transpose={meta.transpose} simplify={meta.simplify} showChords={settings.showChords} state={stateOf(i)} skipped={isSkipped(i)}
       editBar={wordAt && wordAt.s === r.section && wordAt.r === r.row ? wordAt.click.bar : undefined}
+      onStopClick={!learning ? () => applyRhythm(setRowStop(sheet, { s: r.section, r: r.row }, false)) : undefined}
       fills={fillsFor(i)} pickupFill={pickupFor(i)} now={nowFor(i)} key={`${r.ref.id}-${size ?? ''}`}
       onWord={editable ? click => setWordAt({ s: r.section, r: r.row, click }) : undefined} />;
   };

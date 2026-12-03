@@ -3,7 +3,7 @@ import { barChordsUsed, isPlayed, legacyToBars, loadBarSheet, serializeBarSheet,
 import { simplifyChord, transposeChord } from '../../shared/chords';
 import { importSheet } from '../../shared/importer';
 import { LANGUAGES, newMeta, SPOTS, STATUSES, TIME_SIGNATURES, type SongMeta } from '../../shared/model';
-import { History } from '../../shared/rhythmOps';
+import { History, setRowStop } from '../../shared/rhythmOps';
 import { fromUG, toUG } from '../../shared/ugText';
 import { download } from './TakesView';
 import { beatsPerBar } from '../../shared/timing';
@@ -284,7 +284,7 @@ export function SongEdit({ slug }: { slug: string | null }) {
                 {s.rows.map((r, ri) => (
                   <div key={r.id} className={`preview-row ${(rhythmAt?.s === si && rhythmAt.r === ri) || (rowAt?.s === si && rowAt.r === ri) ? 'editing' : ''}`}>
                     {r.notesBefore?.map((n, k) => <div key={k} className="sheet-comment">{n}</div>)}
-                    <BarRow row={r} bpb={bpb} transpose={meta.transpose} simplify={meta.simplify} showChords skipped={!isPlayed(r, s)} editBar={wordAt && wordAt.s === si && wordAt.r === ri ? wordAt.click.bar : undefined} onWord={click => setWordAt({ s: si, r: ri, click })} />
+                    <BarRow row={r} bpb={bpb} transpose={meta.transpose} simplify={meta.simplify} showChords skipped={!isPlayed(r, s)} editBar={wordAt && wordAt.s === si && wordAt.r === ri ? wordAt.click.bar : undefined} onStopClick={() => applyRhythm(setRowStop(sheet, { s: si, r: ri }, false))} onWord={click => setWordAt({ s: si, r: ri, click })} />
                     <span className="row-tools">
                       <button className="small" onClick={() => { setRhythmAt(null); setRowAt(rowAt?.s === si && rowAt.r === ri ? null : { s: si, r: ri }); }} aria-label={`Edit row ${ri + 1}`} data-tip="Edit row: words, chords, add a row">✎</button>
                       <button className="small" onClick={() => { setRowAt(null); setRhythmAt(rhythmAt?.s === si && rhythmAt.r === ri ? null : { s: si, r: ri }); }} aria-expanded={rhythmAt?.s === si && rhythmAt.r === ri} data-tip="Rhythm: bars and beats">Rhythm</button>

@@ -235,9 +235,9 @@ await page.getByRole('button', { name: 'Pause' }).waitFor();
 await page.waitForTimeout(4600); // count-in 1 s + row 1 (3 bars at 240 BPM = 3 s)
 assert.equal(await page.getByRole('button', { name: 'Play', exact: true }).count(), 1, 'stopped at the marker');
 assert.match((await page.locator('.stage-line.current').innerText()).replace(/\s+/g, ' '), /made up words/);
-await page.locator('.stage-line').nth(0).locator('.chunk', { hasText: 'made' }).locator('.lyr').click();
-await page.getByRole('button', { name: '⏹ Remove stop' }).click();
-await page.keyboard.press('Escape');
+await page.getByRole('button', { name: 'Remove the stop marker' }).click(); // click the ⏹ stop badge
+await page.waitForTimeout(300);
+assert.doesNotMatch(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /x_stop/, 'badge click removed the marker');
 console.log('✓ stop marker ends playback after its row; ▶ on the current row plays; edited bar highlighted');
 
 // ✎ Edit song goes to the editor; songs past "learning" are locked on the stage until unlocked.

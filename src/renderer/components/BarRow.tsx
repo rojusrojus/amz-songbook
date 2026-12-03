@@ -21,6 +21,8 @@ interface Props {
   skipped?: boolean;
   /** The bar open in the bar menu: outlined. */
   editBar?: number;
+  /** Click the ⏹ stop badge (removes the marker). */
+  onStopClick?: () => void;
   /** Click a word: edit the rhythm right there (bar, character in the bar's words, where on screen). */
   onWord?: (w: WordClick) => void;
 }
@@ -61,8 +63,10 @@ function Dots({ beats, beat }: { beats: number; beat: number }) {
 }
 
 /** One row of bars: flowing words with faint bar lines; the bar being played gets a soft box and beat dots. */
-export const BarRow = memo(function BarRow({ row, bpb, transpose, simplify, showChords, state, fills, pickupFill, now, onBar, onWord, skipped, editBar }: Props) {
-  const stopMark = row.stop ? <span className="stop-mark" title="Playback stops after this row">⏹ stop</span> : null;
+export const BarRow = memo(function BarRow({ row, bpb, transpose, simplify, showChords, state, fills, pickupFill, now, onBar, onWord, skipped, editBar, onStopClick }: Props) {
+  const stopMark = !row.stop ? null : onStopClick
+    ? <button className="stop-mark" onClick={e => { e.stopPropagation(); onStopClick(); }} aria-label="Remove the stop marker" data-tip="Playback stops after this row · click to remove">⏹ stop ✕</button>
+    : <span className="stop-mark" title="Playback stops after this row">⏹ stop</span>;
   const skip = skipped ? <span className="not-played" title="Shown, but playback goes past it">not played</span> : null;
   const show = (c: string) => displayChord(c, transpose, simplify);
   const repeat = row.repeat && row.repeat > 1 ? <span className="row-repeat">×{row.repeat}{now && now.passes > 1 ? <small> {now.pass + 1}/{now.passes}</small> : null}</span> : null;
