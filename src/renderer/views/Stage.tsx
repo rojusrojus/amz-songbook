@@ -40,6 +40,8 @@ export function Stage({ slug }: { slug: string }) {
   const [editRow, setEditRow] = useState<{ s: number; r: number } | null>(null);
   const [more, setMore] = useState(false);
   const [wordAt, setWordAt] = useState<{ s: number; r: number; click: WordClick } | null>(null);
+  // A song past "learning" is locked against editing (so nothing moves by accident) until unlocked for this visit.
+  const [unlocked, setUnlocked] = useState(false);
   const [take, setTake] = useState<{ start: string; t0: number } | null>(null);
   const [finished, setFinished] = useState<{ start: string; durationSec: number } | null>(null);
   const taps = useRef<number[]>([]);
@@ -148,9 +150,9 @@ export function Stage({ slug }: { slug: string }) {
   }
 
   /** Play from the start of the current row (the top, at the end), after a one-bar count-in; a pickup is sung in the count-in. */
-  function play() {
+  function play(fromBeat?: number) {
     if (!tl.visits.length) return;
-    const from = beat >= tl.total - 0.01 ? 0 : (tl.groups[pos.group]?.start ?? 0);
+    const from = fromBeat ?? (beat >= tl.total - 0.01 ? 0 : (tl.groups[pos.group]?.start ?? 0));
     const pickup = rows[tl.groups.find(g => g.start === from)?.rowIndex ?? 0]?.ref.pickup?.beats ?? 0;
     setBeat(from);
     if (settings.autoTake && from === 0 && !take) startTake();
@@ -161,6 +163,8 @@ export function Stage({ slug }: { slug: string }) {
   }
   function stop() { metro.current?.stop(); countTo.current = null; setPhase('stopped'); setCountLeft(0); if (learn.current.on) finishLearn(); }
   const toggle = () => (phase === 'stopped' ? play() : stop());
+  /** Play from a bar of a row (the bar menu's ▶ Play from this bar). */
+  const playFromBar = (rowIndex: number, bar: number) => { const v = tl.visits.find(x => x.rowIndex === rowIndex && x.bar === bar); if (v) { setBeat(v.startBeat); play(v.startBeat); } };
 
   /** Jump to a beat (a row start); while playing, the clock follows. */
   function jump(to: number) {
@@ -332,6 +336,9 @@ export function Stage({ slug }: { slug: string }) {
   if (!meta || !sheet) return <main className="stage"><p className="muted">Loading…</p></main>;
 
   const live = phase !== 'stopped' && auto && !learning;
+  const lockable = meta.status !== 'learning';
+  const canEdit = !lockable || unlocked;
+  const editing = phase === 'stopped' && !learning && canEdit;
   const stateOf = (i: number) => (i === index ? 'current' : i === (learning ? index + 1 : pos.nextRowIndex) ? 'next' : i < index ? 'past' : 'future');
   const fillsFor = (i: number) => (i === index && live && settings.fill && phase === 'playing' ? rowFills(tl, pos) : undefined);
   const pickupFor = (i: number) => (live && settings.fill && i === pos.nextRowIndex ? pickupFill(tl, i, visBeat) : undefined);
@@ -342,7 +349,7 @@ export function Stage({ slug }: { slug: string }) {
   };
   const rowView = (i: number, size?: number) => {
     const r = rows[i]; if (!r) return null;
-    const editable = phase === 'stopped' && !learning;
+    const editable = editing;
     return <BarRow row={r.ref} bpb={bpb} transpose={meta.transpose} simplify={meta.simplify} showChords={settings.showChords} state={stateOf(i)}
       fills={fillsFor(i)} pickupFill={pickupFor(i)} now={nowFor(i)} key={`${r.ref.id}-${size ?? ''}`}
       onWord={editable ? click => setWordAt({ s: r.section, r: r.row, click }) : undefined} />;
@@ -365,6 +372,9 @@ export function Stage({ slug }: { slug: string }) {
     <main className={`stage ${controls ? '' : 'hide-controls'}`} onMouseMove={poke} onPointerDown={poke}>
       <header className="stage-top controls">
         <button onClick={() => { stop(); go({ name: 'library' }); }}>← Library</button>
+        <button onClick={() => { stop(); go({ name: 'edit', slug }); }} data-tip="Open in the song editor">✎ Edit song</button>
+        {lockable && <button className={`lock ${unlocked ? 'open' : ''}`} onClick={() => setUnlocked(u => !u)} aria-pressed={!unlocked}
+          data-tip={unlocked ? 'Editing on for this visit · click to lock' : `${meta.status[0].toUpperCase()}${meta.status.slice(1)}: locked so nothing moves by accident · click to unlock`}>{unlocked ? '🔓 Editing' : '🔒 Locked'}</button>}
         <div className="title"><strong>{meta.title}</strong> <span className="muted">{meta.artist}</span>
           <span className="muted small"> · {ts} · {meta.tuning !== 'E A D G B E' ? `${meta.tuning} · ` : ''}{meta.capo ? `capo ${meta.capo}` : 'no capo'}</span></div>
         <nav className="sections" aria-label="Jump to section">
@@ -388,9 +398,9 @@ export function Stage({ slug }: { slug: string }) {
                   {sectionLabel(i)}
                   <div className="row-wrap">
                     {!learning && <button className="row-go" onClick={() => goRow(i)} aria-label={`Go to row ${i + 1}`} data-tip="Go to row">▶</button>}
-                    {phase === 'stopped' && !learning && <button className="row-rhythm" onClick={() => { goRow(i); setPanel('rhythm'); }} aria-label={`Rhythm editor for row ${i + 1}`} data-tip="Rhythm">♩</button>}
+                    {editing && <button className="row-rhythm" onClick={() => { goRow(i); setPanel('rhythm'); }} aria-label={`Rhythm editor for row ${i + 1}`} data-tip="Rhythm">♩</button>}
                     {rowView(i)}
-                    {phase === 'stopped' && !learning && <button className="row-edit" onClick={() => { setEditRow({ s: r.section, r: r.row }); setPanel('row'); }} aria-label={`Edit row ${i + 1}`} data-tip="Edit row">✎</button>}
+                    {editing && <button className="row-edit" onClick={() => { setEditRow({ s: r.section, r: r.row }); setPanel('row'); }} aria-label={`Edit row ${i + 1}`} data-tip="Edit row">✎</button>}
                   </div>
                 </div>
               </Fragment>))}
@@ -414,9 +424,9 @@ export function Stage({ slug }: { slug: string }) {
                     {sectionLabel(i)}
                     <div className="row-wrap">
                       {!learning && <button className="row-go" onClick={() => goRow(i)} aria-label={`Go to row ${i + 1}`} data-tip="Go to row">▶</button>}
-                      {phase === 'stopped' && !learning && <button className="row-rhythm" onClick={() => { goRow(i); setPanel('rhythm'); }} aria-label={`Rhythm editor for row ${i + 1}`} data-tip="Rhythm">♩</button>}
+                      {editing && <button className="row-rhythm" onClick={() => { goRow(i); setPanel('rhythm'); }} aria-label={`Rhythm editor for row ${i + 1}`} data-tip="Rhythm">♩</button>}
                       {rowView(i, size)}
-                      {phase === 'stopped' && !learning && <button className="row-edit" onClick={() => { setEditRow({ s: r.section, r: r.row }); setPanel('row'); }} aria-label={`Edit row ${i + 1}`} data-tip="Edit row">✎</button>}
+                      {editing && <button className="row-edit" onClick={() => { setEditRow({ s: r.section, r: r.row }); setPanel('row'); }} aria-label={`Edit row ${i + 1}`} data-tip="Edit row">✎</button>}
                     </div>
                   </div>
                 );
@@ -448,10 +458,12 @@ export function Stage({ slug }: { slug: string }) {
         )}
 
         <div className="beat-flash" ref={flashRef} aria-hidden="true" />
-        {wordAt && phase === 'stopped' && (
+        {wordAt && editing && (
           <WordMenu sheet={sheet} at={wordAt} click={wordAt.click} bpb={bpb} songChords={barChordsUsed(sheet)} transpose={meta.transpose} simplify={meta.simplify}
             onChange={applyRhythm} onClose={() => setWordAt(null)}
-            onRhythm={() => { const i = rows.findIndex(x => x.section === wordAt.s && x.row === wordAt.r); if (i >= 0) goRow(i); setPanel('rhythm'); }} />
+            onRhythm={() => { const i = rows.findIndex(x => x.section === wordAt.s && x.row === wordAt.r); if (i >= 0) goRow(i); setPanel('rhythm'); }}
+            onEditRow={() => { setEditRow({ s: wordAt.s, r: wordAt.r }); setPanel('row'); }}
+            onPlayFrom={bar => { const i = rows.findIndex(x => x.section === wordAt.s && x.row === wordAt.r); if (i >= 0) playFromBar(i, bar); }} />
         )}
         <ChordHover ctx={vctx} capo={meta.capo} hover={phase === 'stopped'} />
         {learning && <div className="learn-banner" role="status">
@@ -466,7 +478,7 @@ export function Stage({ slug }: { slug: string }) {
         </div>}
         {phase === 'counting' && <div className="count-in" aria-live="assertive">{Math.max(1, Math.floor(countLead.current - countLeft) + 1)}</div>}
         {panel === 'checklist' && <div className="overlay-panel"><Checklist tuning={meta.tuning} onClose={() => setPanel('none')} /></div>}
-        {panel === 'row' && editRow && sheet.sections[editRow.s]?.rows[editRow.r] && phase === 'stopped' && (
+        {panel === 'row' && editRow && sheet.sections[editRow.s]?.rows[editRow.r] && editing && (
           <div className="overlay-panel wide">
             <RowEditor sheet={sheet} at={editRow} bpb={bpb} songChords={barChordsUsed(sheet)} transpose={meta.transpose} simplify={meta.simplify}
               onChange={(next, focus) => { applyRhythm(next); if (focus) setEditRow(focus); }}
@@ -474,7 +486,7 @@ export function Stage({ slug }: { slug: string }) {
               onClose={() => setPanel('none')} onUndo={undo} onRedo={redo} canUndo={hist.current.canUndo} canRedo={hist.current.canRedo} />
           </div>
         )}
-        {panel === 'rhythm' && rhythmAddr && sheet.sections[rhythmAddr.s]?.rows[rhythmAddr.r] && (
+        {panel === 'rhythm' && rhythmAddr && sheet.sections[rhythmAddr.s]?.rows[rhythmAddr.r] && canEdit && (
           <div className="overlay-panel wide">
             <RhythmEditor sheet={sheet} at={rhythmAddr} bpb={bpb} transpose={meta.transpose} simplify={meta.simplify}
               onChange={applyRhythm} onUndo={undo} onRedo={redo} canUndo={hist.current.canUndo} canRedo={hist.current.canRedo} onClose={() => setPanel('none')} />
@@ -493,7 +505,7 @@ export function Stage({ slug }: { slug: string }) {
             {settings.click && <label className="trim" title="Metronome volume">Vol<input type="range" min={0.05} max={1} step={0.05} value={settings.clickVolume ?? 0.6} onChange={e => void update({ clickVolume: Number(e.target.value) })} aria-label="Metronome volume" /></label>}
             <label className="trim">Speed {Math.round(trim * 100)}%<input type="range" min={0.9} max={1.1} step={0.01} value={trim} onChange={e => setSpeed(Number(e.target.value))} aria-label="Speed" /></label>
             <span className="stepper" title="Transpose (− / +)"><button onClick={() => transpose(-1)} aria-label="Transpose down">♭</button><output>Key {meta.transpose > 0 ? '+' : ''}{meta.transpose}</output><button onClick={() => transpose(1)} aria-label="Transpose up">♯</button></span>
-            <button className={learning ? 'on' : ''} onClick={() => (learning ? stop() : startLearn())}>{learning ? 'Stop learning' : 'Learn timing'}</button>
+            <button className={learning ? 'on' : ''} disabled={!canEdit && !learning} title={canEdit ? undefined : 'Locked: unlock editing first'} onClick={() => (learning ? stop() : startLearn())}>{learning ? 'Stop learning' : 'Learn timing'}</button>
             <button onClick={() => void update({ stageMode: settings.stageMode === 'scroll' ? 'page' : 'scroll' })}>{settings.stageMode === 'scroll' ? 'Page mode' : 'Scroll mode'}</button>
             {settings.stageMode === 'page' && <button onClick={() => void update({ pageLines: settings.pageLines === 2 ? 4 : 2 })}>{settings.pageLines} lines</button>}
             <label className="trim">Text {Math.round(scale * 100)}%<input type="range" min={32} max={128} step={4} value={settings.fontSize} onChange={e => void update({ fontSize: Number(e.target.value) })} aria-label="Text size" /></label>
@@ -512,7 +524,7 @@ export function Stage({ slug }: { slug: string }) {
           <span className="stepper" title="Tempo (↑/↓)"><button onClick={() => setBpm(meta.bpm - 1)} aria-label="Slower">−</button><output>{meta.bpm}<small> BPM</small></output><button onClick={() => setBpm(meta.bpm + 1)} aria-label="Faster">+</button></span>
           <button className={settings.click ? 'on' : ''} onClick={toggleClick} aria-pressed={settings.click} title="Metronome (M)">{settings.click ? '🔊' : '🔇'}<span className="label"> Metronome</span></button>
           {take ? <button className="rec on" onClick={endTake}>●<span className="label"> End take</span></button> : <button className="rec" onClick={startTake} aria-label="New take">●<span className="label"> New take</span></button>}
-          {phase === 'stopped' && !learning && <button className={panel === 'rhythm' ? 'on' : ''} onClick={() => setPanel(p => (p === 'rhythm' ? 'none' : 'rhythm'))} aria-label="Edit rhythm">✎<span className="label"> Rhythm</span></button>}
+          {editing && <button className={panel === 'rhythm' ? 'on' : ''} onClick={() => setPanel(p => (p === 'rhythm' ? 'none' : 'rhythm'))} aria-label="Edit rhythm">✎<span className="label"> Rhythm</span></button>}
           <button className={`more-btn ${more ? 'on' : ''}`} onClick={() => setMore(m => !m)} aria-expanded={more}>More {more ? '▾' : '▴'}</button>
         </div>
       </footer>

@@ -349,3 +349,13 @@ table.takes { width: 100%; border-collapse: collapse; }
   white-space: nowrap; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px;
   padding: 4px 8px; font-size: 13px; font-weight: 500; z-index: 20; pointer-events: none; box-shadow: 0 6px 18px rgba(0,0,0,.3); }
 .row-go[data-tip], .row-edit[data-tip], .row-rhythm[data-tip] { position: absolute; }
+
+/* stage lock and the bar menu */
+button.lock { color: var(--dim); }
+button.lock.open { color: var(--accent); border-color: var(--accent); }
+.word-menu { width: 370px; }
+.wm-play { justify-self: start; }
+.small-select { min-height: 30px; padding: 2px 6px; font-size: 13px; }
+.wm-label { font-weight: 600; letter-spacing: .02em; }
+.stage-top [data-tip]:hover::after { top: calc(100% + 6px); }
+.stage-top > button { white-space: nowrap; flex: none; }

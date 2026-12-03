@@ -35,7 +35,7 @@ assert.ok(readdirSync(data).some(f => f.startsWith('songs-backup-')), 'backup ma
 console.log('✓ old songs converted to bars (backup kept)');
 // A fast song (240 BPM: 1 s per bar) with a held bar and a 4-bar instrumental, in bar notation.
 const now = new Date().toISOString();
-writeFileSync(join(data, 'songs/held-test.json'), JSON.stringify({ slug: 'held-test', title: 'Held Test', artist: 'x', bpm: 240, timeSignature: '4/4', tuning: 'E A D G B E', capo: 0, transpose: 0, simplify: false, chordsAreShapes: true, status: 'ready', language: 'English', spot: '', notes: '', key: '', barOverrides: {}, createdAt: now, updatedAt: now }));
+writeFileSync(join(data, 'songs/held-test.json'), JSON.stringify({ slug: 'held-test', title: 'Held Test', artist: 'x', bpm: 240, timeSignature: '4/4', tuning: 'E A D G B E', capo: 0, transpose: 0, simplify: false, chordsAreShapes: true, status: 'learning', language: 'English', spot: '', notes: '', key: '', barOverrides: {}, createdAt: now, updatedAt: now }));
 writeFileSync(join(data, 'songs/held-test.cho'), '{time: 4/4}\n{x_bars: 1}\n{start_of_verse: Verse}\n| [G]made up words | [C]hold this | - |\n| [G] | [D] | [Em] | [C] |\n| [G]next line starts | [D]here |\n{end_of_verse}\n');
 
 // Paste import
@@ -176,6 +176,43 @@ await page.locator('.overlay-panel .rhythm').waitFor();
 assert.match(await page.locator('.overlay-panel .rhythm strong').first().innerText(), /row 2/);
 await page.getByRole('button', { name: 'Close rhythm editor' }).click();
 console.log('✓ go-to and rhythm icons; tap a chord for its diagram');
+
+// The bar menu on the stage: + bar after, and play from a bar.
+await page.locator('.stage-line').nth(0).locator('.chunk', { hasText: 'made' }).locator('.lyr').click();
+await page.getByRole('dialog', { name: 'Edit at this spot' }).waitFor();
+await page.getByRole('button', { name: '+ Bar after' }).click();
+await page.waitForTimeout(300);
+assert.match(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /\| \[G\]made up words \| - \| \[C\]hold this \| - \|/, 'bar added after on the stage');
+await page.locator('.stage-line').nth(0).locator('.chunk', { hasText: 'hold' }).locator('.lyr').click();
+await page.getByRole('button', { name: '▶ Play from this bar' }).click();
+await page.waitForTimeout(150);
+assert.equal(await page.getByRole('button', { name: 'Pause' }).count(), 1, 'playing');
+await page.keyboard.press('Space');
+// remove the added (empty) bar again: click it (bar 2) and Remove bar
+await page.locator('.stage-line').nth(0).locator('.bar.rest').first().locator('.lyr').click();
+await page.getByRole('button', { name: '− Remove bar' }).click();
+await page.waitForTimeout(300);
+assert.match(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /\| \[G\]made up words \| \[C\]hold this \| - \|/, 'bar removed again');
+console.log('✓ stage bar menu: bar added after, play from a bar, bar removed');
+
+// ✎ Edit song goes to the editor; songs past "learning" are locked on the stage until unlocked.
+await page.getByRole('button', { name: '✎ Edit song' }).click();
+await page.getByRole('heading', { name: 'Held Test' }).waitFor();
+await page.getByRole('button', { name: '← Library' }).click();
+await page.locator('.song-card', { hasText: 'River Lights' }).getByRole('button', { name: '▶ Stage' }).click();
+await page.waitForTimeout(400);
+await page.locator('.stage-line').nth(1).hover();
+assert.equal(await page.getByRole('button', { name: 'Edit row 2' }).count(), 0, 'locked: no row editing');
+await page.locator('.stage-line').nth(1).locator('.lyr').first().click();
+assert.equal(await page.getByRole('dialog', { name: 'Edit at this spot' }).count(), 0, 'locked: no bar menu');
+await page.getByRole('button', { name: '🔒 Locked' }).click();
+await page.locator('.stage-line').nth(1).hover();
+assert.equal(await page.getByRole('button', { name: 'Edit row 2' }).count(), 1, 'unlocked: row editing');
+await page.getByRole('button', { name: '🔓 Editing' }).click();
+await page.getByRole('button', { name: '← Library' }).click();
+await page.locator('.song-card', { hasText: 'Held Test' }).getByRole('button', { name: '▶ Stage' }).click();
+await page.waitForTimeout(400);
+console.log('✓ edit song from the stage; ready songs locked on the stage until unlocked');
 
 // Learn timing with keys: Space = next bar, → = next row; Esc finishes.
 await page.keyboard.press('r');
