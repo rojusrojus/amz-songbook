@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest';
+import { parseBarSheet, serializeBarSheet } from '../src/shared/bars';
+import { addBar, History, insertInstrumental, joinWithNext, moveChord, removeBar, setBarBeats, setRowRepeat, setSectionRepeat, shiftLyricStart, splitRow } from '../src/shared/rhythmOps';
+
+const base = parseBarSheet(`{x_bars: 1}
+{start_of_verse: Verse}
+| [G]made up words | [C]here we go |
+| [D]another line |
+{end_of_verse}
+{start_of_chorus: Chorus}
+| [Em]sing | [C]it |
+{end_of_chorus}
+`);
+const a = { s: 0, r: 0 };
+const bars = (sh: typeof base, r = 0, s = 0) => sh.sections[s].rows[r].bars.map(b => `${b.chords.map(c => c.name).join('')}:${b.lyric}`);
+
+describe('rhythm editor operations', () => {
+  it('add and remove bars (removing keeps words and chords)', () => {
+    const x = addBar(base, a, 0, 'after');
+    expect(bars(x)).toEqual(['G:made up words ', ':', 'C:here we go ']);
+    expect(bars(removeBar(x, a, 1, 4))).toEqual(bars(base));
+    expect(bars(removeBar(base, a, 1, 4))).toEqual(['GC:made up words here we go ']);
+    expect(base.sections[0].rows[0].bars.length).toBe(2); // the original is untouched
+  });
+  it('split a row at a bar and join it back', () => {
+    const x = splitRow(base, a, 1);
+    expect(x.sections[0].rows.length).toBe(3);
+    expect(bars(x, 1)).toEqual(['C:here we go ']);
+    expect(bars(joinWithNext(x, a))).toEqual(bars(base));
+  });
+  it('insert an instrumental row with the chords of a chosen section', () => {
+    const x = insertInstrumental(base, { s: 0, r: 1 }, 1);
+    expect(bars(x, 2)).toEqual(['Em:', 'C:']);
+  });
+  it('drag a chord to another beat and bar; it is written with @', () => {
+    const x = moveChord(base, a, { bar: 1, chord: 0 }, { bar: 0, beat: 1 }, 4);
+    expect(x.sections[0].rows[0].bars[0].chords.map(c => [c.name, c.beat])).toEqual([['G', 0], ['C', 1]]);
+    expect(serializeBarSheet(x)).toContain('[C@2]');
+  });
+  it('move where the words of a bar start (and to/from the pickup)', () => {
+    const later = shiftLyricStart(base, a, 1, -1); // "words" moves into bar 2: the words of bar 2 start earlier in the text
+    expect(bars(later)).toEqual(['G:made up ', 'C:words here we go ']);
+    const earlier = shiftLyricStart(later, a, 1, 1);
+    expect(bars(earlier)).toEqual(bars(base));
+    const pickup = shiftLyricStart(parseBarSheet('{x_bars: 1}\n| and [G]then |\n'), a, 0, 1);
+    expect(pickup.sections[0].rows[0].pickup?.text).toBe('and ');
+  });
+  it('bar length and repeats', () => {
+    expect(setBarBeats(base, a, 1, 2, 4).sections[0].rows[0].bars[1].beats).toBe(2);
+    expect(serializeBarSheet(setRowRepeat(base, a, 3))).toContain('| x3');
+    expect(serializeBarSheet(setSectionRepeat(base, 1, 2))).toContain('{repeat: 2}');
+  });
+  it('undo and redo', () => {
+    const h = new History(base);
+    h.push(addBar(h.present, a, 0, 'after'));
+    h.push(setRowRepeat(h.present, a, 2));
+    expect(h.present.sections[0].rows[0].repeat).toBe(2);
+    h.undo(); expect(h.present.sections[0].rows[0].repeat).toBeUndefined();
+    h.undo(); expect(h.present).toBe(base);
+    expect(h.canUndo).toBe(false);
+    h.redo(); h.redo(); expect(h.present.sections[0].rows[0].repeat).toBe(2);
+    expect(h.canRedo).toBe(false);
+  });
+});

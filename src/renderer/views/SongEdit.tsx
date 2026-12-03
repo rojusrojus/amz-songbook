@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { chordsUsed, parseChordPro, serializeChordPro } from '../../shared/chordpro';
+import { barChordsUsed, legacyToBars, loadBarSheet, serializeBarSheet, type BarSheet } from '../../shared/bars';
 import { simplifyChord, transposeChord } from '../../shared/chords';
 import { importSheet } from '../../shared/importer';
-import { LANGUAGES, newMeta, SPOTS, STATUSES, TIME_SIGNATURES, type Sheet, type SongMeta } from '../../shared/model';
+import { LANGUAGES, newMeta, SPOTS, STATUSES, TIME_SIGNATURES, type SongMeta } from '../../shared/model';
+import { History } from '../../shared/rhythmOps';
+import { beatsPerBar } from '../../shared/timing';
 import { voicingFor } from '../../shared/voicings';
 import { api } from '../api';
 import { useApp } from '../App';
 import { ChordDiagram } from '../components/ChordDiagram';
-import { SheetLine } from '../components/SheetLine';
+import { BarRow } from '../components/BarRow';
+import { RhythmEditor } from '../components/RhythmEditor';
 
 export const TUNINGS: [string, string][] = [
   ['E A D G B E', 'Standard'], ['Eb Ab Db Gb Bb Eb', 'Half step down'], ['D G C F A D', 'Whole step down'], ['D A D G B E', 'Drop D'],
@@ -15,8 +18,9 @@ export const TUNINGS: [string, string][] = [
 ];
 
 /** Rewrite every chord in a sheet. */
-function mapChords(sheet: Sheet, f: (c: string) => string): Sheet {
-  return { ...sheet, sections: sheet.sections.map(s => ({ ...s, lines: s.lines.map(l => (l.kind === 'lyric' ? { ...l, segments: l.segments.map(g => (g.chord && g.chord !== 'N.C.' ? { ...g, chord: f(g.chord) } : g)) } : l)) })) };
+function mapChords(sheet: BarSheet, f: (c: string) => string): BarSheet {
+  const m = <T extends { name: string }>(c: T): T => (c.name === 'N.C.' ? c : { ...c, name: f(c.name) });
+  return { ...sheet, sections: sheet.sections.map(s => ({ ...s, rows: s.rows.map(r => ({ ...r, ...(r.pickup ? { pickup: { ...r.pickup, chords: r.pickup.chords.map(m) } } : {}), bars: r.bars.map(b => ({ ...b, chords: b.chords.map(m) })) })) })) };
 }
 
 export function SongEdit({ slug }: { slug: string | null }) {
@@ -37,7 +41,25 @@ export function SongEdit({ slug }: { slug: string | null }) {
   const dirty = saved !== '' && snapshot(meta, cho) !== saved;
   const leave = () => { if (!dirty || confirm('This song has unsaved changes. Leave without saving?')) go({ name: 'library' }); };
 
-  const sheet = useMemo(() => parseChordPro(cho), [cho]);
+  const sheet = useMemo(() => loadBarSheet(cho, meta), [cho, meta.timeSignature]);
+  const bpb = beatsPerBar(meta.timeSignature);
+  const writeSheet = (sh: BarSheet) => serializeBarSheet({ ...sh, meta: { title: meta.title.trim() || undefined, artist: meta.artist.trim() || undefined, key: meta.key || undefined, capo: meta.capo || undefined, tuning: meta.tuning, bpm: meta.bpm, timeSignature: meta.timeSignature } }, meta.timeSignature);
+  // Rhythm editor: one row open at a time; undo/redo over the sheet text.
+  const [rhythmAt, setRhythmAt] = useState<{ s: number; r: number } | null>(null);
+  const hist = useRef(new History<string>(''));
+  const [, bump] = useState(0);
+  const applyRhythm = (next: BarSheet) => { const text = writeSheet(next); hist.current.push(text); setCho(text); bump(x => x + 1); };
+  const undoRhythm = () => { setCho(hist.current.undo()); bump(x => x + 1); };
+  const redoRhythm = () => { setCho(hist.current.redo()); bump(x => x + 1); };
+  useEffect(() => { if (hist.current.present !== cho && !hist.current.canUndo && !hist.current.canRedo) hist.current.reset(cho); }, [cho]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!rhythmAt || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z' || (e.target as HTMLElement)?.closest?.('input, textarea')) return;
+      e.preventDefault(); if (e.shiftKey) redoRhythm(); else undoRhythm();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
   const set = <K extends keyof SongMeta>(k: K, v: SongMeta[K]) => setMeta(m => ({ ...m, [k]: v }));
 
   function doImport(text: string) {
@@ -52,7 +74,10 @@ export function SongEdit({ slug }: { slug: string | null }) {
       title: m.title || s.meta.title || '', artist: m.artist || s.meta.artist || '', key: s.meta.key ?? m.key,
       capo: s.meta.capo ?? m.capo, tuning: s.meta.tuning ?? m.tuning, bpm: s.meta.bpm ?? m.bpm, timeSignature: s.meta.timeSignature ?? m.timeSignature,
     }));
-    setCho(serializeChordPro({ ...s, meta: {} }));
+    const ts = s.meta.timeSignature ?? meta.timeSignature;
+    const sheetText = serializeBarSheet(legacyToBars({ ...s, meta: {} }, { timeSignature: ts, barOverrides: {} }), ts);
+    hist.current.reset(sheetText); setRhythmAt(null);
+    setCho(sheetText);
     setMsg(`Imported ${s.sections.length} section${s.sections.length === 1 ? '' : 's'}, ${lines} lines${s.meta.capo !== undefined ? `, capo ${s.meta.capo}` : ''}${s.meta.tuning ? `, tuning ${s.meta.tuning}` : ''}. Check the preview, fix anything in the ChordPro box, then Save.`);
   }
 
@@ -89,7 +114,7 @@ export function SongEdit({ slug }: { slug: string | null }) {
     setBusy(true);
     try {
       // The .cho carries the metadata as directives too (the .json is the source of truth).
-      const saved = await api.saveSong({ ...meta, title: meta.title.trim(), artist: meta.artist.trim() }, serializeChordPro({ ...sheet, meta: { title: meta.title.trim(), artist: meta.artist.trim(), key: meta.key || undefined, capo: meta.capo || undefined, tuning: meta.tuning, bpm: meta.bpm, timeSignature: meta.timeSignature } }));
+      const saved = await api.saveSong({ ...meta, title: meta.title.trim(), artist: meta.artist.trim() }, writeSheet(sheet));
       setMeta(saved); setSaved(snapshot(saved, cho)); setMsg(`Saved “${saved.title}”.`);
       if (!slug) go({ name: 'edit', slug: saved.slug });
     } catch (e) { setError(String(e)); } finally { setBusy(false); }
@@ -100,7 +125,7 @@ export function SongEdit({ slug }: { slug: string | null }) {
     await api.deleteSong(slug); go({ name: 'library' });
   }
 
-  const rewrite = (f: (c: string) => string, note: string) => { setCho(serializeChordPro(mapChords(sheet, f))); setMsg(note); };
+  const rewrite = (f: (c: string) => string, note: string) => { applyRhythm(mapChords(sheet, f)); setMsg(note); };
   const moveCapo = (d: number) => {
     const capo = Math.max(0, Math.min(12, meta.capo + d));
     if (capo === meta.capo) return;
@@ -109,7 +134,7 @@ export function SongEdit({ slug }: { slug: string | null }) {
     set('capo', capo);
   };
 
-  const chords = chordsUsed(sheet);
+  const chords = barChordsUsed(sheet);
   const ctx = { tuning: meta.tuning, chordsAreShapes: meta.chordsAreShapes, defines: sheet.defines };
 
   return (
@@ -194,22 +219,34 @@ export function SongEdit({ slug }: { slug: string | null }) {
 
       <section className="split">
         <div>
-          <h3>ChordPro <span className="muted small">(saved as songs/{meta.slug || '…'}.cho)</span></h3>
+          <h3>Sheet <span className="muted small">(bar notation, saved as songs/{meta.slug || '…'}.cho)</span></h3>
           <textarea className="mono cho" value={cho} onChange={e => setCho(e.target.value)} spellCheck={false} aria-label="ChordPro sheet" />
+          <p className="muted small"><code>|</code> bar line · <code>[D@3]</code> chord on beat 3 · <code>-</code> rest · <code>(2)</code> 2-beat bar · text before the first <code>|</code> = pickup · <code>x2</code> repeat row · <code>~</code> word carries on over the bar line</p>
         </div>
         <div>
           <h3>Preview</h3>
           <div className="preview">
-            {sheet.sections.map((s, i) => (
-              <div key={i} className="preview-section">
-                {s.name && <h4>{s.name}</h4>}
-                {s.lines.map(l => <SheetLine key={l.id} line={l} transpose={meta.transpose} simplify={meta.simplify} showChords />)}
+            {sheet.sections.map((s, si) => (
+              <div key={si} className="preview-section">
+                {s.name && <h4>{s.name}{s.repeat && s.repeat > 1 ? ` ×${s.repeat}` : ''}</h4>}
+                {s.rows.map((r, ri) => (
+                  <div key={r.id} className={`preview-row ${rhythmAt?.s === si && rhythmAt.r === ri ? 'editing' : ''}`}>
+                    {r.notesBefore?.map((n, k) => <div key={k} className="sheet-comment">{n}</div>)}
+                    <BarRow row={r} bpb={bpb} transpose={meta.transpose} simplify={meta.simplify} showChords />
+                    <button className="rh-toggle small" onClick={() => setRhythmAt(rhythmAt?.s === si && rhythmAt.r === ri ? null : { s: si, r: ri })} aria-expanded={rhythmAt?.s === si && rhythmAt.r === ri}>Rhythm</button>
+                  </div>
+                ))}
               </div>
             ))}
             {!sheet.sections.length && <p className="muted">Paste a sheet above, or type ChordPro on the left: <code>[Am]Hello [G]world</code>.</p>}
           </div>
         </div>
       </section>
+
+      {rhythmAt && sheet.sections[rhythmAt.s]?.rows[rhythmAt.r] && (
+        <RhythmEditor sheet={sheet} at={rhythmAt} bpb={bpb} transpose={meta.transpose} simplify={meta.simplify}
+          onChange={applyRhythm} onUndo={undoRhythm} onRedo={redoRhythm} canUndo={hist.current.canUndo} canRedo={hist.current.canRedo} onClose={() => setRhythmAt(null)} />
+      )}
 
       {chords.length > 0 && (
         <section className="panel">

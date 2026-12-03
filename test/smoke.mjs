@@ -1,6 +1,6 @@
 // End-to-end smoke test of the built app (npm run smoke). Uses a temporary songs folder.
 import { _electron as electron } from 'playwright-core';
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
@@ -12,6 +12,7 @@ const shots = process.env.SHOTS || tmpdir();
 const env = { ...process.env, AMZ_DATA_DIR: data, AMZ_USER_DATA: user };
 // Its own share port, so a running copy of the app (sharing on 4747) doesn't get in the way.
 writeFileSync(join(user, 'settings.json'), JSON.stringify({ sharePort: 4799 }));
+
 const errors = [];
 
 async function launch() {
@@ -28,6 +29,14 @@ await page.getByText('River Lights (AMZ demo)').waitFor();
 for (const t of ['Creep', 'Let Down', 'How Low', 'Between the Bars']) await page.getByRole('heading', { name: t, exact: true }).waitFor();
 await page.screenshot({ path: join(shots, 'amz-library.png') });
 console.log('✓ library with seed songs');
+// The seeded demo song (old line format) was moved to bar notation at start, after a backup.
+assert.match(readFileSync(join(data, 'songs/river-lights-amz-demo-amz-demo.cho'), 'utf8'), /\{x_bars: 1\}/);
+assert.ok(readdirSync(data).some(f => f.startsWith('songs-backup-')), 'backup made before converting');
+console.log('✓ old songs converted to bars (backup kept)');
+// A fast song (240 BPM: 1 s per bar) with a held bar and a 4-bar instrumental, in bar notation.
+const now = new Date().toISOString();
+writeFileSync(join(data, 'songs/held-test.json'), JSON.stringify({ slug: 'held-test', title: 'Held Test', artist: 'x', bpm: 240, timeSignature: '4/4', tuning: 'E A D G B E', capo: 0, transpose: 0, simplify: false, chordsAreShapes: true, status: 'ready', language: 'English', spot: '', notes: '', key: '', barOverrides: {}, createdAt: now, updatedAt: now }));
+writeFileSync(join(data, 'songs/held-test.cho'), '{time: 4/4}\n{x_bars: 1}\n{start_of_verse: Verse}\n| [G]made up words | [C]hold this | - |\n| [G] | [D] | [Em] | [C] |\n| [G]next line starts | [D]here |\n{end_of_verse}\n');
 
 // Paste import
 await page.getByRole('button', { name: '+ New song' }).click();
@@ -42,7 +51,9 @@ assert.equal(await page.getByLabel('Tuning, low to high').inputValue(), 'D A D F
 await page.getByRole('button', { name: 'Save' }).click();
 await page.getByText('Saved “Paper Lanterns”.').waitFor();
 assert.ok(existsSync(join(data, 'songs/paper-lanterns-the-test-band.cho')), 'cho saved');
-assert.match(readFileSync(join(data, 'songs/paper-lanterns-the-test-band.cho'), 'utf8'), /\[Am\]Paper lanterns \[G\]over water/);
+const saved = readFileSync(join(data, 'songs/paper-lanterns-the-test-band.cho'), 'utf8');
+assert.match(saved, /\{x_bars: 1\}/);
+assert.match(saved, /\| \[Am\]Paper lanterns \| \[G\]over water \|/);
 await page.screenshot({ path: join(shots, 'amz-edit.png') });
 console.log('✓ paste import saved as ChordPro');
 
@@ -50,6 +61,7 @@ console.log('✓ paste import saved as ChordPro');
 await page.getByRole('button', { name: '← Library' }).click();
 await page.locator('.song-card', { hasText: 'River Lights' }).getByRole('button', { name: '▶ Stage' }).click();
 const current = () => page.locator('.stage-line.current').innerText();
+await page.waitForTimeout(400); // the stage loads the song, then listens for keys
 const first = await current();
 await page.keyboard.press('ArrowRight'); await page.waitForTimeout(100);
 const second = await current();
@@ -84,7 +96,8 @@ await page.keyboard.press('r');
 await page.keyboard.press('Space');
 await page.locator('.count-in').waitFor();
 await page.waitForTimeout(5200); // 1 bar count-in at 72 BPM ≈ 3.3 s, then into the song
-assert.ok(await page.locator('.lyr-fill, .row-chord.now').count() > 0, 'karaoke fill or playing chord drawn');
+assert.ok(await page.locator('.lyr-fill, .square.now, .bar.now').count() > 0, 'karaoke fill or the playing bar drawn');
+assert.ok(await page.locator('.stage-line.current .beat-dots i.on').count() === 1, 'beat indicator in the current bar');
 await page.locator('.chord-panel svg').first().waitFor();
 await page.screenshot({ path: join(shots, 'amz-stage-scroll.png') });
 await page.keyboard.press('Space');
@@ -100,7 +113,7 @@ await page.screenshot({ path: join(shots, 'amz-stage-page.png') });
 await page.keyboard.press('r');
 await page.getByRole('button', { name: '2 lines' }).click();
 const tops = () => page.locator('.page-slot').evaluateAll(els => els.map(e => Math.round(e.getBoundingClientRect().top)));
-const texts = () => page.locator('.page-slot').evaluateAll(els => els.map(e => e.textContent));
+const texts = () => page.locator('.page-slot').evaluateAll(els => els.map(e => e.textContent.replace(/ \d+\/\d+$/, '')));
 const t0 = await tops(); const x0 = await texts();
 assert.equal(t0.length, 4);
 for (let k = 1; k < 4; k++) {
@@ -134,6 +147,61 @@ await page.locator('.song-card', { hasText: 'Paper Lanterns' }).getByRole('butto
 const am = await page.locator('.chord-diagram svg[aria-label^="Am:"]').getAttribute('aria-label');
 assert.notEqual(am, 'Am: x 0 2 2 1 0', 'alternate tuning shape');
 console.log('✓ Am in D A D F# B E:', am);
+
+// A held bar and a 4-bar instrumental never advance early (240 BPM, 1 s per bar, 1-bar count-in).
+await page.getByRole('button', { name: '← Library' }).click();
+await page.locator('.song-card', { hasText: 'Held Test' }).getByRole('button', { name: '▶ Stage' }).click();
+const rowText = () => page.locator('.stage-line.current').innerText().then(t => t.replace(/\s+/g, ' '));
+await page.getByRole('button', { name: 'Play' }).click();
+const tPlay = Date.now(); const seen = [];
+while (Date.now() - tPlay < 10500) { seen.push([Date.now() - tPlay, await page.locator('.stage-line.current .instrumental').count(), /next line/.test(await rowText())]); await page.waitForTimeout(100); }
+await page.keyboard.press('Space');
+const firstNext = seen.find(s => s[2]); const firstInstr = seen.find(s => s[1]);
+assert.ok(firstInstr && firstInstr[0] >= 3800, `instrumental started at ${firstInstr?.[0]} ms (not before 4 s)`);
+assert.ok(firstNext && firstNext[0] >= 7800, `next row started at ${firstNext?.[0]} ms (not before 8 s)`);
+console.log(`✓ held bar + 4-bar instrumental: instrumental at ${firstInstr[0]} ms, next row at ${firstNext[0]} ms (due 4000 / 8000)`);
+
+// Learn timing with keys: Space = next bar, → = next row; Esc finishes.
+await page.keyboard.press('r');
+await page.getByRole('button', { name: /^More/ }).click();
+await page.getByRole('button', { name: 'Learn timing' }).click();
+await page.waitForTimeout(1050); // count-in (1 bar)
+const press = async (k) => { await page.keyboard.press(k); await page.waitForTimeout(1000); };
+await press('Space'); await press('Space'); await press('Space'); await press('Space');   // row 1: 4 bars
+await press('ArrowRight'); await press('Space');                                           // row 2: 2 bars
+await press('ArrowRight');                                                                 // row 3: 1 bar
+await page.keyboard.press('Escape');
+await page.getByText(/Learned 3 rows \(7 bars\)/).waitFor();
+const learnedCho = readFileSync(join(data, 'songs/held-test.cho'), 'utf8');
+const rowsBars = learnedCho.split('\n').filter(l => l.startsWith('|')).map(l => l.split('|').length - 2);
+assert.deepEqual(rowsBars, [4, 2, 1]);
+console.log('✓ learn timing from taps:', rowsBars.join(' / '), 'bars');
+await page.getByRole('button', { name: 'Revert' }).click();
+await page.waitForTimeout(300);
+assert.deepEqual(readFileSync(join(data, 'songs/held-test.cho'), 'utf8').split('\n').filter(l => l.startsWith('|')).map(l => l.split('|').length - 2), [3, 4, 2], 'revert restores the song');
+console.log('✓ revert learned timing');
+
+// Rhythm editor in the song editor: add a bar, drag a chord to beat 3, undo/redo, save.
+await page.getByRole('button', { name: '← Library' }).click();
+await page.locator('.song-card', { hasText: 'Held Test' }).getByRole('button', { name: 'Edit' }).click();
+await page.locator('.preview-row').first().getByRole('button', { name: 'Rhythm' }).click();
+await page.getByRole('button', { name: 'Add a bar after bar 1' }).click();
+assert.equal(await page.locator('.rh-bar').count(), 4);
+const chip = page.locator('.rh-bar').nth(2).locator('.rh-chip').first(); // C, now in bar 3
+const target = page.locator('.rh-bar').nth(0).locator('.rh-cell').nth(1); // bar 1, beat 2
+const a = await chip.boundingBox(); const b = await target.boundingBox();
+await page.mouse.move(a.x + 12, a.y + a.height / 2); await page.mouse.down();
+await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 }); await page.mouse.up();
+assert.equal(await page.locator('.rh-bar').nth(0).locator('.rh-cell').nth(1).locator('.rh-chip').count(), 1, 'chord dropped on beat 2');
+await page.getByRole('button', { name: '↶ Undo' }).click();
+assert.equal(await page.locator('.rh-bar').nth(0).locator('.rh-cell').nth(1).locator('.rh-chip').count(), 0, 'undo');
+await page.getByRole('button', { name: '↷ Redo' }).click();
+await page.getByRole('button', { name: 'Save' }).click();
+await page.getByText('Saved “Held Test”.').waitFor();
+assert.match(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /\[C@2\]/);
+await page.screenshot({ path: join(shots, 'amz-rhythm.png') });
+console.log('✓ rhythm editor: add bar, drag chord to beat 2, undo/redo, saved as @2');
+await page.getByRole('button', { name: '← Library' }).click();
 await app.close();
 
 // Restart: the take is still there with its time

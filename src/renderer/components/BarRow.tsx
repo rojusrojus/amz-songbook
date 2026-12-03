@@ -1,0 +1,100 @@
+import { memo } from 'react';
+import { barBeats, isInstrumental, type Bar, type ChordAt, type Row } from '../../shared/bars';
+import { displayChord } from '../../shared/chords';
+
+interface Props {
+  row: Row;
+  bpb: number;
+  transpose: number;
+  simplify: boolean;
+  showChords: boolean;
+  state?: 'past' | 'current' | 'next' | 'future';
+  /** Karaoke fill per bar (0..1 of its words); undefined = no fill drawn. */
+  fills?: number[];
+  pickupFill?: number;
+  /** The bar being played (current row only), its beat, and the repeat pass. */
+  now?: { bar: number; beat: number; pass: number; passes: number };
+  /** Tap a bar (rehearsal / editor). */
+  onBar?: (bar: number) => void;
+}
+
+/** Word chunks of a text, cut also at the given character positions (where chords sit). */
+function pieces(text: string, cuts: number[]): { from: number; text: string }[] {
+  const at = new Set([0, ...cuts.filter(c => c > 0 && c < text.length)]);
+  for (const m of text.matchAll(/\S+\s*/g)) at.add(m.index!);
+  const starts = [...at].sort((a, b) => a - b);
+  return starts.map((s, i) => ({ from: s, text: text.slice(s, starts[i + 1] ?? text.length) })).filter(p => p.text.length);
+}
+
+function Words({ text, chords, fill, show, hasChords }: { text: string; chords: ChordAt[]; fill?: number; show: (c: string) => string; hasChords: boolean }) {
+  const ps = pieces(text, chords.map(c => c.at));
+  const filled = fill === undefined ? undefined : fill * text.length;
+  if (!ps.length) ps.push({ from: 0, text: '' });
+  // Each chord sits on the piece its position falls in.
+  const pieceOf = (at: number) => { let k = 0; ps.forEach((p, i) => { if (p.from <= at) k = i; }); return k; };
+  return <>{ps.map((p, pi) => {
+    const here = chords.filter(c => pieceOf(c.at) === pi);
+    const f = filled === undefined ? undefined : Math.max(0, Math.min(1, (filled - p.from) / (p.text.length || 1)));
+    const visible = p.text || ' ';
+    return (
+      <span className="chunk" key={p.from}>
+        {hasChords && <span className="chord">{here.length ? here.map(c => show(c.name)).join(' ') : ' '}</span>}
+        <span className="lyr">
+          <span className="lyr-base">{visible}</span>
+          {f !== undefined && f > 0 && <span className="lyr-fill" style={{ width: `${f * 100}%` }}>{visible}</span>}
+        </span>
+      </span>
+    );
+  })}</>;
+}
+
+function Dots({ beats, beat }: { beats: number; beat: number }) {
+  return <span className="beat-dots" aria-hidden="true">{Array.from({ length: beats }, (_, i) => <i key={i} className={Math.floor(beat) === i ? 'on' : ''} />)}</span>;
+}
+
+/** One row of bars: flowing words with faint bar lines; the bar being played gets a soft box and beat dots. */
+export const BarRow = memo(function BarRow({ row, bpb, transpose, simplify, showChords, state, fills, pickupFill, now, onBar }: Props) {
+  const show = (c: string) => displayChord(c, transpose, simplify);
+  const repeat = row.repeat && row.repeat > 1 ? <span className="row-repeat">×{row.repeat}{now && now.passes > 1 ? <small> {now.pass + 1}/{now.passes}</small> : null}</span> : null;
+
+  if (isInstrumental(row)) {
+    return (
+      <div className={`bar-row instrumental ${state ?? ''}`}>
+        {row.tab && <pre className="sheet-tab">{row.tab.join('\n')}</pre>}
+        <div className="squares">
+          {row.bars.map((b, i) => {
+            const beats = barBeats(b, bpb);
+            return (
+              <span key={i} className={`square ${now?.bar === i ? 'now' : ''} ${b.beats ? 'odd' : ''}`} style={{ flexGrow: beats }} onClick={onBar ? () => onBar(i) : undefined}>
+                {showChords && b.chords.map((c, k) => <span key={k} className="sq-chord" style={{ left: `${(c.beat / beats) * 100}%` }}>{show(c.name)}</span>)}
+                {!b.chords.length && <span className="sq-hold" aria-label="held">·</span>}
+                {now?.bar === i && <Dots beats={beats} beat={now.beat} />}
+              </span>
+            );
+          })}
+          {repeat}
+        </div>
+      </div>
+    );
+  }
+
+  const hasChords = showChords && (row.bars.some(b => b.chords.length) || !!row.pickup?.chords.length);
+  return (
+    <div className={`bar-row sheet-line ${state ?? ''} ${hasChords ? 'with-chords' : ''}`}>
+      {row.pickup && <span className="pickup"><Words text={row.pickup.text} chords={row.pickup.chords} fill={pickupFill} show={show} hasChords={hasChords} /></span>}
+      {row.bars.map((b: Bar, i) => {
+        const rest = !b.lyric;
+        return (
+          <span key={i} className={`bar ${rest ? 'rest' : ''} ${now?.bar === i ? 'now' : ''}`} onClick={onBar ? () => onBar(i) : undefined}>
+            {i > 0 && <span className="barline" aria-hidden="true" />}
+            {rest
+              ? <span className="chunk">{hasChords && <span className="chord">{b.chords.length ? b.chords.map(c => show(c.name)).join(' ') : ' '}</span>}<span className="lyr"><span className="lyr-base rest-mark">{' · '}</span></span></span>
+              : <Words text={b.lyric} chords={b.chords} fill={fills?.[i]} show={show} hasChords={hasChords} />}
+            {now?.bar === i && <Dots beats={barBeats(b, bpb)} beat={now.beat} />}
+          </span>
+        );
+      })}
+      {repeat}
+    </div>
+  );
+});

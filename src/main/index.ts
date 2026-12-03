@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { Api } from '../shared/api';
 import { slugify, type Settings, type SongMeta, type Take } from '../shared/model';
 import { fetchSheet, searchChords } from './linkImport';
+import { migrateSongs } from './migrate';
 import { seed } from './seed';
 import { ShareServer } from './share';
 import { SettingsFile, Store } from './storage';
@@ -62,7 +63,7 @@ const handlers: Api = {
   async saveSettings(patch) {
     const before = settingsFile.read();
     const next = settingsFile.write(patch);
-    if (patch.dataDir && patch.dataDir !== before.dataDir) seed(store());
+    if (patch.dataDir && patch.dataDir !== before.dataDir) { seed(store()); migrateSongs(next.dataDir); }
     if (patch.share !== undefined && patch.share !== before.share) await applyShare(next);
     return next;
   },
@@ -121,6 +122,8 @@ function createWindow() {
 void app.whenReady().then(async () => {
   const s = settingsFile.read();
   seed(new Store(s.dataDir));
+  const m = migrateSongs(s.dataDir);
+  if (m.converted.length || m.failed.length) console.log('bar notation:', m);
   if (s.share) await applyShare(s);
   createWindow();
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });

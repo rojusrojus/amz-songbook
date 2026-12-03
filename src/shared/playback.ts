@@ -1,0 +1,123 @@
+// Playback on bars: where every bar falls in time (repeats expanded), which bar is playing at a beat,
+// the chord events, and the karaoke fill per bar. Everything is in beats.
+import { barBeats, type Bar, type BarSheet, type Row } from './bars';
+import type { TimeSignature } from './model';
+import { beatsPerBar } from './timing';
+
+export interface RowRef { index: number; section: number; row: number; ref: Row }
+export interface Visit {
+  rowIndex: number; // display row (index into rows)
+  bar: number; // bar within the row
+  pass: number; passes: number; // row repeat: pass k of n
+  startBeat: number; beats: number;
+}
+export interface Group { rowIndex: number; first: number; last: number; start: number; end: number } // one play-through of a row (all its repeat passes)
+export interface ChordEvent { beat: number; name: string }
+export interface BarTimeline { bpb: number; rows: RowRef[]; visits: Visit[]; groups: Group[]; events: ChordEvent[]; total: number }
+
+export function buildBarTimeline(sheet: BarSheet, ts: TimeSignature): BarTimeline {
+  const bpb = beatsPerBar(ts);
+  const rows: RowRef[] = [];
+  sheet.sections.forEach((s, si) => s.rows.forEach((r, ri) => rows.push({ index: rows.length, section: si, row: ri, ref: r })));
+  const visits: Visit[] = []; const groups: Group[] = []; const events: ChordEvent[] = [];
+  let beat = 0; let base = 0;
+  sheet.sections.forEach(s => {
+    const sectionRows = rows.slice(base, base + s.rows.length); base += s.rows.length;
+    for (let sp = 0; sp < Math.max(1, s.repeat ?? 1); sp++) for (const rr of sectionRows) {
+      const r = rr.ref; const passes = Math.max(1, r.repeat ?? 1);
+      if (!r.bars.length) continue;
+      const g: Group = { rowIndex: rr.index, first: visits.length, last: visits.length, start: beat, end: beat };
+      if (r.pickup) for (const c of r.pickup.chords) events.push({ beat: beat - r.pickup.beats + c.beat, name: c.name });
+      for (let pass = 0; pass < passes; pass++) r.bars.forEach((bar, bi) => {
+        const beats = barBeats(bar, bpb);
+        visits.push({ rowIndex: rr.index, bar: bi, pass, passes, startBeat: beat, beats });
+        for (const c of [...bar.chords].sort((a, b) => a.beat - b.beat)) events.push({ beat: beat + Math.min(c.beat, beats - 1e-6), name: c.name });
+        beat += beats;
+      });
+      g.last = visits.length - 1; g.end = beat;
+      groups.push(g);
+    }
+  });
+  events.sort((a, b) => a.beat - b.beat);
+  return { bpb, rows, visits, groups, events, total: beat };
+}
+
+export interface Position {
+  visit: number; // index into visits (-1 before the first bar)
+  rowIndex: number; bar: number; beatInBar: number; pass: number; passes: number;
+  group: number; // index into groups
+  groupFrac: number; // 0..1 through the current row's play-through
+  nextRowIndex: number | null; // the row played after this one
+}
+
+/** Which bar is playing at `beat`: never ahead of the bar whose time it is. */
+export function locateBeat(tl: BarTimeline, beat: number): Position {
+  const v = tl.visits;
+  if (!v.length) return { visit: -1, rowIndex: 0, bar: 0, beatInBar: 0, pass: 0, passes: 1, group: 0, groupFrac: 0, nextRowIndex: null };
+  let lo = 0; let hi = v.length - 1;
+  if (beat < v[0].startBeat) hi = 0;
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (v[mid].startBeat <= beat + 1e-9) lo = mid; else hi = mid - 1; }
+  const visit = v[lo];
+  let g = 0; while (g < tl.groups.length - 1 && tl.groups[g].last < lo) g++;
+  const grp = tl.groups[g];
+  return {
+    visit: lo, rowIndex: visit.rowIndex, bar: visit.bar, beatInBar: Math.max(0, Math.min(beat - visit.startBeat, visit.beats)),
+    pass: visit.pass, passes: visit.passes, group: g,
+    groupFrac: Math.max(0, Math.min(1, (beat - grp.start) / (grp.end - grp.start || 1))),
+    nextRowIndex: tl.groups[g + 1]?.rowIndex ?? null,
+  };
+}
+
+/** The chord sounding at `beat` (held through rests) and the next one. */
+export function chordsAround(tl: BarTimeline, beat: number): { current?: string; next?: string } {
+  const e = tl.events;
+  let i = -1;
+  for (let lo = 0, hi = e.length - 1; lo <= hi;) { const mid = (lo + hi) >> 1; if (e[mid].beat <= beat + 1e-9) { i = mid; lo = mid + 1; } else hi = mid - 1; }
+  return { current: e[Math.max(0, i)]?.name, next: e[i + 1]?.name };
+}
+
+/**
+ * How much of a bar's lyric is sung at `beat` beats into the bar (0..1 of its characters).
+ * Each chord is an anchor: its syllable is reached exactly on its beat. The last words fill until the bar ends.
+ */
+export function barFill(bar: Bar, beat: number, beats: number): number {
+  const len = bar.lyric.length;
+  if (!len) return beat > 0 ? 1 : 0;
+  const pts: [number, number][] = [[0, 0]];
+  for (const c of [...bar.chords].sort((a, b) => a.beat - b.beat)) {
+    const at = Math.max(pts[pts.length - 1][1], Math.min(c.at, len));
+    const b = Math.max(pts[pts.length - 1][0], Math.min(c.beat, beats));
+    pts.push([b, at]);
+  }
+  pts.push([beats, len]);
+  const x = Math.max(0, Math.min(beat, beats));
+  let i = 0;
+  for (let k = 0; k < pts.length; k++) if (pts[k][0] <= x) i = k; // the last anchor at or before x
+  if (i === pts.length - 1) return 1;
+  const [b0, c0] = pts[i]; const [b1, c1] = pts[i + 1];
+  return (c0 + ((x - b0) / (b1 - b0)) * (c1 - c0)) / len;
+}
+
+/** Fill of every bar of the playing row at a position: sung bars full, the current bar partly, later bars empty. */
+export function rowFills(tl: BarTimeline, pos: Position): number[] {
+  const row = tl.rows[pos.rowIndex]?.ref;
+  if (!row) return [];
+  return row.bars.map((b, i) => (i < pos.bar ? 1 : i > pos.bar ? 0 : barFill(b, pos.beatInBar, barBeats(b, tl.bpb))));
+}
+
+/** Pickup fill (0..1) of the row about to start: it is sung in the beats just before its first bar. */
+export function pickupFill(tl: BarTimeline, rowIndex: number, beat: number): number {
+  const row = tl.rows[rowIndex]?.ref;
+  if (!row?.pickup) return 0;
+  const g = tl.groups.find(x => x.rowIndex === rowIndex && x.end > beat);
+  if (!g) return 1;
+  const from = g.start - row.pickup.beats;
+  return Math.max(0, Math.min(1, (beat - from) / row.pickup.beats));
+}
+
+/** First beat of a row's next play-through at or after `beat` (or its first one). */
+export function rowStart(tl: BarTimeline, rowIndex: number, beat = -Infinity): number | null {
+  const gs = tl.groups.filter(g => g.rowIndex === rowIndex);
+  if (!gs.length) return null;
+  return (gs.find(g => g.start >= beat - 1e-9) ?? gs[0]).start;
+}
