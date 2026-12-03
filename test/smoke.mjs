@@ -41,14 +41,14 @@ writeFileSync(join(data, 'songs/held-test.cho'), '{time: 4/4}\n{x_bars: 1}\n{sta
 // Paste import
 await page.getByRole('button', { name: '+ New song' }).click();
 // Save without a title: the message is visible at the top and the title field gets the cursor.
-await page.getByRole('button', { name: 'Save' }).click();
+await page.getByRole('button', { name: 'Save', exact: true }).click();
 await page.getByRole('alert').filter({ hasText: 'Give the song a title' }).waitFor();
 assert.equal(await page.evaluate(() => document.activeElement?.closest('label')?.textContent?.startsWith('Title')), true);
 await page.getByLabel('Paste a chord sheet').fill(readFileSync(join(root, 'test/fixtures/ug-style.txt'), 'utf8'));
 await page.getByRole('button', { name: 'Convert to ChordPro' }).click();
 await page.getByText(/Imported 4 sections/).waitFor();
 assert.equal(await page.getByLabel('Tuning, low to high').inputValue(), 'D A D F# B E');
-await page.getByRole('button', { name: 'Save' }).click();
+await page.getByRole('button', { name: 'Save', exact: true }).click();
 await page.getByText('Saved “Paper Lanterns”.').waitFor();
 assert.ok(existsSync(join(data, 'songs/paper-lanterns-the-test-band.cho')), 'cho saved');
 const saved = readFileSync(join(data, 'songs/paper-lanterns-the-test-band.cho'), 'utf8');
@@ -208,7 +208,7 @@ await page.keyboard.press('Escape');
 await page.locator('.preview-row').nth(0).locator('[data-chord="C"]').first().hover();
 await page.locator('.chord-hover svg[aria-label^="C:"]').waitFor();
 await page.screenshot({ path: join(shots, 'amz-hover.png') });
-await page.getByRole('button', { name: 'Save' }).click();
+await page.getByRole('button', { name: 'Save', exact: true }).click();
 await page.getByText('Saved “Held Test”.').waitFor();
 const clicked = readFileSync(join(data, 'songs/held-test.cho'), 'utf8');
 assert.match(clicked, /\| \[G\]next line \| starts \| \[D\]here \|/, 'new bar at the clicked word');
@@ -224,17 +224,36 @@ await page.keyboard.type('brand new made | up row');
 await page.keyboard.press('Enter');
 await page.locator('.re-chords').getByRole('button', { name: 'D', exact: true }).click();
 await page.locator('.re-preview .chunk', { hasText: 'row' }).locator('.lyr').click();
-await page.getByRole('button', { name: 'Save' }).click();
+await page.getByRole('button', { name: 'Save', exact: true }).click();
 await page.getByText('Saved “Held Test”.').waitFor();
 assert.match(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /\| brand new made \| up \[D[^\]]*\]row \|\n/, 'new row with a chord on "row"');
 // Type a chord that is not in the song yet (no prompt dialogs in the Mac app)
 await page.locator('.re-chords').getByLabel('Type a chord').fill('Bm7');
 await page.locator('.re-chords').getByRole('button', { name: 'Add' }).click();
 await page.locator('.re-preview .chunk', { hasText: 'brand' }).locator('.lyr').click();
-await page.getByRole('button', { name: 'Save' }).click();
+await page.getByRole('button', { name: 'Save', exact: true }).click();
 await page.waitForTimeout(300);
 assert.match(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /\[Bm7\]brand/);
 console.log('✓ row editor: row added after (typed in place), chords placed on words, a typed chord');
+
+// Ultimate Guitar tab: edit words there; the preview and the bar notation follow (rests kept); copy for posting.
+await page.getByRole('tab', { name: 'Ultimate Guitar' }).click();
+const ugBox = page.getByLabel('Ultimate Guitar sheet');
+const ugBefore = await ugBox.inputValue();
+assert.match(ugBefore, /\[Verse\]/);
+await ugBox.fill(ugBefore.replace('made up words', 'sung up words')); // same length: the chords stay over the same words
+await page.locator('.preview').getByText('sung').waitFor();
+await page.getByRole('tab', { name: 'Bar notation' }).click();
+const barsNow = await page.getByLabel('ChordPro sheet').inputValue();
+assert.match(barsNow, /\| \[G@2\]sung up words \| \[C\]hold this \| - \|\n\| \[Bm7\]brand new made \| up \[D@3\]row \|/, 'words changed, chord beat and rest kept, next row untouched');
+await page.getByRole('tab', { name: 'Ultimate Guitar' }).click();
+await page.getByRole('button', { name: 'Copy for Ultimate Guitar' }).click();
+const clip = await app.evaluate(({ clipboard }) => clipboard.readText());
+assert.match(clip, /\[Verse\]\n\s*G\s+C\n\s*sung up words hold this/);
+await page.getByRole('button', { name: 'Save', exact: true }).click();
+await page.getByText('Saved “Held Test”.').waitFor();
+await page.getByRole('tab', { name: 'Bar notation' }).click();
+console.log('✓ Ultimate Guitar tab: edits sync to the preview and bars (rests kept); copied for posting');
 
 // Rhythm editor in the song editor: add a bar, drag a chord to beat 3, undo/redo, save.
 await page.getByRole('button', { name: '← Library' }).click();
@@ -251,7 +270,7 @@ assert.equal(await page.locator('.rh-bar').nth(0).locator('.rh-cell').nth(3).loc
 await page.getByRole('button', { name: '↶ Undo' }).click();
 assert.equal(await page.locator('.rh-bar').nth(0).locator('.rh-cell').nth(3).locator('.rh-chip').count(), 0, 'undo');
 await page.getByRole('button', { name: '↷ Redo' }).click();
-await page.getByRole('button', { name: 'Save' }).click();
+await page.getByRole('button', { name: 'Save', exact: true }).click();
 await page.getByText('Saved “Held Test”.').waitFor();
 assert.match(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /\[C@4\]/);
 await page.screenshot({ path: join(shots, 'amz-rhythm.png') });

@@ -10,7 +10,7 @@
 //   [D@3] puts a chord on beat 3; without @ the chords of a bar are spread evenly (4/4: beats 1 and 3).
 //   A bar line is a word break; a word that carries on over a bar line ends with ~ ("wa~ | ter").
 import { parseChord } from './chords';
-import { parseChordPro, parseDefine, parseInline, sectionType } from './chordpro';
+import { parseChordPro, parseDefine, parseInline, SECTION_RE, sectionType } from './chordpro';
 import type { ChordShape, Sheet, SheetMeta, SongMeta, TimeSignature } from './model';
 import { beatsPerBar, buildTimeline, chordCount, type TimedLine } from './timing';
 
@@ -132,6 +132,12 @@ export function parseBarSheet(src: string, ts: TimeSignature = '4/4'): BarSheet 
     }
     if (!line.trim()) continue;
     const parsed = parseRowLine(line, bpb) ?? { bars: [parseBarText(line, bpb)] }; // a line without bar lines is one bar
+    // A "chord" at the start of a row that is really a section name ("[Chorus]", from an old import) starts that section.
+    const first = parsed.bars[0]?.chords[0];
+    if (first && first.at === 0 && !parseChord(first.name) && !NC.test(first.name) && SECTION_RE.test(first.name)) {
+      parsed.bars[0].chords.shift();
+      section(first.name, sectionType(first.name));
+    }
     const row: Row = { id: '', ...parsed };
     if (notes.length) { row.notesBefore = notes; notes = []; }
     if (pendingTab) { row.tab = pendingTab; pendingTab = undefined; }

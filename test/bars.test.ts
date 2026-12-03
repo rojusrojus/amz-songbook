@@ -107,3 +107,11 @@ describe('words that contain a bar-line character', () => {
     expect(back.sections[0].rows[1].bars.length).toBe(sh.sections[0].rows[1].bars.length);
   });
 });
+
+describe('repairs', () => {
+  it('a section name stored as a chord ("[Chorus]") starts that section', () => {
+    const sh = parseBarSheet('{x_bars: 1}\n{start_of_verse: Verse}\n| [G]made up |\n| [Chorus](made up words) |\n| [C]more |\n{end_of_verse}\n');
+    expect(sh.sections.map(s => s.name)).toEqual(['Verse', 'Chorus']);
+    expect(sh.sections[1].rows[0].bars[0]).toEqual({ lyric: '(made up words) ', chords: [] });
+  });
+});

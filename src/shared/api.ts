@@ -23,6 +23,7 @@ export interface Api {
   setPlaying(playing: boolean): Promise<void>;
   toggleFullscreen(): Promise<boolean>;
   openExternal(url: string): Promise<void>;
+  copyText(text: string): Promise<void>;
 }
 
 export const REMOTE_METHODS: (keyof Api)[] = [

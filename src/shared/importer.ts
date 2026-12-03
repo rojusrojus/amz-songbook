@@ -31,7 +31,8 @@ export function isChordLine(line: string): boolean {
     if (chordToken(t.text)) chords++;
     else if (!REPEAT.test(t.text) && !FILLER.test(t.text)) return false;
   }
-  return chords > 0;
+  // A line of bar lines with only rests ("| % | - |") counts too: those are rest bars.
+  return chords > 0 || (/\|/.test(line) && ts.some(t => t.text === '%' || /^-+$/.test(t.text)));
 }
 
 export function isTabLine(line: string): boolean {
@@ -108,7 +109,7 @@ function chordOnly(chordLine: string): { segments: Segment[]; bars?: number } {
   }
   // Bar lines: "| Am G | C |" is 2 bars (Am and G share the first); "%" repeats the bar before.
   if (/\|/.test(chordLine)) {
-    const groups = chordLine.split('|').map(g => g.trim()).filter(g => g && tokens(g).some(t => chordToken(t.text) || t.text === '%'));
+    const groups = chordLine.split('|').map(g => g.trim()).filter(g => g && tokens(g).some(t => chordToken(t.text) || t.text === '%' || /^-+$/.test(t.text)));
     const rep = /x\s*(\d{1,2})|(\d{1,2})\s*x/i.exec(chordLine);
     if (groups.length) return { segments: segs, bars: groups.length * (rep ? Number(rep[1] ?? rep[2]) : 1) };
   }
@@ -124,7 +125,8 @@ export function stripTags(src: string): string {
   return src.replace(/\r\n?/g, '\n').replace(/\[\/?(ch|tab)\]/g, '').replace(/ /g, ' ').replace(/\t/g, '    ');
 }
 
-export function importSheet(input: string): Sheet {
+/** `ownText`: text this app wrote (notes are marked "Note:"), read back exactly rather than guessed. */
+export function importSheet(input: string, ownText = false): Sheet {
   const src = stripTags(input);
   if (looksLikeChordPro(src)) return parseChordPro(src);
 
@@ -154,7 +156,9 @@ export function importSheet(input: string): Sheet {
     if (metaLine(line, meta)) continue;
     if (isChordLine(line)) {
       const next = lines[i + 1] ?? '';
-      if (next.trim() && !isChordLine(next) && !isTabLine(next) && !headerName(next) && !metaLine(next, { ...meta })) {
+      const hasChord = tokens(line).some(t => chordToken(t.text));
+      // A chord line with bar lines ("| G | C |") is an instrumental row: it never sits over the words below it.
+      if (hasChord && !/\|/.test(line) && next.trim() && !isChordLine(next) && !isTabLine(next) && !headerName(next) && !metaLine(next, { ...meta })) {
         push({ kind: 'lyric', id: '', segments: mergeChordLine(line, next.replace(/\s+$/, '')) });
         i++;
       } else { const c = chordOnly(line); push({ kind: 'lyric', id: '', segments: c.segments, ...(c.bars ? { bars: c.bars } : {}) }); }
@@ -168,5 +172,5 @@ export function importSheet(input: string): Sheet {
     push({ kind: 'lyric', id: '', segments: [{ text: line.trim() }] });
   }
   const defines = {};
-  return { meta, defines, sections: assignIds(markNotes(sections, defines).filter(s => s.lines.length)) };
+  return { meta, defines, sections: assignIds(markNotes(sections, defines, ownText).filter(s => s.lines.length)) };
 }

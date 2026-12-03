@@ -50,7 +50,7 @@ const lineText = (l: Line) => (l.kind === 'lyric' ? l.segments.map(s => s.text).
  *   unless the sheet has no chords at all (a lyrics-only sheet);
  * - instruction lines anywhere ("Repeat chorus", "Note: …", "(let ring)", "*fade out*").
  */
-export function markNotes(sections: Section[], defines?: Record<string, ChordShape>): Section[] {
+export function markNotes(sections: Section[], defines?: Record<string, ChordShape>, onlyMarked = false): Section[] {
   // Chord charts at the top of pasted sheets become custom shapes (when there is somewhere to keep them).
   if (defines) for (const s of sections) s.lines = s.lines.filter(l => {
     if (l.kind !== 'lyric') return true;
@@ -61,8 +61,10 @@ export function markNotes(sections: Section[], defines?: Record<string, ChordSha
   });
   const hasChords = sections.some(s => s.lines.some(l => l.kind === 'lyric' && !chordless(l)));
   sections.forEach((s, si) => {
-    s.lines = s.lines.map(l => (chordless(l) && isInstruction(lineText(l)) ? { kind: 'comment', id: l.id, text: lineText(l) } : l));
-    if (si === 0 && !s.name && hasChords) {
+    // onlyMarked: our own text, where every note starts with "Note:" — anything else is sung.
+    const isNote = (t: string) => (onlyMarked ? /^note\s*:/i.test(t.trim()) : isInstruction(t));
+    s.lines = s.lines.map(l => (chordless(l) && isNote(lineText(l)) ? { kind: 'comment', id: l.id, text: lineText(l) } : l));
+    if (si === 0 && !s.name && hasChords && !onlyMarked) {
       const first = s.lines.findIndex(l => l.kind === 'tab' || (l.kind === 'lyric' && !chordless(l)));
       const end = first < 0 ? s.lines.length : first;
       s.lines = s.lines.map((l, i) => (i < end && l.kind === 'lyric' ? { kind: 'comment', id: l.id, text: lineText(l) } : l));

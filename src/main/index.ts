@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, powerSaveBlocker, screen, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, powerSaveBlocker, screen, shell } from 'electron';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Api } from '../shared/api';
@@ -93,6 +93,7 @@ const handlers: Api = {
     if (!playing && blocker !== null) { powerSaveBlocker.stop(blocker); blocker = null; }
   },
   async toggleFullscreen() { if (!win) return false; win.setFullScreen(!win.isFullScreen()); return !win.isFullScreen(); },
+  async copyText(text) { clipboard.writeText(text); },
   async openExternal(url) { if (/^https?:\/\//.test(url)) await shell.openExternal(url); },
 };
 share = new ShareServer(rendererRoot, handlers as unknown as Record<string, (...a: unknown[]) => unknown>);

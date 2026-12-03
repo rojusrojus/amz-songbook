@@ -4,9 +4,11 @@ import { simplifyChord, transposeChord } from '../../shared/chords';
 import { importSheet } from '../../shared/importer';
 import { LANGUAGES, newMeta, SPOTS, STATUSES, TIME_SIGNATURES, type SongMeta } from '../../shared/model';
 import { History } from '../../shared/rhythmOps';
+import { fromUG, toUG } from '../../shared/ugText';
+import { download } from './TakesView';
 import { beatsPerBar } from '../../shared/timing';
 import { voicingFor } from '../../shared/voicings';
-import { api } from '../api';
+import { api, isDesktop } from '../api';
 import { useApp } from '../App';
 import { ChordDiagram } from '../components/ChordDiagram';
 import { BarRow } from '../components/BarRow';
@@ -52,6 +54,11 @@ export function SongEdit({ slug }: { slug: string | null }) {
   const [rhythmAt, setRhythmAt] = useState<{ s: number; r: number } | null>(null);
   const [wordAt, setWordAt] = useState<{ s: number; r: number; click: WordClick } | null>(null);
   const [rowAt, setRowAt] = useState<{ s: number; r: number } | null>(null);
+  // The Ultimate Guitar tab: chords-over-lyrics text kept in sync with the song both ways.
+  const [sheetTab, setSheetTab] = useState<'bars' | 'ug'>('bars');
+  const [ugText, setUgText] = useState('');
+  const [msgUg, setMsgUg] = useState('');
+  const ugFocused = useRef(false); const ugTimer = useRef(0); const ugRef = useRef<HTMLTextAreaElement>(null);
   const hist = useRef(new History<string>(''));
   const [, bump] = useState(0);
   const applyRhythm = (next: BarSheet) => { const text = writeSheet(next); hist.current.push(text); setCho(text); bump(x => x + 1); };
@@ -141,6 +148,26 @@ export function SongEdit({ slug }: { slug: string | null }) {
   };
 
   const chords = barChordsUsed(sheet);
+  const ugNow = useMemo(() => toUG(sheet, meta.timeSignature, { capo: meta.capo, tuning: meta.tuning }), [sheet, meta.timeSignature, meta.capo, meta.tuning]);
+  // While you type in the Ultimate Guitar text it is yours; otherwise it follows the song.
+  useEffect(() => { if (!ugFocused.current) setUgText(ugNow); }, [ugNow]);
+  function applyUg(text: string) {
+    if (text === ugNow) return;
+    const r = fromUG(text, sheet, meta.timeSignature);
+    setMeta(m => ({ ...m, ...(r.meta.capo !== undefined ? { capo: r.meta.capo } : {}), ...(r.meta.tuning ? { tuning: r.meta.tuning } : {}) }));
+    applyRhythm(r.sheet);
+  }
+  const postingText = () => toUG(sheet, meta.timeSignature, { capo: meta.capo, tuning: meta.tuning, transpose: meta.transpose, simplify: meta.simplify, forPosting: true });
+  async function copyUg() {
+    const text = postingText();
+    try { if (isDesktop) await api.copyText(text); else await navigator.clipboard.writeText(text); }
+    catch {
+      // No clipboard access (e.g. Safari over home Wi-Fi): select a copy and use the browser's copy command.
+      const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove();
+    }
+    setMsgUg('Copied. Paste it into Ultimate Guitar (or anywhere).');
+    window.setTimeout(() => setMsgUg(''), 4000);
+  }
   const ctx = { tuning: meta.tuning, chordsAreShapes: meta.chordsAreShapes, defines: sheet.defines };
 
   return (
@@ -225,9 +252,28 @@ export function SongEdit({ slug }: { slug: string | null }) {
 
       <section className="split">
         <div>
-          <h3>Sheet <span className="muted small">(bar notation, saved as songs/{meta.slug || '…'}.cho)</span></h3>
-          <textarea className="mono cho" value={cho} onChange={e => setCho(e.target.value)} spellCheck={false} aria-label="ChordPro sheet" />
-          <p className="muted small"><code>|</code> bar line · <code>[D@3]</code> chord on beat 3 · <code>-</code> rest · <code>(2)</code> 2-beat bar · text before the first <code>|</code> = pickup · <code>x2</code> repeat row · <code>~</code> word carries on over the bar line</p>
+          <div className="row between">
+            <h3>Sheet</h3>
+            <div className="chips" role="tablist" aria-label="Sheet format">
+              <button role="tab" aria-selected={sheetTab === 'bars'} className={`chip ${sheetTab === 'bars' ? 'on' : ''}`} onClick={() => setSheetTab('bars')}>Bar notation</button>
+              <button role="tab" aria-selected={sheetTab === 'ug'} className={`chip ${sheetTab === 'ug' ? 'on' : ''}`} onClick={() => setSheetTab('ug')}>Ultimate Guitar</button>
+            </div>
+          </div>
+          {sheetTab === 'bars' ? <>
+            <textarea className="mono cho" value={cho} onChange={e => setCho(e.target.value)} spellCheck={false} aria-label="ChordPro sheet" />
+            <p className="muted small">Saved as songs/{meta.slug || '…'}.cho · <code>|</code> bar line · <code>[D@3]</code> chord on beat 3 · <code>-</code> rest · <code>(2)</code> 2-beat bar · text before the first <code>|</code> = pickup · <code>x2</code> repeat row · <code>~</code> word carries on over the bar line</p>
+          </> : <>
+            <textarea ref={ugRef} className="mono cho" value={ugText} spellCheck={false} aria-label="Ultimate Guitar sheet"
+              onFocus={() => { ugFocused.current = true; }}
+              onBlur={() => { ugFocused.current = false; window.clearTimeout(ugTimer.current); applyUg(ugText); }}
+              onChange={e => { const v = e.target.value; setUgText(v); window.clearTimeout(ugTimer.current); ugTimer.current = window.setTimeout(() => applyUg(v), 400); }} />
+            <div className="row">
+              <button className="primary small" onClick={() => void copyUg()}>Copy for Ultimate Guitar</button>
+              <button className="small" onClick={() => download(`${meta.title || 'song'}${meta.artist ? ` - ${meta.artist}` : ''}.txt`, postingText(), 'text/plain')}>Save .txt</button>
+              {msgUg && <span className="note small" role="status">{msgUg}</span>}
+            </div>
+            <p className="muted small">Chords over lyrics, the way Ultimate Guitar shows a sheet. Edit it here: the preview and the bar notation follow, and the bars and beats of rows whose chords you keep stay as they are. {meta.transpose || meta.simplify ? <>Chords here are as written; <strong>Copy / Save apply your {meta.transpose ? `transpose ${meta.transpose > 0 ? '+' : ''}${meta.transpose}` : ''}{meta.transpose && meta.simplify ? ' and ' : ''}{meta.simplify ? 'simplify' : ''}</strong>.</> : null}</p>
+          </>}
         </div>
         <div>
           <h3>Preview</h3>
