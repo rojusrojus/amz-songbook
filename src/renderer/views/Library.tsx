@@ -59,7 +59,7 @@ export function Library() {
           {['all', ...LANGUAGES].map(l => <button key={l} className={lang === l ? 'chip on' : 'chip'} onClick={() => setLang(l)}>{l === 'all' ? 'All languages' : l}</button>)}
         </div>
         <div className="chips" role="group" aria-label="Status">
-          {(['all', ...STATUSES] as const).map(s => <button key={s} className={status === s ? 'chip on' : 'chip'} onClick={() => setStatus(s)}>{s === 'all' ? 'Any status' : s}</button>)}
+          {(['all', ...STATUSES] as const).map(s => <button key={s} className={`chip st-chip-${s} ${status === s ? 'on' : ''}`} onClick={() => setStatus(s)}>{s === 'all' ? 'Any status' : s === 'uploaded' ? '★ uploaded' : s}</button>)}
         </div>
       </nav>
 
@@ -67,10 +67,10 @@ export function Library() {
       {!songs ? <p className="muted">Loading…</p> : !shown.length ? <p className="muted">No songs here yet.</p> : (
         <ul className="song-grid">
           {shown.map(({ meta: m, takes, best, hasSheet }) => (
-            <li key={m.slug} className="song-card">
+            <li key={m.slug} className={`song-card st-${m.status}`}>
               <div className="song-head">
                 <div><h2>{m.title}</h2><p className="muted">{m.artist}</p></div>
-                <span className={`status s-${m.status}`}>{m.status}</span>
+                <span className={`status s-${m.status}`}>{m.status === 'uploaded' ? '★ ' : ''}{m.status}</span>
               </div>
               <p className="facts">
                 {m.key && <span>Key {m.key}</span>}

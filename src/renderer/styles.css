@@ -63,7 +63,21 @@ code.big { font-size: 1.2em; }
 .song-card h2 { font-size: 19px; margin: 0; } .song-card p { margin: 0; }
 .facts { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--dim); font-size: 14px; }
 .status { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; padding: 3px 9px; border-radius: 999px; background: var(--panel-2); height: fit-content; }
-.s-ready { color: var(--river); } .s-recorded { color: var(--accent); } .s-edited { color: var(--keeper); } .s-uploaded { color: var(--ok); }
+/* Song status colours: learning stays plain; ready dark yellow, recorded green, edited blue, uploaded gold ★ */
+:root { --st-ready: #c9a227; --st-recorded: #5fb370; --st-edited: #5b8fd9; --st-uploaded: #f2c14e; }
+:root[data-theme="light"] { --st-ready: #9a7a0c; --st-recorded: #2f8a45; --st-edited: #2f64b5; --st-uploaded: #b8860b; }
+.status.s-ready { color: var(--st-ready); background: color-mix(in srgb, var(--st-ready) 16%, transparent); }
+.status.s-recorded { color: var(--st-recorded); background: color-mix(in srgb, var(--st-recorded) 16%, transparent); }
+.status.s-edited { color: var(--st-edited); background: color-mix(in srgb, var(--st-edited) 16%, transparent); }
+.status.s-uploaded { color: #1d1606; background: linear-gradient(135deg, #f7d77a, var(--st-uploaded) 55%, #d4a12a); font-weight: 700; box-shadow: 0 0 10px color-mix(in srgb, var(--st-uploaded) 35%, transparent); }
+.song-card.st-ready { border-left: 4px solid var(--st-ready); }
+.song-card.st-recorded { border-left: 4px solid var(--st-recorded); }
+.song-card.st-edited { border-left: 4px solid var(--st-edited); }
+.song-card.st-uploaded { border-left: 4px solid var(--st-uploaded); }
+.chip.st-chip-ready.on { background: var(--st-ready); border-color: var(--st-ready); }
+.chip.st-chip-recorded.on { background: var(--st-recorded); border-color: var(--st-recorded); }
+.chip.st-chip-edited.on { background: var(--st-edited); border-color: var(--st-edited); color: #fff; }
+.chip.st-chip-uploaded.on { background: var(--st-uploaded); border-color: var(--st-uploaded); }
 
 /* ---- edit ---- */
 .meta-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px 16px; align-items: start; }
