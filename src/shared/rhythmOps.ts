@@ -1,5 +1,5 @@
 // Rhythm editor operations. Each takes a sheet and returns a new one (the old one is untouched), so undo/redo is a stack.
-import { assignRowIds, barBeats, spreadBeat, type Bar, type BarSheet, type Row } from './bars';
+import { assignRowIds, barBeats, parseRowLine, spreadBeat, type Bar, type BarSheet, type Row } from './bars';
 
 export interface Addr { s: number; r: number } // section, row
 const clone = (sh: BarSheet): BarSheet => structuredClone(sh);
@@ -231,4 +231,42 @@ export function splitBarAt(sheet: BarSheet, a: Addr, bar: number, at: number, bp
 export function mergeWithPrevious(sheet: BarSheet, a: Addr, bar: number, bpb: number): BarSheet {
   if (bar <= 0) return sheet;
   return removeBar(sheet, a, bar, bpb);
+}
+
+// ---- whole rows ----
+
+/** Insert a new row before or after a row: its words spread over `bars` bars (2 by default). */
+export function insertRow(sheet: BarSheet, a: Addr, where: 'before' | 'after', words = '', bars = 2): BarSheet {
+  const sh = clone(sheet); const sec = sh.sections[a.s];
+  if (!sec) return sheet;
+  const parts = words.trim() ? splitWordsEven(words.trim(), Math.max(1, bars)) : Array(Math.max(1, bars)).fill('');
+  const row: Row = { id: '', bars: parts.map(p => ({ lyric: p, chords: [] })) };
+  sec.rows.splice(where === 'before' ? a.r : a.r + 1, 0, row);
+  return done(sh);
+}
+
+function splitWordsEven(text: string, n: number): string[] {
+  const words = text.split(/\s+/);
+  const per = Math.ceil(words.length / n);
+  return Array.from({ length: n }, (_, i) => { const w = words.slice(i * per, (i + 1) * per).join(' '); return w ? `${w} ` : ''; });
+}
+
+export function removeRow(sheet: BarSheet, a: Addr): BarSheet {
+  const sh = clone(sheet); const sec = sh.sections[a.s];
+  if (!sec?.rows[a.r]) return sheet;
+  sec.rows.splice(a.r, 1);
+  if (!sec.rows.length && !sec.name) sh.sections.splice(a.s, 1);
+  return done(sh);
+}
+
+/** Replace a row with one typed in bar notation ("| [G]made up | [C]words |"); notes and tab stay. */
+export function replaceRow(sheet: BarSheet, a: Addr, text: string, bpb: number): BarSheet {
+  // Typed text starts at bar 1 (a leading | is optional here); a pickup is set with the rhythm editor instead.
+  const t = text.trim();
+  const parsed = parseRowLine(t.startsWith('|') ? t : `| ${t}${t.includes('|') ? '' : ' |'}`, bpb);
+  if (!parsed || !parsed.bars.length) return sheet;
+  const sh = clone(sheet); const sec = sh.sections[a.s]; const old = sec?.rows[a.r];
+  if (!old) return sheet;
+  sec.rows[a.r] = { ...parsed, id: '', ...(old.notesBefore ? { notesBefore: old.notesBefore } : {}), ...(old.tab ? { tab: old.tab } : {}) };
+  return done(sh);
 }

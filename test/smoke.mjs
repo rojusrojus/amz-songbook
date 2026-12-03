@@ -113,7 +113,7 @@ await page.screenshot({ path: join(shots, 'amz-stage-page.png') });
 await page.keyboard.press('r');
 await page.getByRole('button', { name: '2 lines' }).click();
 const tops = () => page.locator('.page-slot').evaluateAll(els => els.map(e => Math.round(e.getBoundingClientRect().top)));
-const texts = () => page.locator('.page-slot').evaluateAll(els => els.map(e => e.textContent.replace(/ \d+\/\d+$/, '')));
+const texts = () => page.locator('.page-slot').evaluateAll(els => els.map(e => e.textContent.replace(/ \d+\/\d+/, '')));
 const t0 = await tops(); const x0 = await texts();
 assert.equal(t0.length, 4);
 for (let k = 1; k < 4; k++) {
@@ -161,6 +161,22 @@ assert.ok(firstInstr && firstInstr[0] >= 3800, `instrumental started at ${firstI
 assert.ok(firstNext && firstNext[0] >= 7800, `next row started at ${firstNext?.[0]} ms (not before 8 s)`);
 console.log(`✓ held bar + 4-bar instrumental: instrumental at ${firstInstr[0]} ms, next row at ${firstNext[0]} ms (due 4000 / 8000)`);
 
+// ▶ on the left of a row goes to it; tapping a chord name shows its diagram (iPad has no hover).
+await page.keyboard.press('r');
+await page.locator('.stage-line').nth(2).hover();
+await page.getByRole('button', { name: 'Go to row 3' }).click();
+assert.match(await rowText(), /next line/);
+await page.locator('.stage-line').nth(2).locator('[data-chord="D"]').first().click();
+await page.locator('.chord-hover svg[aria-label^="D:"]').waitFor();
+assert.equal(await page.locator('.word-menu').count(), 0, 'a chord tap does not open the word menu');
+await page.mouse.click(5, 300);
+await page.locator('.stage-line').nth(1).hover();
+await page.getByRole('button', { name: 'Rhythm editor for row 2' }).click();
+await page.locator('.overlay-panel .rhythm').waitFor();
+assert.match(await page.locator('.overlay-panel .rhythm strong').first().innerText(), /row 2/);
+await page.getByRole('button', { name: 'Close rhythm editor' }).click();
+console.log('✓ go-to and rhythm icons; tap a chord for its diagram');
+
 // Learn timing with keys: Space = next bar, → = next row; Esc finishes.
 await page.keyboard.press('r');
 await page.getByRole('button', { name: /^More/ }).click();
@@ -184,9 +200,9 @@ console.log('✓ revert learned timing');
 // Click in the words: a new bar at a word, a chord's beat; hover a chord for its diagram.
 await page.getByRole('button', { name: '← Library' }).click();
 await page.locator('.song-card', { hasText: 'Held Test' }).getByRole('button', { name: 'Edit' }).click();
-await page.locator('.preview-row').nth(2).locator('.chunk', { hasText: 'starts' }).click();
+await page.locator('.preview-row').nth(2).locator('.chunk', { hasText: 'starts' }).locator('.lyr').click();
 await page.getByRole('button', { name: '| New bar starts here' }).click();
-await page.locator('.preview-row').nth(0).locator('.chunk', { hasText: 'made' }).click();
+await page.locator('.preview-row').nth(0).locator('.chunk', { hasText: 'made' }).locator('.lyr').click();
 await page.getByRole('button', { name: 'G on beat 2' }).click();
 await page.keyboard.press('Escape');
 await page.locator('.preview-row').nth(0).locator('[data-chord="C"]').first().hover();
@@ -198,6 +214,27 @@ const clicked = readFileSync(join(data, 'songs/held-test.cho'), 'utf8');
 assert.match(clicked, /\| \[G\]next line \| starts \| \[D\]here \|/, 'new bar at the clicked word');
 assert.match(clicked, /\[G@2\]made up words/, 'chord moved to beat 2');
 console.log('✓ click in the words: new bar at a word, chord on beat 2; chord diagram on hover');
+
+// Row editor (✎): add a row after, put a chord on a word with the palette.
+await page.getByRole('button', { name: 'Edit row 1' }).click();
+await page.getByRole('button', { name: '+ Row after' }).click();
+await page.locator('.row-editor').waitFor();
+// the cursor is in the new row's text: type its words
+await page.keyboard.type('brand new made | up row');
+await page.keyboard.press('Enter');
+await page.locator('.re-chords').getByRole('button', { name: 'D', exact: true }).click();
+await page.locator('.re-preview .chunk', { hasText: 'row' }).locator('.lyr').click();
+await page.getByRole('button', { name: 'Save' }).click();
+await page.getByText('Saved “Held Test”.').waitFor();
+assert.match(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /\| brand new made \| up \[D[^\]]*\]row \|\n/, 'new row with a chord on "row"');
+// Type a chord that is not in the song yet (no prompt dialogs in the Mac app)
+await page.locator('.re-chords').getByLabel('Type a chord').fill('Bm7');
+await page.locator('.re-chords').getByRole('button', { name: 'Add' }).click();
+await page.locator('.re-preview .chunk', { hasText: 'brand' }).locator('.lyr').click();
+await page.getByRole('button', { name: 'Save' }).click();
+await page.waitForTimeout(300);
+assert.match(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /\[Bm7\]brand/);
+console.log('✓ row editor: row added after (typed in place), chords placed on words, a typed chord');
 
 // Rhythm editor in the song editor: add a bar, drag a chord to beat 3, undo/redo, save.
 await page.getByRole('button', { name: '← Library' }).click();

@@ -84,3 +84,23 @@ describe('editing from a click in the words', async () => {
     expect(bars(mergeWithPrevious(x, a, 1, 4))).toEqual(bars(base));
   });
 });
+
+describe('whole rows', async () => {
+  const { insertRow, removeRow, replaceRow } = await import('../src/shared/rhythmOps');
+  it('insert a row before or after, with its words over 2 bars', () => {
+    const x = insertRow(base, a, 'after', 'brand new made up line');
+    expect(x.sections[0].rows.length).toBe(3);
+    expect(bars(x, 1)).toEqual([':brand new made ', ':up line ']);
+    const y = insertRow(base, a, 'before');
+    expect(bars(y, 0)).toEqual([':', ':']);
+    expect(bars(y, 1)).toEqual(bars(base, 0));
+  });
+  it('delete a row; replace a row from bar notation', () => {
+    expect(removeRow(base, a).sections[0].rows.length).toBe(1);
+    const x = replaceRow(base, a, '| [Am]other made | [E@3]up words | - |', 4);
+    expect(bars(x)).toEqual(['Am:other made ', 'E:up words ', ':']);
+    expect(x.sections[0].rows[0].bars[1].chords[0].beat).toBe(2);
+    expect(bars(replaceRow(base, a, '[D]no bar lines', 4))).toEqual(['D:no bar lines ']);
+    expect(bars(replaceRow(base, a, 'typed without | a leading bar line', 4))).toEqual([':typed without ', ':a leading bar line ']);
+  });
+});

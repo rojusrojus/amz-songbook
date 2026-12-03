@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { barBeats, type BarSheet } from '../../shared/bars';
-import { displayChord, isChord, isNoChord } from '../../shared/chords';
+import { displayChord } from '../../shared/chords';
+import { ChordInput } from './ChordInput';
 import { mergeWithPrevious, removeChord, setChordAt, setChordBeat, splitBarAt, type Addr } from '../../shared/rhythmOps';
 import type { WordClick } from './BarRow';
 
@@ -32,12 +33,6 @@ export function WordMenu({ sheet, at, click, bpb, songChords, transpose, simplif
   const chord = ci >= 0 ? bar.chords[ci] : null;
   const show = (c: string) => displayChord(c, transpose, simplify);
   const put = (name: string) => onChange(setChordAt(sheet, at, click.bar, click.at, name, bpb));
-  const other = () => {
-    const n = window.prompt('Chord on this word (e.g. Am, G/B, N.C.)')?.trim();
-    if (!n) return;
-    if (!isChord(n) && !isNoChord(n)) { window.alert(`“${n}” is not a chord name.`); return; }
-    put(isNoChord(n) ? 'N.C.' : n);
-  };
   const left = Math.min(click.x, window.innerWidth - 340);
   const top = Math.min(click.y + 14, window.innerHeight - 260);
 
@@ -57,7 +52,7 @@ export function WordMenu({ sheet, at, click, bpb, songChords, transpose, simplif
           <span className="wm-label">Chord on this word:</span>
           <span className="wm-chips">
             {songChords.map(c => <button key={c} className="small chip" onClick={() => put(c)}>{show(c)}</button>)}
-            <button className="small" onClick={other}>Other…</button>
+            <ChordInput onPick={put} />
           </span>
         </div>
       )}

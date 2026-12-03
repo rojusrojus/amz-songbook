@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { barBeats, type BarSheet } from '../../shared/bars';
-import { displayChord, isChord, isNoChord } from '../../shared/chords';
+import { displayChord } from '../../shared/chords';
+import { ChordInput } from './ChordInput';
 import {
   addBar, addChord, insertInstrumental, joinWithNext, moveChord, removeBar, removeChord, setBarBeats, setPickupBeats,
   setRowRepeat, setSectionRepeat, shiftLyricStart, splitRow, type Addr,
@@ -35,13 +36,8 @@ export function RhythmEditor({ sheet, at, bpb, transpose, simplify, onChange, on
     const el = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-cell]');
     return el ? { bar: Number(el.dataset.bar), beat: Number(el.dataset.beat) } : null;
   };
-  const askChord = (bar: number, beat: number) => {
-    const name = window.prompt(`Chord on beat ${beat + 1} of bar ${bar + 1} (e.g. Am, G/B, N.C.)`);
-    if (!name) return;
-    const n = name.trim();
-    if (!isChord(n) && !isNoChord(n)) { window.alert(`“${n}” is not a chord name.`); return; }
-    onChange(addChord(sheet, at, bar, beat, isNoChord(n) ? 'N.C.' : n, bpb));
-  };
+  const [adding, setAdding] = useState<{ bar: number; beat: number } | null>(null);
+  const askChord = (bar: number, beat: number) => setAdding({ bar, beat });
 
   return (
     <section className="rhythm" aria-label="Rhythm editor">
@@ -83,6 +79,10 @@ export function RhythmEditor({ sheet, at, bpb, transpose, simplify, onChange, on
                     <div key={beat} className={`rh-cell ${over?.bar === bi && over.beat === beat ? 'over' : ''}`} data-cell data-bar={bi} data-beat={beat}
                       onDoubleClick={() => askChord(bi, beat)} title={`Beat ${beat + 1} — double-click to add a chord`}>
                       <span className="rh-beat">{beat + 1}</span>
+                      {adding?.bar === bi && adding.beat === beat && (
+                        <ChordInput autoFocus onCancel={() => setAdding(null)} onPick={n => { onChange(addChord(sheet, at, bi, beat, n, bpb)); setAdding(null); }} />
+                      )}
+                      {chordsHere.length === 0 && !adding && <button className="rh-add" onClick={() => askChord(bi, beat)} aria-label={`Add a chord on beat ${beat + 1} of bar ${bi + 1}`}>+</button>}
                       {chordsHere.map(({ c, ci }) => (
                         <span key={ci} className={`rh-chip ${drag?.bar === bi && drag.chord === ci ? 'dragging' : ''}`}
                           onPointerDown={e => { e.preventDefault(); (e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId); setDrag({ bar: bi, chord: ci, x: e.clientX, y: e.clientY }); }}
@@ -134,7 +134,7 @@ export function RhythmEditor({ sheet, at, bpb, transpose, simplify, onChange, on
         </label>
         <button className="small" onClick={() => onChange(insertInstrumental(sheet, at, instrFrom === '' ? null : Number(instrFrom)))}>Insert</button>
       </div>
-      <p className="muted small">Drag a chord to another beat · double-click a beat to add a chord · ⇔ moves where a bar's words start.</p>
+      <p className="muted small">Drag a chord to another beat · + on an empty beat adds a chord · ⇔ moves where a bar's words start.</p>
     </section>
   );
 }

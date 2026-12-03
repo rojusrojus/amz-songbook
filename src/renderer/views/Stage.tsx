@@ -15,6 +15,7 @@ import { ChordDiagram } from '../components/ChordDiagram';
 import { RhythmEditor } from '../components/RhythmEditor';
 import { ChordHover } from '../components/ChordHover';
 import { WordMenu } from '../components/WordMenu';
+import { RowEditor } from '../components/RowEditor';
 import type { WordClick } from '../components/BarRow';
 import { barChordsUsed } from '../../shared/bars';
 import { audio, Metronome } from '../stage/metronome';
@@ -35,7 +36,8 @@ export function Stage({ slug }: { slug: string }) {
   const [auto, setAuto] = useState(true); // auto-advance with the tempo, or manual (pedal) mode
   const [trim, setTrim] = useState(1);
   const [controls, setControls] = useState(true);
-  const [panel, setPanel] = useState<'none' | 'checklist' | 'rhythm'>('none');
+  const [panel, setPanel] = useState<'none' | 'checklist' | 'rhythm' | 'row'>('none');
+  const [editRow, setEditRow] = useState<{ s: number; r: number } | null>(null);
   const [more, setMore] = useState(false);
   const [wordAt, setWordAt] = useState<{ s: number; r: number; click: WordClick } | null>(null);
   const [take, setTake] = useState<{ start: string; t0: number } | null>(null);
@@ -231,7 +233,7 @@ export function Stage({ slug }: { slug: string }) {
         else return;
         e.preventDefault(); return;
       }
-      if ((e.metaKey || e.ctrlKey) && k.toLowerCase() === 'z' && panel === 'rhythm') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
+      if ((e.metaKey || e.ctrlKey) && k.toLowerCase() === 'z' && (panel === 'rhythm' || panel === 'row')) { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
       if (k === ' ' || k === 'Spacebar') toggle();
       else if (k === 'ArrowRight' || k === 'PageDown') goGroup(pos.group + 1);
       else if (k === 'ArrowLeft' || k === 'PageUp') goGroup(beat - (tl.groups[pos.group]?.start ?? 0) > bpb && phase === 'playing' && auto ? pos.group : pos.group - 1);
@@ -382,9 +384,14 @@ export function Stage({ slug }: { slug: string }) {
             <div className="scroller" ref={scrollerRef} style={{ fontSize: fs }}>
               {rows.map((r, i) => (<Fragment key={r.ref.id}>
                 <Notes i={i} />
-                <div ref={el => { rowRefs.current[i] = el; }} className={`stage-line ${stateOf(i)}`} onClick={() => !learning && goRow(i)}>
+                <div ref={el => { rowRefs.current[i] = el; }} className={`stage-line ${stateOf(i)}`}>
                   {sectionLabel(i)}
-                  {rowView(i)}
+                  <div className="row-wrap">
+                    {!learning && <button className="row-go" onClick={() => goRow(i)} aria-label={`Go to row ${i + 1}`} title="Go to this row">▶</button>}
+                    {phase === 'stopped' && !learning && <button className="row-rhythm" onClick={() => { goRow(i); setPanel('rhythm'); }} aria-label={`Rhythm editor for row ${i + 1}`} title="Rhythm editor for this row">♩</button>}
+                    {rowView(i)}
+                    {phase === 'stopped' && !learning && <button className="row-edit" onClick={() => { setEditRow({ s: r.section, r: r.row }); setPanel('row'); }} aria-label={`Edit row ${i + 1}`} title="Edit this row">✎</button>}
+                  </div>
                 </div>
               </Fragment>))}
               {sheet.notesAfter.length > 0 && <div className="stage-notes">{sheet.notesAfter.map((n, k) => <p key={k}>{n}</p>)}</div>}
@@ -402,10 +409,15 @@ export function Stage({ slug }: { slug: string }) {
               {page.map((r, k) => {
                 const i = first + k;
                 return (
-                  <div key={r.ref.id} className={`page-slot ${stateOf(i)}`} style={{ fontSize: size }} onClick={() => !learning && goRow(i)}>
+                  <div key={r.ref.id} className={`page-slot ${stateOf(i)}`} style={{ fontSize: size }}>
                     <Notes i={i} />
                     {sectionLabel(i)}
-                    {rowView(i, size)}
+                    <div className="row-wrap">
+                      {!learning && <button className="row-go" onClick={() => goRow(i)} aria-label={`Go to row ${i + 1}`} title="Go to this row">▶</button>}
+                      {phase === 'stopped' && !learning && <button className="row-rhythm" onClick={() => { goRow(i); setPanel('rhythm'); }} aria-label={`Rhythm editor for row ${i + 1}`} title="Rhythm editor for this row">♩</button>}
+                      {rowView(i, size)}
+                      {phase === 'stopped' && !learning && <button className="row-edit" onClick={() => { setEditRow({ s: r.section, r: r.row }); setPanel('row'); }} aria-label={`Edit row ${i + 1}`} title="Edit this row">✎</button>}
+                    </div>
                   </div>
                 );
               })}
@@ -441,7 +453,7 @@ export function Stage({ slug }: { slug: string }) {
             onChange={applyRhythm} onClose={() => setWordAt(null)}
             onRhythm={() => { const i = rows.findIndex(x => x.section === wordAt.s && x.row === wordAt.r); if (i >= 0) goRow(i); setPanel('rhythm'); }} />
         )}
-        {phase === 'stopped' && <ChordHover ctx={vctx} capo={meta.capo} />}
+        <ChordHover ctx={vctx} capo={meta.capo} hover={phase === 'stopped'} />
         {learning && <div className="learn-banner" role="status">
           {countTo.current !== null ? 'Get ready…' : learn.current.taps.length ? `Row ${learn.current.row + 1} · bar ${learn.current.bar + 1}` : 'Tap the first bar'} — Space / left pedal: next bar · → / right pedal: next row · Esc: done
         </div>}
@@ -454,6 +466,14 @@ export function Stage({ slug }: { slug: string }) {
         </div>}
         {phase === 'counting' && <div className="count-in" aria-live="assertive">{Math.max(1, Math.floor(countLead.current - countLeft) + 1)}</div>}
         {panel === 'checklist' && <div className="overlay-panel"><Checklist tuning={meta.tuning} onClose={() => setPanel('none')} /></div>}
+        {panel === 'row' && editRow && sheet.sections[editRow.s]?.rows[editRow.r] && phase === 'stopped' && (
+          <div className="overlay-panel wide">
+            <RowEditor sheet={sheet} at={editRow} bpb={bpb} songChords={barChordsUsed(sheet)} transpose={meta.transpose} simplify={meta.simplify}
+              onChange={(next, focus) => { applyRhythm(next); if (focus) setEditRow(focus); }}
+              onRhythm={() => { const i = rows.findIndex(x => x.section === editRow.s && x.row === editRow.r); if (i >= 0) goRow(i); setPanel('rhythm'); }}
+              onClose={() => setPanel('none')} onUndo={undo} onRedo={redo} canUndo={hist.current.canUndo} canRedo={hist.current.canRedo} />
+          </div>
+        )}
         {panel === 'rhythm' && rhythmAddr && sheet.sections[rhythmAddr.s]?.rows[rhythmAddr.r] && (
           <div className="overlay-panel wide">
             <RhythmEditor sheet={sheet} at={rhythmAddr} bpb={bpb} transpose={meta.transpose} simplify={meta.simplify}
