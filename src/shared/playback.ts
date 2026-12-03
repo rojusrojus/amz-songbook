@@ -11,7 +11,7 @@ export interface Visit {
   pass: number; passes: number; // row repeat: pass k of n
   startBeat: number; beats: number;
 }
-export interface Group { rowIndex: number; first: number; last: number; start: number; end: number } // one play-through of a row (all its repeat passes)
+export interface Group { rowIndex: number; first: number; last: number; start: number; end: number; stop?: boolean } // one play-through of a row (all its repeat passes)
 export interface ChordEvent { beat: number; name: string }
 export interface BarTimeline { bpb: number; rows: RowRef[]; visits: Visit[]; groups: Group[]; events: ChordEvent[]; total: number }
 
@@ -35,6 +35,7 @@ export function buildBarTimeline(sheet: BarSheet, ts: TimeSignature): BarTimelin
         beat += beats;
       });
       g.last = visits.length - 1; g.end = beat;
+      if (r.stop) g.stop = true;
       groups.push(g);
     }
   });
@@ -120,4 +121,9 @@ export function rowStart(tl: BarTimeline, rowIndex: number, beat = -Infinity): n
   const gs = tl.groups.filter(g => g.rowIndex === rowIndex);
   if (!gs.length) return null;
   return (gs.find(g => g.start >= beat - 1e-9) ?? gs[0]).start;
+}
+
+/** Where playback started at `from` should end: the end of the first row with a stop marker after `from`, else the song's end. */
+export function stopBeat(tl: BarTimeline, from: number): number {
+  return tl.groups.find(g => g.stop && g.end > from + 1e-6)?.end ?? tl.total;
 }

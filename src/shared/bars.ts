@@ -17,7 +17,7 @@ import { beatsPerBar, buildTimeline, chordCount, type TimedLine } from './timing
 export interface ChordAt { name: string; beat: number; at: number } // beat: 0-based within the bar; at: character in the bar's lyric
 export interface Bar { beats?: number; chords: ChordAt[]; lyric: string } // beats: only for a bar of unusual length
 export interface Pickup { text: string; beats: number; chords: ChordAt[] }
-export interface Row { id: string; pickup?: Pickup; bars: Bar[]; repeat?: number; tab?: string[]; notesBefore?: string[]; play?: boolean } // play: false = shown but skipped when playing
+export interface Row { id: string; pickup?: Pickup; bars: Bar[]; repeat?: number; tab?: string[]; notesBefore?: string[]; play?: boolean; stop?: boolean } // play: false = shown but skipped; stop: playback ends after this row
 export interface SongSection { name: string; type: string; repeat?: number; rows: Row[]; play?: boolean }
 export interface BarSheet { meta: SheetMeta; defines: Record<string, ChordShape>; sections: SongSection[]; notesAfter: string[] }
 
@@ -100,6 +100,7 @@ export function parseBarSheet(src: string, ts: TimeSignature = '4/4'): BarSheet 
   let tab: string[] | null = null; let pendingTab: string[] | undefined;
   let justStarted = false;
   let pendingPlay: boolean | undefined;
+  let pendingStop = false;
   const lines = src.replace(/\r\n?/g, '\n').split('\n');
   // The time signature in the file wins (it is needed to read bar lengths).
   const tsLine = lines.map(l => /^\s*\{\s*time\s*:\s*(4\/4|3\/4|6\/8)\s*\}/i.exec(l)).find(Boolean);
@@ -125,6 +126,7 @@ export function parseBarSheet(src: string, ts: TimeSignature = '4/4'): BarSheet 
       else if (key === 'tuning') meta.tuning = val;
       else if (key === 'define') { const def = parseDefine(val); if (def) defines[def[0]] = def[1]; }
       else if (key === 'start_of_tab' || key === 'sot') tab = [];
+      else if (key === 'x_stop') pendingStop = true;
       else if (key === 'x_skip') pendingPlay = false;
       else if (key === 'x_play') pendingPlay = true;
       else if (key === 'x_skip_section') { const c = cur as SongSection | null; if (c) c.play = false; }
@@ -149,6 +151,7 @@ export function parseBarSheet(src: string, ts: TimeSignature = '4/4'): BarSheet 
     if (notes.length) { row.notesBefore = notes; notes = []; }
     if (pendingTab) { row.tab = pendingTab; pendingTab = undefined; }
     if (pendingPlay !== undefined) { row.play = pendingPlay; pendingPlay = undefined; }
+    if (pendingStop) { row.stop = true; pendingStop = false; }
     ensure().rows.push(row);
     justStarted = false;
   }
@@ -216,6 +219,7 @@ export function serializeBarSheet(sheet: BarSheet, ts: TimeSignature = '4/4'): s
     if (s.play === false) out.push('{x_skip_section}');
     for (const r of s.rows) {
       for (const n of r.notesBefore ?? []) out.push(`{comment: ${n}}`);
+      if (r.stop) out.push('{x_stop}');
       if (r.play === false) out.push('{x_skip}'); else if (r.play === true && isTabOnly(r)) out.push('{x_play}');
       if (r.tab) out.push('{start_of_tab}', ...r.tab, '{end_of_tab}');
       out.push(rowText(r, bpb));

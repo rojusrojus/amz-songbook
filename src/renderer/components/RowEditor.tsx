@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { isPlayed, rowText, type BarSheet } from '../../shared/bars';
 import { displayChord } from '../../shared/chords';
 import { ChordInput } from './ChordInput';
-import { insertRow, removeRow, replaceRow, setChordAt, setRowPlay, setRowRepeat, type Addr } from '../../shared/rhythmOps';
+import { insertRow, removeRow, replaceRow, setChordAt, setRowPlay, setRowRepeat, setRowStop, type Addr } from '../../shared/rhythmOps';
 import { BarRow } from './BarRow';
 
 interface Props {
@@ -73,6 +73,7 @@ export function RowEditor({ sheet, at, bpb, songChords, transpose, simplify, onC
         <button className="small" onClick={() => addRow('after')}>+ Row after</button>
         <span className="stepper mini" title="Play this row more than once"><button onClick={() => onChange(setRowRepeat(sheet, at, (row.repeat ?? 1) - 1))} aria-label="Fewer row repeats">−</button><output>×{row.repeat ?? 1}</output><button onClick={() => onChange(setRowRepeat(sheet, at, (row.repeat ?? 1) + 1))} aria-label="More row repeats">+</button></span>
         <button className="small" onClick={onRhythm}>Rhythm editor…</button>
+        <button className={`small ${row.stop ? 'on' : ''}`} onClick={() => onChange(setRowStop(sheet, at, !row.stop))} data-tip="Playback ends when this row finishes">{row.stop ? '⏹ Remove stop' : '⏹ Stop after this row'}</button>
         {isPlayed(row, section)
           ? <button className="small" onClick={() => onChange(setRowPlay(sheet, at, false))} data-tip="Shown, but playback goes past it">⏭ Don't play</button>
           : <button className="small" onClick={() => onChange(setRowPlay(sheet, at, true))}>▶ Play this row</button>}

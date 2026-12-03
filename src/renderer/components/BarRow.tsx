@@ -19,6 +19,8 @@ interface Props {
   onBar?: (bar: number) => void;
   /** Shown, but playback goes past it (a tab, a comment line, an alternative ending). */
   skipped?: boolean;
+  /** The bar open in the bar menu: outlined. */
+  editBar?: number;
   /** Click a word: edit the rhythm right there (bar, character in the bar's words, where on screen). */
   onWord?: (w: WordClick) => void;
 }
@@ -59,7 +61,8 @@ function Dots({ beats, beat }: { beats: number; beat: number }) {
 }
 
 /** One row of bars: flowing words with faint bar lines; the bar being played gets a soft box and beat dots. */
-export const BarRow = memo(function BarRow({ row, bpb, transpose, simplify, showChords, state, fills, pickupFill, now, onBar, onWord, skipped }: Props) {
+export const BarRow = memo(function BarRow({ row, bpb, transpose, simplify, showChords, state, fills, pickupFill, now, onBar, onWord, skipped, editBar }: Props) {
+  const stopMark = row.stop ? <span className="stop-mark" title="Playback stops after this row">⏹ stop</span> : null;
   const skip = skipped ? <span className="not-played" title="Shown, but playback goes past it">not played</span> : null;
   const show = (c: string) => displayChord(c, transpose, simplify);
   const repeat = row.repeat && row.repeat > 1 ? <span className="row-repeat">×{row.repeat}{now && now.passes > 1 ? <small> {now.pass + 1}/{now.passes}</small> : null}</span> : null;
@@ -73,7 +76,7 @@ export const BarRow = memo(function BarRow({ row, bpb, transpose, simplify, show
           {row.bars.map((b, i) => {
             const beats = barBeats(b, bpb);
             return (
-              <span key={i} className={`square ${now?.bar === i ? 'now' : ''} ${b.beats ? 'odd' : ''} ${onWord ? 'pickable' : ''}`} style={{ flexGrow: beats }}
+              <span key={i} className={`square ${editBar === i ? 'editing' : ''} ${now?.bar === i ? 'now' : ''} ${b.beats ? 'odd' : ''} ${onWord ? 'pickable' : ''}`} style={{ flexGrow: beats }}
                 onClick={onWord ? e => { e.stopPropagation(); onWord({ bar: i, at: 0, x: e.clientX, y: e.clientY }); } : onBar ? () => onBar(i) : undefined}>
                 {showChords && b.chords.map((c, k) => <span key={k} className="sq-chord" {...chordTipProps(show(c.name))} style={{ left: `${(c.beat / beats) * 100}%` }}>{show(c.name)}</span>)}
                 {!b.chords.length && <span className="sq-hold" aria-label="held">·</span>}
@@ -82,6 +85,7 @@ export const BarRow = memo(function BarRow({ row, bpb, transpose, simplify, show
             );
           })}
           {repeat}
+          {stopMark}
         </div>
       </div>
     );
@@ -95,7 +99,7 @@ export const BarRow = memo(function BarRow({ row, bpb, transpose, simplify, show
       {row.bars.map((b: Bar, i) => {
         const rest = !b.lyric;
         return (
-          <span key={i} className={`bar ${rest ? 'rest' : ''} ${now?.bar === i ? 'now' : ''}`} onClick={onBar ? () => onBar(i) : undefined}>
+          <span key={i} className={`bar ${rest ? 'rest' : ''} ${editBar === i ? 'editing' : ''} ${now?.bar === i ? 'now' : ''}`} onClick={onBar ? () => onBar(i) : undefined}>
             {i > 0 && <span className="barline" aria-hidden="true" />}
             {rest
               ? <span className={`chunk ${onWord ? 'pickable' : ''}`} onClick={onWord ? e => { e.stopPropagation(); onWord({ bar: i, at: 0, x: e.clientX, y: e.clientY }); } : undefined}>{hasChords && <span className="chord">{b.chords.length ? b.chords.map((c, k) => <Fragment key={k}>{k > 0 && ' '}<span className="chord-name" {...chordTipProps(show(c.name))}>{show(c.name)}</span></Fragment>) : ' '}</span>}<span className="lyr"><span className="lyr-base rest-mark">{' · '}</span></span></span>
@@ -105,6 +109,7 @@ export const BarRow = memo(function BarRow({ row, bpb, transpose, simplify, show
         );
       })}
       {repeat}
+      {stopMark}
     </div>
   );
 });

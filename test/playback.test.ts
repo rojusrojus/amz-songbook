@@ -127,3 +127,20 @@ e|---3---|
     expect(buildBarTimeline(setRowPlay(sh, { s: 0, r: 1 }, true), '4/4').total).toBe(32);
   });
 });
+
+describe('stop marker', async () => {
+  const { stopBeat } = await import('../src/shared/playback');
+  const { setRowStop } = await import('../src/shared/rhythmOps');
+  const { serializeBarSheet: ser, parseBarSheet: parse } = await import('../src/shared/bars');
+  const sh = setRowStop(parse('{x_bars: 1}\n| [G]one | [C]two |\n| [D]three |\n| [Em]four |\n'), { s: 0, r: 1 }, true);
+  const tl = buildBarTimeline(sh, '4/4');
+  it('playback from the top ends after the marked row; starting below it plays to the end', () => {
+    expect(stopBeat(tl, 0)).toBe(12);
+    expect(stopBeat(tl, 12)).toBe(16);
+  });
+  it('the marker is saved as {x_stop}', () => {
+    const text = ser(sh);
+    expect(text).toContain('{x_stop}\n| [D]three |');
+    expect(stopBeat(buildBarTimeline(parse(text), '4/4'), 0)).toBe(12);
+  });
+});

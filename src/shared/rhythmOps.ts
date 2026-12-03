@@ -284,3 +284,10 @@ export function setSectionPlay(sheet: BarSheet, s: number, play: boolean): BarSh
   if (play) delete sec.play; else sec.play = false;
   return done(sh);
 }
+
+/** Playback ends after this row (a stop marker), or not. */
+export function setRowStop(sheet: BarSheet, a: Addr, stop: boolean): BarSheet {
+  const sh = clone(sheet); const r = rowOf(sh, a);
+  if (stop) r.stop = true; else delete r.stop;
+  return done(sh);
+}

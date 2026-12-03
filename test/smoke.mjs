@@ -152,7 +152,7 @@ console.log('✓ Am in D A D F# B E:', am);
 await page.getByRole('button', { name: '← Library' }).click();
 await page.locator('.song-card', { hasText: 'Held Test' }).getByRole('button', { name: '▶ Stage' }).click();
 const rowText = () => page.locator('.stage-line.current').innerText().then(t => t.replace(/\s+/g, ' '));
-await page.getByRole('button', { name: 'Play' }).click();
+await page.getByRole('button', { name: 'Play', exact: true }).click();
 const tPlay = Date.now(); const seen = [];
 while (Date.now() - tPlay < 10500) { seen.push([Date.now() - tPlay, await page.locator('.stage-line.current .instrumental').count(), /next line/.test(await rowText())]); await page.waitForTimeout(100); }
 await page.keyboard.press('Space');
@@ -219,6 +219,26 @@ await page.waitForTimeout(300);
 await page.keyboard.press('Escape');
 assert.doesNotMatch(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /x_skip/);
 console.log("✓ don't play a row (marked, skipped), undone");
+
+// Stop marker after row 1; the bar open in the menu is highlighted; ▶ on the current row plays from it.
+await page.locator('.stage-line').nth(0).locator('.chunk', { hasText: 'made' }).locator('.lyr').click();
+assert.equal(await page.locator('.stage-line').nth(0).locator('.bar.editing').count(), 1, 'the clicked bar is highlighted');
+await page.getByRole('button', { name: '⏹ Stop after this row' }).click();
+await page.keyboard.press('Escape');
+await page.waitForTimeout(300);
+assert.match(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /\{x_stop\}\n\| \[G\]made up words/);
+assert.equal(await page.locator('.stage-line').nth(0).locator('.stop-mark').count(), 1);
+await page.keyboard.press('r');
+await page.locator('.stage-line').nth(0).hover();
+await page.getByRole('button', { name: 'Play from row 1' }).click(); // ▶ on the row you are on plays
+await page.getByRole('button', { name: 'Pause' }).waitFor();
+await page.waitForTimeout(4600); // count-in 1 s + row 1 (3 bars at 240 BPM = 3 s)
+assert.equal(await page.getByRole('button', { name: 'Play', exact: true }).count(), 1, 'stopped at the marker');
+assert.match((await page.locator('.stage-line.current').innerText()).replace(/\s+/g, ' '), /made up words/);
+await page.locator('.stage-line').nth(0).locator('.chunk', { hasText: 'made' }).locator('.lyr').click();
+await page.getByRole('button', { name: '⏹ Remove stop' }).click();
+await page.keyboard.press('Escape');
+console.log('✓ stop marker ends playback after its row; ▶ on the current row plays; edited bar highlighted');
 
 // ✎ Edit song goes to the editor; songs past "learning" are locked on the stage until unlocked.
 await page.getByRole('button', { name: '✎ Edit song' }).click();
