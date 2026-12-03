@@ -183,8 +183,15 @@ await page.getByRole('dialog', { name: 'Edit at this spot' }).waitFor();
 await page.getByRole('button', { name: '+ Bar after' }).click();
 await page.waitForTimeout(300);
 assert.match(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /\| \[G\]made up words \| - \| \[C\]hold this \| - \|/, 'bar added after on the stage');
+// Undo in the bar menu itself (it stays open after a change)
+await page.getByRole('dialog', { name: 'Edit at this spot' }).getByRole('button', { name: 'Undo' }).click();
+await page.waitForTimeout(300);
+assert.match(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /\| \[G\]made up words \| \[C\]hold this \| - \|/, 'undo in the menu removed the added bar');
+await page.getByRole('dialog', { name: 'Edit at this spot' }).getByRole('button', { name: 'Redo' }).click();
+await page.waitForTimeout(300);
+await page.keyboard.press('Escape');
 // Undo / redo on the stage (button and ⌘Z)
-await page.getByRole('button', { name: 'Undo', exact: true }).click();
+await page.locator('.stage-bottom').getByRole('button', { name: 'Undo', exact: true }).click();
 await page.waitForTimeout(300);
 assert.match(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /\| \[G\]made up words \| \[C\]hold this \| - \|/, 'undo removed the added bar');
 await page.keyboard.press('Meta+Shift+z');

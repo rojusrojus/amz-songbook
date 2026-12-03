@@ -464,6 +464,7 @@ export function Stage({ slug }: { slug: string }) {
             onChange={applyRhythm} onClose={() => setWordAt(null)}
             onRhythm={() => { const i = rows.findIndex(x => x.section === wordAt.s && x.row === wordAt.r); if (i >= 0) goRow(i); setPanel('rhythm'); }}
             onEditRow={() => { setEditRow({ s: wordAt.s, r: wordAt.r }); setPanel('row'); }}
+            onUndo={undo} onRedo={redo} canUndo={hist.current.canUndo} canRedo={hist.current.canRedo}
             onPlayFrom={bar => { const i = rows.findIndex(x => x.section === wordAt.s && x.row === wordAt.r); if (i >= 0) playFromBar(i, bar); }} />
         )}
         <ChordHover ctx={vctx} capo={meta.capo} hover={phase === 'stopped'} />

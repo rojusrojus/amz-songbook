@@ -18,13 +18,14 @@ interface Props {
   onPlayFrom?: (bar: number) => void;
   /** Open the row editor for this row (words, chord palette, add rows). */
   onEditRow?: () => void;
+  onUndo?: () => void; onRedo?: () => void; canUndo?: boolean; canRedo?: boolean;
 }
 
 /**
  * Everything you can do where you clicked: the chord on this word (and its beat), this bar (add before/after, remove,
  * length, a bar line here) and this row (add before/after, repeat, split, join), and on the stage: play from here.
  */
-export function WordMenu({ sheet, at, click, bpb, songChords, transpose, simplify, onChange, onRhythm, onClose, onPlayFrom, onEditRow }: Props) {
+export function WordMenu({ sheet, at, click, bpb, songChords, transpose, simplify, onChange, onRhythm, onClose, onPlayFrom, onEditRow, onUndo, onRedo, canUndo, canRedo }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const away = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) onClose(); };
@@ -37,21 +38,36 @@ export function WordMenu({ sheet, at, click, bpb, songChords, transpose, simplif
   const section = sheet.sections[at.s];
   const row = section?.rows[at.r];
   const bar = row?.bars[click.bar];
-  if (!row || !bar) return null;
+  // After an undo the clicked bar may be gone: keep the menu with just the undo buttons.
+  const undoBar = (onUndo || onRedo) && (
+    <span className="wm-undo">
+      <button className="small" disabled={!canUndo} onClick={onUndo} aria-label="Undo" data-tip="Undo (⌘Z)">↶ Undo</button>
+      <button className="small" disabled={!canRedo} onClick={onRedo} aria-label="Redo" data-tip="Redo (⇧⌘Z)">↷</button>
+    </span>
+  );
+  if (!row || !bar) return (onUndo || onRedo) ? (
+    <div className="word-menu" ref={ref} style={{ left: Math.max(8, Math.min(click.x, window.innerWidth - 380)), top: Math.max(8, click.y + 14) }} role="dialog" aria-label="Edit at this spot">
+      <p className="wm-title muted small">That bar has changed. {undoBar}</p>
+    </div>
+  ) : null;
   const beats = barBeats(bar, bpb);
   const word = bar.lyric.slice(click.at).match(/^\S+/)?.[0] ?? '';
   const ci = bar.chords.findIndex(c => c.at === click.at);
   const chord = ci >= 0 ? bar.chords[ci] : null;
   const show = (c: string) => displayChord(c, transpose, simplify);
   const put = (name: string) => onChange(setChordAt(sheet, at, click.bar, click.at, name, bpb));
-  const done = (next: BarSheet) => { onChange(next); onClose(); };
+  // With undo in the menu, it stays open after a change (Esc or a click outside closes it).
+  const done = (next: BarSheet) => { onChange(next); if (!onUndo) onClose(); };
   const left = Math.min(click.x, window.innerWidth - 380);
   const top = Math.min(click.y + 14, window.innerHeight - 470);
   const repeat = row.repeat ?? 1;
 
   return (
     <div className="word-menu" ref={ref} style={{ left: Math.max(8, left), top: Math.max(8, top) }} role="dialog" aria-label="Edit at this spot">
-      <p className="wm-title">{word ? <>“{word}”</> : <em>rest / held</em>} <span className="muted small">· bar {click.bar + 1} of row {at.r + 1} · {section.name || 'part'}</span></p>
+      <div className="wm-head">
+        <p className="wm-title">{word ? <>“{word}”</> : <em>rest / held</em>} <span className="muted small">· bar {click.bar + 1} of row {at.r + 1} · {section.name || 'part'}</span></p>
+        {undoBar}
+      </div>
       {onPlayFrom && <button className="small primary wm-play" onClick={() => { onPlayFrom(click.bar); onClose(); }}>▶ Play from this bar</button>}
 
       <div className="wm-group">

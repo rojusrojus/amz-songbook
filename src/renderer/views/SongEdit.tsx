@@ -67,7 +67,7 @@ export function SongEdit({ slug }: { slug: string | null }) {
   useEffect(() => { if (hist.current.present !== cho && !hist.current.canUndo && !hist.current.canRedo) hist.current.reset(cho); }, [cho]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!(rhythmAt || rowAt) || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z' || (e.target as HTMLElement)?.closest?.('input, textarea')) return;
+      if (!(rhythmAt || rowAt || wordAt) || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z' || (e.target as HTMLElement)?.closest?.('input, textarea')) return;
       e.preventDefault(); if (e.shiftKey) redoRhythm(); else undoRhythm();
     };
     window.addEventListener('keydown', onKey);
@@ -306,7 +306,9 @@ export function SongEdit({ slug }: { slug: string | null }) {
       )}
       {wordAt && (
         <WordMenu sheet={sheet} at={wordAt} click={wordAt.click} bpb={bpb} songChords={chords} transpose={meta.transpose} simplify={meta.simplify}
-          onChange={applyRhythm} onRhythm={() => setRhythmAt({ s: wordAt.s, r: wordAt.r })} onClose={() => setWordAt(null)} />
+          onChange={applyRhythm} onRhythm={() => setRhythmAt({ s: wordAt.s, r: wordAt.r })} onClose={() => setWordAt(null)}
+          onEditRow={() => setRowAt({ s: wordAt.s, r: wordAt.r })}
+          onUndo={undoRhythm} onRedo={redoRhythm} canUndo={hist.current.canUndo} canRedo={hist.current.canRedo} />
       )}
       <ChordHover ctx={ctx} capo={meta.capo} />
 

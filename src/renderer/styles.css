@@ -359,3 +359,6 @@ button.lock.open { color: var(--accent); border-color: var(--accent); }
 .wm-label { font-weight: 600; letter-spacing: .02em; }
 .stage-top [data-tip]:hover::after { top: calc(100% + 6px); }
 .stage-top > button { white-space: nowrap; flex: none; }
+
+.wm-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.wm-undo { display: inline-flex; gap: 4px; flex: none; }
