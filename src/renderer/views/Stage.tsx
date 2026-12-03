@@ -237,7 +237,8 @@ export function Stage({ slug }: { slug: string }) {
         else return;
         e.preventDefault(); return;
       }
-      if ((e.metaKey || e.ctrlKey) && k.toLowerCase() === 'z' && (panel === 'rhythm' || panel === 'row')) { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
+      // ⌘Z / ⇧⌘Z undo and redo edits made on the stage (bar menu, row and rhythm editors, learn timing)
+      if ((e.metaKey || e.ctrlKey) && k.toLowerCase() === 'z' && phase === 'stopped') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
       if (k === ' ' || k === 'Spacebar') toggle();
       else if (k === 'ArrowRight' || k === 'PageDown') goGroup(pos.group + 1);
       else if (k === 'ArrowLeft' || k === 'PageUp') goGroup(beat - (tl.groups[pos.group]?.start ?? 0) > bpb && phase === 'playing' && auto ? pos.group : pos.group - 1);
@@ -524,6 +525,10 @@ export function Stage({ slug }: { slug: string }) {
           <span className="stepper" title="Tempo (↑/↓)"><button onClick={() => setBpm(meta.bpm - 1)} aria-label="Slower">−</button><output>{meta.bpm}<small> BPM</small></output><button onClick={() => setBpm(meta.bpm + 1)} aria-label="Faster">+</button></span>
           <button className={settings.click ? 'on' : ''} onClick={toggleClick} aria-pressed={settings.click} title="Metronome (M)">{settings.click ? '🔊' : '🔇'}<span className="label"> Metronome</span></button>
           {take ? <button className="rec on" onClick={endTake}>●<span className="label"> End take</span></button> : <button className="rec" onClick={startTake} aria-label="New take">●<span className="label"> New take</span></button>}
+          {phase === 'stopped' && (hist.current.canUndo || hist.current.canRedo) && <>
+            <button disabled={!hist.current.canUndo} onClick={undo} aria-label="Undo" data-tip="Undo the last change (⌘Z)">↶<span className="label"> Undo</span></button>
+            <button disabled={!hist.current.canRedo} onClick={redo} aria-label="Redo" data-tip="Redo (⇧⌘Z)">↷</button>
+          </>}
           {editing && <button className={panel === 'rhythm' ? 'on' : ''} onClick={() => setPanel(p => (p === 'rhythm' ? 'none' : 'rhythm'))} aria-label="Edit rhythm">✎<span className="label"> Rhythm</span></button>}
           <button className={`more-btn ${more ? 'on' : ''}`} onClick={() => setMore(m => !m)} aria-expanded={more}>More {more ? '▾' : '▴'}</button>
         </div>

@@ -183,6 +183,13 @@ await page.getByRole('dialog', { name: 'Edit at this spot' }).waitFor();
 await page.getByRole('button', { name: '+ Bar after' }).click();
 await page.waitForTimeout(300);
 assert.match(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /\| \[G\]made up words \| - \| \[C\]hold this \| - \|/, 'bar added after on the stage');
+// Undo / redo on the stage (button and ⌘Z)
+await page.getByRole('button', { name: 'Undo', exact: true }).click();
+await page.waitForTimeout(300);
+assert.match(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /\| \[G\]made up words \| \[C\]hold this \| - \|/, 'undo removed the added bar');
+await page.keyboard.press('Meta+Shift+z');
+await page.waitForTimeout(300);
+assert.match(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /\| \[G\]made up words \| - \| \[C\]hold this \| - \|/, 'redo added it back');
 await page.locator('.stage-line').nth(0).locator('.chunk', { hasText: 'hold' }).locator('.lyr').click();
 await page.getByRole('button', { name: '▶ Play from this bar' }).click();
 await page.waitForTimeout(150);
@@ -193,7 +200,7 @@ await page.locator('.stage-line').nth(0).locator('.bar.rest').first().locator('.
 await page.getByRole('button', { name: '− Remove bar' }).click();
 await page.waitForTimeout(300);
 assert.match(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /\| \[G\]made up words \| \[C\]hold this \| - \|/, 'bar removed again');
-console.log('✓ stage bar menu: bar added after, play from a bar, bar removed');
+console.log('✓ stage bar menu: bar added after, undo/redo, play from a bar, bar removed');
 
 // ✎ Edit song goes to the editor; songs past "learning" are locked on the stage until unlocked.
 await page.getByRole('button', { name: '✎ Edit song' }).click();
