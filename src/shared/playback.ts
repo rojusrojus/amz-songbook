@@ -1,6 +1,6 @@
 // Playback on bars: where every bar falls in time (repeats expanded), which bar is playing at a beat,
 // the chord events, and the karaoke fill per bar. Everything is in beats.
-import { barBeats, type Bar, type BarSheet, type Row } from './bars';
+import { barBeats, isPlayed, type Bar, type BarSheet, type Row } from './bars';
 import type { TimeSignature } from './model';
 import { beatsPerBar } from './timing';
 
@@ -25,7 +25,7 @@ export function buildBarTimeline(sheet: BarSheet, ts: TimeSignature): BarTimelin
     const sectionRows = rows.slice(base, base + s.rows.length); base += s.rows.length;
     for (let sp = 0; sp < Math.max(1, s.repeat ?? 1); sp++) for (const rr of sectionRows) {
       const r = rr.ref; const passes = Math.max(1, r.repeat ?? 1);
-      if (!r.bars.length) continue;
+      if (!r.bars.length || !isPlayed(r, s)) continue; // shown, but playback goes straight past it
       const g: Group = { rowIndex: rr.index, first: visits.length, last: visits.length, start: beat, end: beat };
       if (r.pickup) for (const c of r.pickup.chords) events.push({ beat: beat - r.pickup.beats + c.beat, name: c.name });
       for (let pass = 0; pass < passes; pass++) r.bars.forEach((bar, bi) => {

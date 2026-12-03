@@ -270,3 +270,17 @@ export function replaceRow(sheet: BarSheet, a: Addr, text: string, bpb: number):
   sec.rows[a.r] = { ...parsed, id: '', ...(old.notesBefore ? { notesBefore: old.notesBefore } : {}), ...(old.tab ? { tab: old.tab } : {}) };
   return done(sh);
 }
+
+/** Play a row or skip it (shown, no time). `undefined` = the default (tabs without chords are skipped). */
+export function setRowPlay(sheet: BarSheet, a: Addr, play: boolean | undefined): BarSheet {
+  const sh = clone(sheet); const r = rowOf(sh, a);
+  if (play === undefined) delete r.play; else r.play = play;
+  return done(sh);
+}
+
+export function setSectionPlay(sheet: BarSheet, s: number, play: boolean): BarSheet {
+  const sh = clone(sheet); const sec = sh.sections[s];
+  if (!sec) return sheet;
+  if (play) delete sec.play; else sec.play = false;
+  return done(sh);
+}

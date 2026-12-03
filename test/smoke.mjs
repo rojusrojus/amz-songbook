@@ -208,6 +208,17 @@ await page.getByRole('button', { name: '− Remove bar' }).click();
 await page.waitForTimeout(300);
 assert.match(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /\| \[G\]made up words \| \[C\]hold this \| - \|/, 'bar removed again');
 console.log('✓ stage bar menu: bar added after, undo/redo, play from a bar, bar removed');
+// Don't play a row (shown, skipped by playback), then undo
+await page.locator('.stage-line').nth(1).locator('.square').first().click();
+await page.getByRole('button', { name: "⏭ Don't play this row" }).click();
+await page.waitForTimeout(300);
+assert.match(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /\{x_skip\}\n\| \[G\] \| \[D\]/);
+assert.equal(await page.locator('.stage-line').nth(1).locator('.not-played').count(), 1);
+await page.getByRole('dialog', { name: 'Edit at this spot' }).getByRole('button', { name: 'Undo' }).click();
+await page.waitForTimeout(300);
+await page.keyboard.press('Escape');
+assert.doesNotMatch(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /x_skip/);
+console.log("✓ don't play a row (marked, skipped), undone");
 
 // ✎ Edit song goes to the editor; songs past "learning" are locked on the stage until unlocked.
 await page.getByRole('button', { name: '✎ Edit song' }).click();

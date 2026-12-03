@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { barChordsUsed, legacyToBars, loadBarSheet, serializeBarSheet, type BarSheet } from '../../shared/bars';
+import { barChordsUsed, isPlayed, legacyToBars, loadBarSheet, serializeBarSheet, type BarSheet } from '../../shared/bars';
 import { simplifyChord, transposeChord } from '../../shared/chords';
 import { importSheet } from '../../shared/importer';
 import { LANGUAGES, newMeta, SPOTS, STATUSES, TIME_SIGNATURES, type SongMeta } from '../../shared/model';
@@ -280,11 +280,11 @@ export function SongEdit({ slug }: { slug: string | null }) {
           <div className="preview">
             {sheet.sections.map((s, si) => (
               <div key={si} className="preview-section">
-                {s.name && <h4>{s.name}{s.repeat && s.repeat > 1 ? ` ×${s.repeat}` : ''}</h4>}
+                {s.name && <h4>{s.name}{s.repeat && s.repeat > 1 ? ` ×${s.repeat}` : ''}{s.play === false ? <span className="not-played">not played</span> : null}</h4>}
                 {s.rows.map((r, ri) => (
                   <div key={r.id} className={`preview-row ${(rhythmAt?.s === si && rhythmAt.r === ri) || (rowAt?.s === si && rowAt.r === ri) ? 'editing' : ''}`}>
                     {r.notesBefore?.map((n, k) => <div key={k} className="sheet-comment">{n}</div>)}
-                    <BarRow row={r} bpb={bpb} transpose={meta.transpose} simplify={meta.simplify} showChords onWord={click => setWordAt({ s: si, r: ri, click })} />
+                    <BarRow row={r} bpb={bpb} transpose={meta.transpose} simplify={meta.simplify} showChords skipped={!isPlayed(r, s)} onWord={click => setWordAt({ s: si, r: ri, click })} />
                     <span className="row-tools">
                       <button className="small" onClick={() => { setRhythmAt(null); setRowAt(rowAt?.s === si && rowAt.r === ri ? null : { s: si, r: ri }); }} aria-label={`Edit row ${ri + 1}`} data-tip="Edit row: words, chords, add a row">✎</button>
                       <button className="small" onClick={() => { setRowAt(null); setRhythmAt(rhythmAt?.s === si && rhythmAt.r === ri ? null : { s: si, r: ri }); }} aria-expanded={rhythmAt?.s === si && rhythmAt.r === ri} data-tip="Rhythm: bars and beats">Rhythm</button>

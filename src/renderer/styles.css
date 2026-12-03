@@ -362,3 +362,9 @@ button.lock.open { color: var(--accent); border-color: var(--accent); }
 
 .wm-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
 .wm-undo { display: inline-flex; gap: 4px; flex: none; }
+
+/* rows shown but not played */
+.bar-row.skipped { opacity: .45; }
+.bar-row.skipped .lyr-base { font-style: italic; }
+.not-played { display: inline-block; font-size: max(11px, .28em); font-weight: 600; letter-spacing: .04em; text-transform: uppercase;
+  color: var(--dim); border: 1px dashed var(--line); border-radius: 999px; padding: .1em .6em; margin: 0 .5em .2em 0; vertical-align: middle; font-style: normal; }

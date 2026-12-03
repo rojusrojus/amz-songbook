@@ -130,6 +130,8 @@ export function fromUG(text: string, old: BarSheet, ts: TimeSignature): { sheet:
     const m = /^(.*?)\s*[x×]\s*(\d{1,2})$/i.exec(s.name);
     if (m) { s.name = m[1]; s.repeat = Number(m[2]); }
   }
+  // Sections keep their "not played" mark (it is not part of the chords-over-lyrics text).
+  fresh.sections.forEach((s, i) => { const o = old.sections.find((x, j) => x.name === s.name && (j === i || !s.name)) ?? old.sections[i]; if (o?.play === false && o.name === s.name) s.play = false; });
   const oldRows = old.sections.flatMap(s => s.rows);
   let ptr = 0;
   for (const s of fresh.sections) s.rows = s.rows.map(r => {

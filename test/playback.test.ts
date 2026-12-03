@@ -91,3 +91,39 @@ describe('fill, pickups and repeats', () => {
     expect(locateBeat(tl, 9)).toMatchObject({ rowIndex: 0, pass: 1, passes: 2 });
   });
 });
+
+describe('rows that are shown but not played', () => {
+  const sh = parseBarSheet(`{x_bars: 1}
+{start_of_verse: Verse}
+| [G]made up | [C]words |
+{start_of_tab}
+e|---3---|
+{end_of_tab}
+| - | - | - | - |
+{x_skip}
+| a comment line that is not sung |
+| [D]last | [G]line |
+{end_of_verse}
+{start_of_part: Alternative}
+{x_skip_section}
+| [Em]other | [C]ending |
+{end_of_part}
+`);
+  const tl = buildBarTimeline(sh, '4/4');
+  it('a tab without chords, a skipped row and a skipped section take no time', () => {
+    expect(tl.groups.map(g => tl.rows[g.rowIndex].ref.bars[0].lyric || tl.rows[g.rowIndex].ref.bars[0].chords[0]?.name)).toEqual(['made up ', 'last ']);
+    expect(tl.total).toBe(16);
+    expect(tl.rows.length).toBe(5); // all still shown
+  });
+  it('the marks survive saving', async () => {
+    const { serializeBarSheet: ser, parseBarSheet: parse } = await import('../src/shared/bars');
+    const text = ser(sh);
+    expect(text).toContain('{x_skip}');
+    expect(text).toContain('{x_skip_section}');
+    expect(buildBarTimeline(parse(text), '4/4').total).toBe(16);
+  });
+  it('a tab row marked to play takes its bars', async () => {
+    const { setRowPlay } = await import('../src/shared/rhythmOps');
+    expect(buildBarTimeline(setRowPlay(sh, { s: 0, r: 1 }, true), '4/4').total).toBe(32);
+  });
+});

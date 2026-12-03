@@ -2,7 +2,7 @@
 // A backup of songs/ is made first; a song is rewritten only if its timing comes out identical.
 import { cpSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { isBarFormat, legacyToBars, parseBarSheet, serializeBarSheet } from '../shared/bars';
+import { isBarFormat, legacyToBars, parseBarSheet, serializeBarSheet, withTabsPlayed } from '../shared/bars';
 import { parseChordPro } from '../shared/chordpro';
 import type { SongMeta } from '../shared/model';
 import { buildBarTimeline } from '../shared/playback';
@@ -35,7 +35,8 @@ export function migrateSongs(dataDir: string, today = new Date().toLocaleDateStr
       const oldStarts = lt.map(t => t.startBeat);
       const oldTotal = lt.length ? lt[lt.length - 1].startBeat + lt[lt.length - 1].beats : 0;
       const text = serializeBarSheet(legacyToBars(old, m), m.timeSignature);
-      const tl = buildBarTimeline(parseBarSheet(text, m.timeSignature), m.timeSignature);
+      // Tabs played as before, for the check (the song itself then skips tabs without chords).
+      const tl = buildBarTimeline(withTabsPlayed(parseBarSheet(text, m.timeSignature)), m.timeSignature);
       const same = JSON.stringify(oldStarts) === JSON.stringify(tl.groups.map(g => g.start)) && oldTotal === tl.total;
       if (!same) { report.failed.push(slug); continue; }
       writeAtomic(join(dir, `${slug}.cho`), text);

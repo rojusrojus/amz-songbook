@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { isInstrumental, legacyToBars, loadBarSheet, parseBarSheet, parseRowLine, serializeBarSheet, splitWords } from '../src/shared/bars';
+import { isInstrumental, legacyToBars, loadBarSheet, parseBarSheet, parseRowLine, serializeBarSheet, splitWords, withTabsPlayed } from '../src/shared/bars';
 import { parseChordPro } from '../src/shared/chordpro';
 import { importSheet } from '../src/shared/importer';
 import { buildBarTimeline } from '../src/shared/playback';
@@ -65,7 +65,7 @@ function legacyRowStarts(sheet: Sheet, meta: Parameters<typeof buildTimeline>[1]
   return { starts: tl.map(t => t.startBeat), total: tl.length ? tl[tl.length - 1].startBeat + tl[tl.length - 1].beats : 0 };
 }
 function barRowStarts(src: string, meta: Parameters<typeof buildTimeline>[1]) {
-  const tl = buildBarTimeline(loadBarSheet(src, meta), meta.timeSignature);
+  const tl = buildBarTimeline(withTabsPlayed(loadBarSheet(src, meta)), meta.timeSignature); // tabs played, as the old timing did
   return { starts: tl.groups.map(g => g.start), total: tl.total };
 }
 

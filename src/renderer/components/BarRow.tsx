@@ -17,6 +17,8 @@ interface Props {
   now?: { bar: number; beat: number; pass: number; passes: number };
   /** Tap a bar (rehearsal / editor). */
   onBar?: (bar: number) => void;
+  /** Shown, but playback goes past it (a tab, a comment line, an alternative ending). */
+  skipped?: boolean;
   /** Click a word: edit the rhythm right there (bar, character in the bar's words, where on screen). */
   onWord?: (w: WordClick) => void;
 }
@@ -57,13 +59,15 @@ function Dots({ beats, beat }: { beats: number; beat: number }) {
 }
 
 /** One row of bars: flowing words with faint bar lines; the bar being played gets a soft box and beat dots. */
-export const BarRow = memo(function BarRow({ row, bpb, transpose, simplify, showChords, state, fills, pickupFill, now, onBar, onWord }: Props) {
+export const BarRow = memo(function BarRow({ row, bpb, transpose, simplify, showChords, state, fills, pickupFill, now, onBar, onWord, skipped }: Props) {
+  const skip = skipped ? <span className="not-played" title="Shown, but playback goes past it">not played</span> : null;
   const show = (c: string) => displayChord(c, transpose, simplify);
   const repeat = row.repeat && row.repeat > 1 ? <span className="row-repeat">×{row.repeat}{now && now.passes > 1 ? <small> {now.pass + 1}/{now.passes}</small> : null}</span> : null;
 
   if (isInstrumental(row)) {
     return (
-      <div className={`bar-row instrumental ${state ?? ''}`}>
+      <div className={`bar-row instrumental ${state ?? ''} ${skipped ? 'skipped' : ''}`}>
+        {skip}
         {row.tab && <pre className="sheet-tab">{row.tab.join('\n')}</pre>}
         <div className="squares">
           {row.bars.map((b, i) => {
@@ -85,7 +89,8 @@ export const BarRow = memo(function BarRow({ row, bpb, transpose, simplify, show
 
   const hasChords = showChords && (row.bars.some(b => b.chords.length) || !!row.pickup?.chords.length);
   return (
-    <div className={`bar-row sheet-line ${state ?? ''} ${hasChords ? 'with-chords' : ''}`}>
+    <div className={`bar-row sheet-line ${state ?? ''} ${hasChords ? 'with-chords' : ''} ${skipped ? 'skipped' : ''}`}>
+      {skip}
       {row.pickup && <span className="pickup"><Words text={row.pickup.text} chords={row.pickup.chords} fill={pickupFill} show={show} hasChords={hasChords} /></span>}
       {row.bars.map((b: Bar, i) => {
         const rest = !b.lyric;

@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { loadBarSheet, serializeBarSheet, type BarSheet } from '../../shared/bars';
+import { isPlayed, loadBarSheet, serializeBarSheet, type BarSheet } from '../../shared/bars';
 import { displayChord } from '../../shared/chords';
 import { applyLearned, barsFromTaps, suggestBpm, type Tap } from '../../shared/learn';
 import type { SongMeta } from '../../shared/model';
@@ -55,7 +55,7 @@ export function Stage({ slug }: { slug: string }) {
   metro.current ??= new Metronome();
   const rateRef = useRef(1);
   // Learn timing: Space / left pedal = next bar, → / right pedal = first bar of the next row.
-  const learn = useRef<{ on: boolean; taps: Tap[]; row: number; bar: number }>({ on: false, taps: [], row: 0, bar: -1 });
+  const learn = useRef<{ on: boolean; taps: Tap[]; row: number; bar: number; rows: number[] }>({ on: false, taps: [], row: 0, bar: -1, rows: [] });
   const [learning, setLearning] = useState(false);
   const [learned, setLearned] = useState<{ msg: string; bpm: number | null; before: string } | null>(null);
   const hist = useRef(new History<string>(''));
@@ -68,6 +68,9 @@ export function Stage({ slug }: { slug: string }) {
   const sheet = useMemo(() => (meta ? loadBarSheet(cho, meta) : null), [cho, meta?.timeSignature]);
   const tl = useMemo(() => buildBarTimeline(sheet ?? { meta: {}, defines: {}, sections: [], notesAfter: [] }, ts), [sheet, ts]);
   const rows = tl.rows;
+  /** Rows that playback goes through (tabs without chords and skipped rows/sections are shown but not played). */
+  const playable = useMemo(() => rows.filter(r => isPlayed(r.ref, sheet?.sections[r.section])).map(r => r.index), [rows, sheet]);
+  const isSkipped = (i: number) => !playable.includes(i);
   // The lyrics, highlight and chord diagrams run a little ahead of the beat (Lyrics ahead), so a word is lit as you
   // sing it, not after; the click and the beat flash stay exactly on the beat.
   const leadBeats = phase === 'playing' && auto && !learning && meta ? ((settings.lyricsLead ?? 200) / 1000) * ((meta.bpm * trim) / 60) : 0;
@@ -197,7 +200,7 @@ export function Stage({ slug }: { slug: string }) {
   function startLearn() {
     if (!tl.visits.length) return;
     stop(); setMore(false); setPanel('none');
-    learn.current = { on: true, taps: [], row: 0, bar: -1 };
+    learn.current = { on: true, taps: [], row: playable[0] ?? 0, bar: -1, rows: [] };
     setLearning(true); setLearned(null);
     setBeat(0);
     audio();
@@ -208,7 +211,10 @@ export function Stage({ slug }: { slug: string }) {
     const L = learn.current;
     const first = !L.taps.length;
     L.taps.push({ t: performance.now(), newRow: newRow || first });
-    if (first) { L.row = 0; L.bar = 0; } else if (newRow) { L.row = Math.min(rows.length - 1, L.row + 1); L.bar = 0; } else L.bar++;
+    // Rows that are not played (tabs, skipped rows) are passed over.
+    if (first) { L.row = playable[0] ?? 0; L.bar = 0; L.rows = [L.row]; }
+    else if (newRow) { L.row = playable.find(i => i > L.row) ?? L.row; L.bar = 0; L.rows.push(L.row); }
+    else L.bar++;
     bump(x => x + 1);
   }
   function finishLearn() {
@@ -217,7 +223,7 @@ export function Stage({ slug }: { slug: string }) {
     const suggested = suggestBpm(L.taps, bpb);
     const lengths = barsFromTaps(L.taps, performance.now(), suggested ?? meta.bpm, bpb);
     const before = cho;
-    const text = writeSheet(applyLearned(sheet, lengths, bpb, 0));
+    const text = writeSheet(applyLearned(sheet, lengths, bpb, 0, L.rows));
     hist.current.push(text); saveSheet(text);
     const barCount = lengths.reduce((n, r) => n + r.length, 0);
     setLearned({ msg: `Learned ${lengths.length} row${lengths.length > 1 ? 's' : ''} (${barCount} bars).`, bpm: suggested && suggested !== meta.bpm ? suggested : null, before });
@@ -351,7 +357,7 @@ export function Stage({ slug }: { slug: string }) {
   const rowView = (i: number, size?: number) => {
     const r = rows[i]; if (!r) return null;
     const editable = editing;
-    return <BarRow row={r.ref} bpb={bpb} transpose={meta.transpose} simplify={meta.simplify} showChords={settings.showChords} state={stateOf(i)}
+    return <BarRow row={r.ref} bpb={bpb} transpose={meta.transpose} simplify={meta.simplify} showChords={settings.showChords} state={stateOf(i)} skipped={isSkipped(i)}
       fills={fillsFor(i)} pickupFill={pickupFor(i)} now={nowFor(i)} key={`${r.ref.id}-${size ?? ''}`}
       onWord={editable ? click => setWordAt({ s: r.section, r: r.row, click }) : undefined} />;
   };
@@ -398,7 +404,7 @@ export function Stage({ slug }: { slug: string }) {
                 <div ref={el => { rowRefs.current[i] = el; }} className={`stage-line ${stateOf(i)}`}>
                   {sectionLabel(i)}
                   <div className="row-wrap">
-                    {!learning && <button className="row-go" onClick={() => goRow(i)} aria-label={`Go to row ${i + 1}`} data-tip="Go to row">▶</button>}
+                    {!learning && !isSkipped(i) && <button className="row-go" onClick={() => goRow(i)} aria-label={`Go to row ${i + 1}`} data-tip="Go to row">▶</button>}
                     {editing && <button className="row-rhythm" onClick={() => { goRow(i); setPanel('rhythm'); }} aria-label={`Rhythm editor for row ${i + 1}`} data-tip="Rhythm">♩</button>}
                     {rowView(i)}
                     {editing && <button className="row-edit" onClick={() => { setEditRow({ s: r.section, r: r.row }); setPanel('row'); }} aria-label={`Edit row ${i + 1}`} data-tip="Edit row">✎</button>}
@@ -424,7 +430,7 @@ export function Stage({ slug }: { slug: string }) {
                     <Notes i={i} />
                     {sectionLabel(i)}
                     <div className="row-wrap">
-                      {!learning && <button className="row-go" onClick={() => goRow(i)} aria-label={`Go to row ${i + 1}`} data-tip="Go to row">▶</button>}
+                      {!learning && !isSkipped(i) && <button className="row-go" onClick={() => goRow(i)} aria-label={`Go to row ${i + 1}`} data-tip="Go to row">▶</button>}
                       {editing && <button className="row-rhythm" onClick={() => { goRow(i); setPanel('rhythm'); }} aria-label={`Rhythm editor for row ${i + 1}`} data-tip="Rhythm">♩</button>}
                       {rowView(i, size)}
                       {editing && <button className="row-edit" onClick={() => { setEditRow({ s: r.section, r: r.row }); setPanel('row'); }} aria-label={`Edit row ${i + 1}`} data-tip="Edit row">✎</button>}

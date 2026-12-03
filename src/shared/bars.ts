@@ -17,13 +17,16 @@ import { beatsPerBar, buildTimeline, chordCount, type TimedLine } from './timing
 export interface ChordAt { name: string; beat: number; at: number } // beat: 0-based within the bar; at: character in the bar's lyric
 export interface Bar { beats?: number; chords: ChordAt[]; lyric: string } // beats: only for a bar of unusual length
 export interface Pickup { text: string; beats: number; chords: ChordAt[] }
-export interface Row { id: string; pickup?: Pickup; bars: Bar[]; repeat?: number; tab?: string[]; notesBefore?: string[] }
-export interface SongSection { name: string; type: string; repeat?: number; rows: Row[] }
+export interface Row { id: string; pickup?: Pickup; bars: Bar[]; repeat?: number; tab?: string[]; notesBefore?: string[]; play?: boolean } // play: false = shown but skipped when playing
+export interface SongSection { name: string; type: string; repeat?: number; rows: Row[]; play?: boolean }
 export interface BarSheet { meta: SheetMeta; defines: Record<string, ChordShape>; sections: SongSection[]; notesAfter: string[] }
 
 export const isBarFormat = (src: string) => /^\s*\{\s*x_bars\s*:\s*1\s*\}\s*$/m.test(src);
 export const barBeats = (bar: Bar, bpb: number) => bar.beats ?? bpb;
 export const isInstrumental = (row: Row) => !row.bars.some(b => b.lyric.trim()) && !row.pickup?.text.trim();
+/** A tab with no chords is shown but not played (no time) unless marked to play; any row or section can be skipped. */
+export const isTabOnly = (row: Row) => !!row.tab && isInstrumental(row) && !row.bars.some(b => b.chords.length);
+export const isPlayed = (row: Row, section?: SongSection) => section?.play !== false && (row.play ?? !isTabOnly(row));
 const NC = /^(N\.?C\.?)$/i;
 
 /** Default beat of the k-th of n chords in a bar: spread evenly, on whole beats where possible. */
@@ -96,6 +99,7 @@ export function parseBarSheet(src: string, ts: TimeSignature = '4/4'): BarSheet 
   let notes: string[] = [];
   let tab: string[] | null = null; let pendingTab: string[] | undefined;
   let justStarted = false;
+  let pendingPlay: boolean | undefined;
   const lines = src.replace(/\r\n?/g, '\n').split('\n');
   // The time signature in the file wins (it is needed to read bar lengths).
   const tsLine = lines.map(l => /^\s*\{\s*time\s*:\s*(4\/4|3\/4|6\/8)\s*\}/i.exec(l)).find(Boolean);
@@ -121,6 +125,9 @@ export function parseBarSheet(src: string, ts: TimeSignature = '4/4'): BarSheet 
       else if (key === 'tuning') meta.tuning = val;
       else if (key === 'define') { const def = parseDefine(val); if (def) defines[def[0]] = def[1]; }
       else if (key === 'start_of_tab' || key === 'sot') tab = [];
+      else if (key === 'x_skip') pendingPlay = false;
+      else if (key === 'x_play') pendingPlay = true;
+      else if (key === 'x_skip_section') { const c = cur as SongSection | null; if (c) c.play = false; }
       else if (key === 'repeat') { const n = Number(val); if (n > 1) { const c = cur as SongSection | null; if (justStarted && c) c.repeat = n; } }
       else if (key === 'soc') section(val || 'Chorus', 'chorus');
       else if (key === 'sov') section(val || 'Verse', 'verse');
@@ -141,6 +148,7 @@ export function parseBarSheet(src: string, ts: TimeSignature = '4/4'): BarSheet 
     const row: Row = { id: '', ...parsed };
     if (notes.length) { row.notesBefore = notes; notes = []; }
     if (pendingTab) { row.tab = pendingTab; pendingTab = undefined; }
+    if (pendingPlay !== undefined) { row.play = pendingPlay; pendingPlay = undefined; }
     ensure().rows.push(row);
     justStarted = false;
   }
@@ -205,8 +213,10 @@ export function serializeBarSheet(sheet: BarSheet, ts: TimeSignature = '4/4'): s
     const env = s.name ? (/^[a-z]+$/.test(s.type) ? s.type : 'part') : '';
     if (env) out.push(`{start_of_${env}: ${s.name}}`);
     if (s.repeat && s.repeat > 1) out.push(`{repeat: ${s.repeat}}`);
+    if (s.play === false) out.push('{x_skip_section}');
     for (const r of s.rows) {
       for (const n of r.notesBefore ?? []) out.push(`{comment: ${n}}`);
+      if (r.play === false) out.push('{x_skip}'); else if (r.play === true && isTabOnly(r)) out.push('{x_play}');
       if (r.tab) out.push('{start_of_tab}', ...r.tab, '{end_of_tab}');
       out.push(rowText(r, bpb));
     }
@@ -313,4 +323,9 @@ export function barChordsUsed(sheet: BarSheet): string[] {
     for (const b of r.bars) for (const c of b.chords) seen.add(c.name);
   }
   return [...seen].filter(c => !NC.test(c) && parseChord(c));
+}
+
+/** The same song with every tab row played (the old timing): used to check a conversion lost nothing. */
+export function withTabsPlayed(sheet: BarSheet): BarSheet {
+  return { ...sheet, sections: sheet.sections.map(s => ({ ...s, rows: s.rows.map(r => (isTabOnly(r) && r.play === undefined ? { ...r, play: true } : r)) })) };
 }

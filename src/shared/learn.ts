@@ -71,13 +71,15 @@ export function rebuildRow(row: Row, lengths: number[], bpb: number): Row {
 }
 
 /** Apply learned bar lengths to the song, row by row in display order from `fromRow`. Repeats stay as they were. */
-export function applyLearned(sheet: BarSheet, learned: number[][], bpb: number, fromRow = 0): BarSheet {
+export function applyLearned(sheet: BarSheet, learned: number[][], bpb: number, fromRow = 0, rowIndices?: number[]): BarSheet {
   const next: BarSheet = structuredClone(sheet);
+  // rowIndices: the display rows the learned rows belong to, in order (rows that are not played are passed over).
+  const byIndex = new Map<number, number[]>();
+  learned.forEach((l, i) => byIndex.set(rowIndices ? rowIndices[i] : fromRow + i, l));
   let k = 0;
   for (const s of next.sections) s.rows = s.rows.map(r => {
-    const idx = k++;
-    const l = learned[idx - fromRow];
-    return idx >= fromRow && l?.length ? rebuildRow(r, l, bpb) : r;
+    const l = byIndex.get(k++);
+    return l?.length ? rebuildRow(r, l, bpb) : r;
   });
   return next;
 }

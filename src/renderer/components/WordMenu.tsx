@@ -1,9 +1,9 @@
 import { useEffect, useRef } from 'react';
-import { barBeats, type BarSheet } from '../../shared/bars';
+import { barBeats, isPlayed, type BarSheet } from '../../shared/bars';
 import { displayChord } from '../../shared/chords';
 import {
   addBar, insertRow, joinWithNext, mergeWithPrevious, removeBar, removeChord, setBarBeats, setChordAt, setChordBeat, setRowRepeat,
-  splitBarAt, splitRow, type Addr,
+  setRowPlay, setSectionPlay, splitBarAt, splitRow, type Addr,
 } from '../../shared/rhythmOps';
 import type { WordClick } from './BarRow';
 import { ChordInput } from './ChordInput';
@@ -104,6 +104,12 @@ export function WordMenu({ sheet, at, click, bpb, songChords, transpose, simplif
         <span className="stepper mini" title="Play this row more than once"><button onClick={() => onChange(setRowRepeat(sheet, at, repeat - 1))} aria-label="Fewer row repeats">−</button><output>×{repeat}</output><button onClick={() => onChange(setRowRepeat(sheet, at, repeat + 1))} aria-label="More row repeats">+</button></span>
         {click.bar > 0 && <button className="small" onClick={() => done(splitRow(sheet, at, click.bar))}>✂ New row from this bar</button>}
         {at.r < section.rows.length - 1 && <button className="small" onClick={() => done(joinWithNext(sheet, at))}>Join with next row</button>}
+        {isPlayed(row, section)
+          ? <button className="small" onClick={() => onChange(setRowPlay(sheet, at, false))} data-tip="Shown, but playback goes past it">⏭ Don't play this row</button>
+          : <button className="small" onClick={() => onChange(setRowPlay(sheet, at, section.play === false ? undefined : true))}>▶ Play this row</button>}
+        {section.play === false
+          ? <button className="small" onClick={() => onChange(setSectionPlay(sheet, at.s, true))}>▶ Play {section.name || 'this part'}</button>
+          : <button className="small" onClick={() => onChange(setSectionPlay(sheet, at.s, false))} data-tip="The whole section is shown but not played">⏭ Don't play {section.name || 'this part'}</button>}
       </div>
 
       <div className="wm-group">
