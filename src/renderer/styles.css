@@ -139,6 +139,17 @@ label.check input, label.toggle input { min-height: 0; width: 20px; height: 20px
 .sheet-line.current:not(:has(.lyr-fill)) .lyr-base { color: var(--text); }
 .section-label { font-size: max(14px, .26em); text-transform: uppercase; letter-spacing: .12em; color: var(--accent); margin: .8em 0 .2em; font-weight: 700; }
 .end-space { height: 70vh; }
+.chunk.pickable { cursor: pointer; }
+.chunk.pickable:hover .lyr-base { text-decoration: underline dotted; text-underline-offset: .18em; text-decoration-thickness: .05em; }
+.square.pickable { cursor: pointer; }
+.chord-name[data-chord], .sq-chord[data-chord] { cursor: help; }
+.chord-hover { position: fixed; z-index: 60; pointer-events: none; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px 4px; box-shadow: 0 10px 30px rgba(0,0,0,.35); font-size: 14px; }
+.word-menu { position: fixed; z-index: 55; width: 320px; background: var(--panel); border: 1px solid var(--accent); border-radius: 12px; padding: 10px 12px; box-shadow: 0 12px 40px rgba(0,0,0,.4); display: grid; gap: 8px; font-size: 15px; }
+.word-menu .wm-title { margin: 0; font-weight: 700; }
+.wm-group { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.wm-label { width: 100%; font-size: 13px; color: var(--dim); }
+.wm-beats, .wm-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.wm-beats .small { min-width: 34px; }
 .learn-banner { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 7; background: var(--panel); border: 1px solid var(--accent);
   color: var(--text); padding: 8px 14px; border-radius: 999px; font-size: 15px; max-width: 92%; text-align: center; }
 .learn-banner.done { border-color: var(--river); }

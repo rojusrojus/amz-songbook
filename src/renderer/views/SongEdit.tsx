@@ -11,6 +11,9 @@ import { useApp } from '../App';
 import { ChordDiagram } from '../components/ChordDiagram';
 import { BarRow } from '../components/BarRow';
 import { RhythmEditor } from '../components/RhythmEditor';
+import { ChordHover } from '../components/ChordHover';
+import { WordMenu } from '../components/WordMenu';
+import type { WordClick } from '../components/BarRow';
 
 export const TUNINGS: [string, string][] = [
   ['E A D G B E', 'Standard'], ['Eb Ab Db Gb Bb Eb', 'Half step down'], ['D G C F A D', 'Whole step down'], ['D A D G B E', 'Drop D'],
@@ -46,6 +49,7 @@ export function SongEdit({ slug }: { slug: string | null }) {
   const writeSheet = (sh: BarSheet) => serializeBarSheet({ ...sh, meta: { title: meta.title.trim() || undefined, artist: meta.artist.trim() || undefined, key: meta.key || undefined, capo: meta.capo || undefined, tuning: meta.tuning, bpm: meta.bpm, timeSignature: meta.timeSignature } }, meta.timeSignature);
   // Rhythm editor: one row open at a time; undo/redo over the sheet text.
   const [rhythmAt, setRhythmAt] = useState<{ s: number; r: number } | null>(null);
+  const [wordAt, setWordAt] = useState<{ s: number; r: number; click: WordClick } | null>(null);
   const hist = useRef(new History<string>(''));
   const [, bump] = useState(0);
   const applyRhythm = (next: BarSheet) => { const text = writeSheet(next); hist.current.push(text); setCho(text); bump(x => x + 1); };
@@ -232,7 +236,7 @@ export function SongEdit({ slug }: { slug: string | null }) {
                 {s.rows.map((r, ri) => (
                   <div key={r.id} className={`preview-row ${rhythmAt?.s === si && rhythmAt.r === ri ? 'editing' : ''}`}>
                     {r.notesBefore?.map((n, k) => <div key={k} className="sheet-comment">{n}</div>)}
-                    <BarRow row={r} bpb={bpb} transpose={meta.transpose} simplify={meta.simplify} showChords />
+                    <BarRow row={r} bpb={bpb} transpose={meta.transpose} simplify={meta.simplify} showChords onWord={click => setWordAt({ s: si, r: ri, click })} />
                     <button className="rh-toggle small" onClick={() => setRhythmAt(rhythmAt?.s === si && rhythmAt.r === ri ? null : { s: si, r: ri })} aria-expanded={rhythmAt?.s === si && rhythmAt.r === ri}>Rhythm</button>
                   </div>
                 ))}
@@ -242,6 +246,12 @@ export function SongEdit({ slug }: { slug: string | null }) {
           </div>
         </div>
       </section>
+
+      {wordAt && (
+        <WordMenu sheet={sheet} at={wordAt} click={wordAt.click} bpb={bpb} songChords={chords} transpose={meta.transpose} simplify={meta.simplify}
+          onChange={applyRhythm} onRhythm={() => setRhythmAt({ s: wordAt.s, r: wordAt.r })} onClose={() => setWordAt(null)} />
+      )}
+      <ChordHover ctx={ctx} capo={meta.capo} />
 
       {rhythmAt && sheet.sections[rhythmAt.s]?.rows[rhythmAt.r] && (
         <RhythmEditor sheet={sheet} at={rhythmAt} bpb={bpb} transpose={meta.transpose} simplify={meta.simplify}

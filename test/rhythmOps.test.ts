@@ -62,3 +62,25 @@ describe('rhythm editor operations', () => {
     expect(h.canRedo).toBe(false);
   });
 });
+
+describe('editing from a click in the words', async () => {
+  const { setChordAt, setChordBeat, splitBarAt, mergeWithPrevious, beatForChar } = await import('../src/shared/rhythmOps');
+  it('a chord on a clicked word, on the beat its place suggests or a chosen beat', () => {
+    const x = setChordAt(base, a, 0, 5, 'Em', 4); // "up" in "made up words"
+    const c = x.sections[0].rows[0].bars[0].chords.find(c => c.name === 'Em')!;
+    expect(c.at).toBe(5);
+    expect(c.beat).toBe(beatForChar(base.sections[0].rows[0].bars[0], 5, 4));
+    const y = setChordAt(base, a, 0, 5, 'Em', 4, 3);
+    expect(y.sections[0].rows[0].bars[0].chords.map(c => [c.name, c.beat])).toEqual([['G', 0], ['Em', 3]]);
+    expect(serializeBarSheet(y)).toContain('made [Em@4]up');
+  });
+  it('change the beat of a chord on its word', () => {
+    const x = setChordBeat(setChordAt(base, a, 0, 5, 'Em', 4, 2), a, 0, 1, 1, 4);
+    expect(x.sections[0].rows[0].bars[0].chords.map(c => [c.name, c.beat, c.at])).toEqual([['G', 0, 0], ['Em', 1, 5]]);
+  });
+  it('start a new bar at a clicked word, and join it back', () => {
+    const x = splitBarAt(base, a, 0, 8, 4); // before "words"
+    expect(bars(x)).toEqual(['G:made up ', ':words ', 'C:here we go ']);
+    expect(bars(mergeWithPrevious(x, a, 1, 4))).toEqual(bars(base));
+  });
+});

@@ -178,3 +178,57 @@ export class History<T> {
   get canRedo() { return this.future.length > 0; }
   reset(p: T) { this.past = []; this.future = []; this.present = p; }
 }
+
+// ---- editing from a click in the words ----
+
+/** The beat a character of a bar's words falls on, by its share of the bar (snapped to a whole beat). */
+export function beatForChar(bar: Bar, at: number, beats: number): number {
+  if (!bar.lyric.length) return 0;
+  return Math.max(0, Math.min(beats - 1, Math.round((at / bar.lyric.length) * beats)));
+}
+
+/** Put a chord on the word at `at` (replacing a chord already there), on `beat` (default: by its place in the bar). */
+export function setChordAt(sheet: BarSheet, a: Addr, bar: number, at: number, name: string, bpb: number, beat?: number): BarSheet {
+  const sh = clone(sheet); const b = rowOf(sh, a).bars[bar];
+  if (!b) return sheet;
+  const beats = barBeats(b, bpb);
+  const bt = Math.max(0, Math.min(beats - 0.5, beat ?? beatForChar(b, at, beats)));
+  b.chords = b.chords.filter(c => c.at !== at && Math.abs(c.beat - bt) > 1e-6);
+  b.chords.push({ name, at, beat: bt });
+  b.chords.sort((x, y) => x.beat - y.beat || x.at - y.at);
+  return done(sh);
+}
+
+/** Move a chord to another beat of its bar, keeping it on its word. */
+export function setChordBeat(sheet: BarSheet, a: Addr, bar: number, chord: number, beat: number, bpb: number): BarSheet {
+  const sh = clone(sheet); const b = rowOf(sh, a).bars[bar];
+  const c = b?.chords[chord];
+  if (!c) return sheet;
+  const beats = barBeats(b, bpb);
+  c.beat = Math.max(0, Math.min(beats - 0.5, beat));
+  b.chords = b.chords.filter((x, i) => i === chord || Math.abs(x.beat - c.beat) > 1e-6);
+  b.chords.sort((x, y) => x.beat - y.beat || x.at - y.at);
+  return done(sh);
+}
+
+/** Start a new bar at the word at `at`: the words from there (and their chords) move to a new bar after this one. */
+export function splitBarAt(sheet: BarSheet, a: Addr, bar: number, at: number, bpb: number): BarSheet {
+  const sh = clone(sheet); const r = rowOf(sh, a); const b = r.bars[bar];
+  if (!b || at <= 0 || at >= b.lyric.length) return sheet;
+  const moved = b.chords.filter(c => c.at >= at);
+  const first = moved.length ? Math.min(...moved.map(c => c.beat)) : 0;
+  const next: Bar = {
+    lyric: b.lyric.slice(at),
+    chords: moved.map(c => ({ name: c.name, at: c.at - at, beat: Math.max(0, c.beat - first) })),
+  };
+  b.lyric = b.lyric.slice(0, at);
+  b.chords = b.chords.filter(c => c.at < at);
+  r.bars.splice(bar + 1, 0, next);
+  return done(sh);
+}
+
+/** Remove the bar line before bar `bar`: its words and chords join the bar before. */
+export function mergeWithPrevious(sheet: BarSheet, a: Addr, bar: number, bpb: number): BarSheet {
+  if (bar <= 0) return sheet;
+  return removeBar(sheet, a, bar, bpb);
+}

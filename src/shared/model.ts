@@ -72,6 +72,7 @@ export interface Settings {
   clickVolume: number; // 0..1
   flash: boolean; // the stage frame flashes with the beat
   fill: boolean; // karaoke fill across the active line (separate from auto-scroll)
+  lyricsLead: number; // ms the lyrics, highlight and chord diagrams run ahead of the beat (the click stays on the beat)
   autoTake: boolean;
   linkImport: boolean;
   share: boolean;

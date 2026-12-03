@@ -11,7 +11,7 @@ const user = mkdtempSync(join(tmpdir(), 'amz-user-'));
 const shots = process.env.SHOTS || tmpdir();
 const env = { ...process.env, AMZ_DATA_DIR: data, AMZ_USER_DATA: user };
 // Its own share port, so a running copy of the app (sharing on 4747) doesn't get in the way.
-writeFileSync(join(user, 'settings.json'), JSON.stringify({ sharePort: 4799 }));
+writeFileSync(join(user, 'settings.json'), JSON.stringify({ sharePort: 4799, lyricsLead: 0 })); // lead 0: rows are checked against the beat itself
 
 const errors = [];
 
@@ -181,6 +181,24 @@ await page.waitForTimeout(300);
 assert.deepEqual(readFileSync(join(data, 'songs/held-test.cho'), 'utf8').split('\n').filter(l => l.startsWith('|')).map(l => l.split('|').length - 2), [3, 4, 2], 'revert restores the song');
 console.log('✓ revert learned timing');
 
+// Click in the words: a new bar at a word, a chord's beat; hover a chord for its diagram.
+await page.getByRole('button', { name: '← Library' }).click();
+await page.locator('.song-card', { hasText: 'Held Test' }).getByRole('button', { name: 'Edit' }).click();
+await page.locator('.preview-row').nth(2).locator('.chunk', { hasText: 'starts' }).click();
+await page.getByRole('button', { name: '| New bar starts here' }).click();
+await page.locator('.preview-row').nth(0).locator('.chunk', { hasText: 'made' }).click();
+await page.getByRole('button', { name: 'G on beat 2' }).click();
+await page.keyboard.press('Escape');
+await page.locator('.preview-row').nth(0).locator('[data-chord="C"]').first().hover();
+await page.locator('.chord-hover svg[aria-label^="C:"]').waitFor();
+await page.screenshot({ path: join(shots, 'amz-hover.png') });
+await page.getByRole('button', { name: 'Save' }).click();
+await page.getByText('Saved “Held Test”.').waitFor();
+const clicked = readFileSync(join(data, 'songs/held-test.cho'), 'utf8');
+assert.match(clicked, /\| \[G\]next line \| starts \| \[D\]here \|/, 'new bar at the clicked word');
+assert.match(clicked, /\[G@2\]made up words/, 'chord moved to beat 2');
+console.log('✓ click in the words: new bar at a word, chord on beat 2; chord diagram on hover');
+
 // Rhythm editor in the song editor: add a bar, drag a chord to beat 3, undo/redo, save.
 await page.getByRole('button', { name: '← Library' }).click();
 await page.locator('.song-card', { hasText: 'Held Test' }).getByRole('button', { name: 'Edit' }).click();
@@ -188,19 +206,19 @@ await page.locator('.preview-row').first().getByRole('button', { name: 'Rhythm' 
 await page.getByRole('button', { name: 'Add a bar after bar 1' }).click();
 assert.equal(await page.locator('.rh-bar').count(), 4);
 const chip = page.locator('.rh-bar').nth(2).locator('.rh-chip').first(); // C, now in bar 3
-const target = page.locator('.rh-bar').nth(0).locator('.rh-cell').nth(1); // bar 1, beat 2
+const target = page.locator('.rh-bar').nth(0).locator('.rh-cell').nth(3); // bar 1, beat 4
 const a = await chip.boundingBox(); const b = await target.boundingBox();
 await page.mouse.move(a.x + 12, a.y + a.height / 2); await page.mouse.down();
 await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 }); await page.mouse.up();
-assert.equal(await page.locator('.rh-bar').nth(0).locator('.rh-cell').nth(1).locator('.rh-chip').count(), 1, 'chord dropped on beat 2');
+assert.equal(await page.locator('.rh-bar').nth(0).locator('.rh-cell').nth(3).locator('.rh-chip').count(), 1, 'chord dropped on beat 4');
 await page.getByRole('button', { name: '↶ Undo' }).click();
-assert.equal(await page.locator('.rh-bar').nth(0).locator('.rh-cell').nth(1).locator('.rh-chip').count(), 0, 'undo');
+assert.equal(await page.locator('.rh-bar').nth(0).locator('.rh-cell').nth(3).locator('.rh-chip').count(), 0, 'undo');
 await page.getByRole('button', { name: '↷ Redo' }).click();
 await page.getByRole('button', { name: 'Save' }).click();
 await page.getByText('Saved “Held Test”.').waitFor();
-assert.match(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /\[C@2\]/);
+assert.match(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /\[C@4\]/);
 await page.screenshot({ path: join(shots, 'amz-rhythm.png') });
-console.log('✓ rhythm editor: add bar, drag chord to beat 2, undo/redo, saved as @2');
+console.log('✓ rhythm editor: add bar, drag chord to beat 4, undo/redo, saved as @4');
 await page.getByRole('button', { name: '← Library' }).click();
 await app.close();
 

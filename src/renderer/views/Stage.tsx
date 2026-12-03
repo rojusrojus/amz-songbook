@@ -13,6 +13,10 @@ import { useApp } from '../App';
 import { BarRow } from '../components/BarRow';
 import { ChordDiagram } from '../components/ChordDiagram';
 import { RhythmEditor } from '../components/RhythmEditor';
+import { ChordHover } from '../components/ChordHover';
+import { WordMenu } from '../components/WordMenu';
+import type { WordClick } from '../components/BarRow';
+import { barChordsUsed } from '../../shared/bars';
 import { audio, Metronome } from '../stage/metronome';
 import { useTicker, useWakeLock } from '../stage/useTicker';
 import { Checklist } from './Checklist';
@@ -33,6 +37,7 @@ export function Stage({ slug }: { slug: string }) {
   const [controls, setControls] = useState(true);
   const [panel, setPanel] = useState<'none' | 'checklist' | 'rhythm'>('none');
   const [more, setMore] = useState(false);
+  const [wordAt, setWordAt] = useState<{ s: number; r: number; click: WordClick } | null>(null);
   const [take, setTake] = useState<{ start: string; t0: number } | null>(null);
   const [finished, setFinished] = useState<{ start: string; durationSec: number } | null>(null);
   const taps = useRef<number[]>([]);
@@ -59,7 +64,11 @@ export function Stage({ slug }: { slug: string }) {
   const sheet = useMemo(() => (meta ? loadBarSheet(cho, meta) : null), [cho, meta?.timeSignature]);
   const tl = useMemo(() => buildBarTimeline(sheet ?? { meta: {}, defines: {}, sections: [], notesAfter: [] }, ts), [sheet, ts]);
   const rows = tl.rows;
-  const pos = locateBeat(tl, beat);
+  // The lyrics, highlight and chord diagrams run a little ahead of the beat (Lyrics ahead), so a word is lit as you
+  // sing it, not after; the click and the beat flash stay exactly on the beat.
+  const leadBeats = phase === 'playing' && auto && !learning && meta ? ((settings.lyricsLead ?? 200) / 1000) * ((meta.bpm * trim) / 60) : 0;
+  const visBeat = beat + leadBeats;
+  const pos = locateBeat(tl, visBeat);
   const index = learning ? learn.current.row : pos.rowIndex;
   const currentRow = rows[index];
 
@@ -293,7 +302,8 @@ export function Stage({ slug }: { slug: string }) {
       if (vp && sc && el) {
         const mid = (e: HTMLElement) => e.offsetTop + e.offsetHeight / 2;
         const target = mid(el) + (nx ? (mid(nx) - mid(el)) * scrollPos.current.frac : 0) - vp.clientHeight * 0.36;
-        y = y === null ? target : y + (target - y) * Math.min(1, dt * (scrollPos.current.playing ? 14 : 7));
+        // While playing the lyrics follow the beat directly (no easing lag); jumps glide.
+        y = y === null || scrollPos.current.playing ? target : y + (target - y) * Math.min(1, dt * 7);
         sc.style.transform = `translateY(${-y}px)`;
       }
       raf = requestAnimationFrame(loop);
@@ -322,7 +332,7 @@ export function Stage({ slug }: { slug: string }) {
   const live = phase !== 'stopped' && auto && !learning;
   const stateOf = (i: number) => (i === index ? 'current' : i === (learning ? index + 1 : pos.nextRowIndex) ? 'next' : i < index ? 'past' : 'future');
   const fillsFor = (i: number) => (i === index && live && settings.fill && phase === 'playing' ? rowFills(tl, pos) : undefined);
-  const pickupFor = (i: number) => (live && settings.fill && i === pos.nextRowIndex ? pickupFill(tl, i, beat) : undefined);
+  const pickupFor = (i: number) => (live && settings.fill && i === pos.nextRowIndex ? pickupFill(tl, i, visBeat) : undefined);
   const nowFor = (i: number) => {
     if (i !== index) return undefined;
     if (learning) return learn.current.bar >= 0 ? { bar: Math.min(learn.current.bar, (rows[i]?.ref.bars.length ?? 1) - 1), beat: -1, pass: 0, passes: 1 } : undefined;
@@ -330,8 +340,10 @@ export function Stage({ slug }: { slug: string }) {
   };
   const rowView = (i: number, size?: number) => {
     const r = rows[i]; if (!r) return null;
+    const editable = phase === 'stopped' && !learning;
     return <BarRow row={r.ref} bpb={bpb} transpose={meta.transpose} simplify={meta.simplify} showChords={settings.showChords} state={stateOf(i)}
-      fills={fillsFor(i)} pickupFill={pickupFor(i)} now={nowFor(i)} key={`${r.ref.id}-${size ?? ''}`} />;
+      fills={fillsFor(i)} pickupFill={pickupFor(i)} now={nowFor(i)} key={`${r.ref.id}-${size ?? ''}`}
+      onWord={editable ? click => setWordAt({ s: r.section, r: r.row, click }) : undefined} />;
   };
   const Notes = ({ i }: { i: number }) => (rows[i]?.ref.notesBefore?.length ? <div className="stage-notes">{rows[i].ref.notesBefore!.map((n, k) => <p key={k}>{n}</p>)}</div> : null);
   const sectionLabel = (i: number) => {
@@ -340,7 +352,7 @@ export function Stage({ slug }: { slug: string }) {
     return (i === 0 || rows[i - 1].section !== r.section) && s.name ? <div className="section-label">{s.name}{s.repeat && s.repeat > 1 ? ` ×${s.repeat}` : ''}</div> : null;
   };
 
-  const at = live ? beat : (tl.groups[pos.group]?.start ?? 0) + 0.0001;
+  const at = live ? visBeat : (tl.groups[pos.group]?.start ?? 0) + 0.0001;
   const { current: curChord, next: nextChord } = chordsAround(tl, at);
   const show = (c?: string) => (c ? displayChord(c, meta.transpose, meta.simplify) : '');
   const vctx = { tuning: meta.tuning, chordsAreShapes: meta.chordsAreShapes, defines: sheet.defines };
@@ -424,6 +436,12 @@ export function Stage({ slug }: { slug: string }) {
         )}
 
         <div className="beat-flash" ref={flashRef} aria-hidden="true" />
+        {wordAt && phase === 'stopped' && (
+          <WordMenu sheet={sheet} at={wordAt} click={wordAt.click} bpb={bpb} songChords={barChordsUsed(sheet)} transpose={meta.transpose} simplify={meta.simplify}
+            onChange={applyRhythm} onClose={() => setWordAt(null)}
+            onRhythm={() => { const i = rows.findIndex(x => x.section === wordAt.s && x.row === wordAt.r); if (i >= 0) goRow(i); setPanel('rhythm'); }} />
+        )}
+        {phase === 'stopped' && <ChordHover ctx={vctx} capo={meta.capo} />}
         {learning && <div className="learn-banner" role="status">
           {countTo.current !== null ? 'Get ready…' : learn.current.taps.length ? `Row ${learn.current.row + 1} · bar ${learn.current.bar + 1}` : 'Tap the first bar'} — Space / left pedal: next bar · → / right pedal: next row · Esc: done
         </div>}
@@ -450,6 +468,7 @@ export function Stage({ slug }: { slug: string }) {
             <label className="toggle" title="Rows move with the tempo; off: move them yourself with → / the pedal"><input type="checkbox" checked={auto} onChange={e => { setAuto(e.target.checked); stop(); }} /> Auto-scroll</label>
             <label className="toggle" title="Karaoke highlight across the active row"><input type="checkbox" checked={settings.fill} onChange={e => void update({ fill: e.target.checked })} /> Lyrics fill</label>
             <button onClick={tap}>Tap tempo</button>
+            <label className="trim" title="The lyrics, highlight and chord diagrams run this far ahead of the beat; the click stays on the beat">Lyrics ahead {settings.lyricsLead ?? 200} ms<input type="range" min={0} max={600} step={25} value={settings.lyricsLead ?? 200} onChange={e => void update({ lyricsLead: Number(e.target.value) })} aria-label="Lyrics ahead (ms)" /></label>
             <button className={settings.flash ? 'on' : ''} aria-pressed={settings.flash} onClick={() => void update({ flash: !settings.flash })}>Beat flash</button>
             {settings.click && <label className="trim" title="Metronome volume">Vol<input type="range" min={0.05} max={1} step={0.05} value={settings.clickVolume ?? 0.6} onChange={e => void update({ clickVolume: Number(e.target.value) })} aria-label="Metronome volume" /></label>}
             <label className="trim">Speed {Math.round(trim * 100)}%<input type="range" min={0.9} max={1.1} step={0.01} value={trim} onChange={e => setSpeed(Number(e.target.value))} aria-label="Speed" /></label>
