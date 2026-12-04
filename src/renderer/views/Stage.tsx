@@ -1,4 +1,6 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Tuner } from '../tuner/Tuner';
+import { useLiveTune } from '../tuner/useLiveTune';
 import { isBeforeStart, isPlayed, loadBarSheet, serializeBarSheet, type BarSheet } from '../../shared/bars';
 import { displayChord } from '../../shared/chords';
 import { applyLearned, barsFromTaps, suggestBpm, type Tap } from '../../shared/learn';
@@ -36,7 +38,7 @@ export function Stage({ slug }: { slug: string }) {
   const [auto, setAuto] = useState(true); // auto-advance with the tempo, or manual (pedal) mode
   const [trim, setTrim] = useState(1);
   const [controls, setControls] = useState(true);
-  const [panel, setPanel] = useState<'none' | 'checklist' | 'rhythm' | 'row'>('none');
+  const [panel, setPanel] = useState<'none' | 'checklist' | 'rhythm' | 'row' | 'tuner'>('none');
   const [editRow, setEditRow] = useState<{ s: number; r: number } | null>(null);
   const [more, setMore] = useState(false);
   const [wordAt, setWordAt] = useState<{ s: number; r: number; click: WordClick } | null>(null);
@@ -151,6 +153,7 @@ export function Stage({ slug }: { slug: string }) {
   // you press End take. Discard throws it away without logging it, to start again.
   const takeRef = useRef(take); takeRef.current = take;
   const settingsRef = useRef(settings); settingsRef.current = settings;
+  const liveTune = useLiveTune(!!settings.liveTune);
   function startTake() { setTake({ start: localStamp(), t0: performance.now() }); }
   function endTake() {
     const t = takeRef.current;
@@ -441,6 +444,7 @@ export function Stage({ slug }: { slug: string }) {
           data-tip={unlocked ? 'Editing on for this visit · click to lock' : `${meta.status[0].toUpperCase()}${meta.status.slice(1)}: locked so nothing moves by accident · click to unlock`}>{unlocked ? '🔓 Editing' : '🔒 Locked'}</button>}
         <div className="title"><strong>{meta.title}</strong> <span className="muted">{meta.artist}</span>
           <span className="muted small"> · {ts} · {meta.tuning !== 'E A D G B E' ? `${meta.tuning} · ` : ''}{meta.capo ? `capo ${meta.capo}` : 'no capo'}</span></div>
+        {settings.liveTune && liveTune.off && <button className="tune-warn" onClick={() => setPanel('tuner')} data-panel-toggle role="status">⚠ Guitar ~{Math.abs(Math.round(liveTune.cents))}¢ {liveTune.cents < 0 ? 'flat' : 'sharp'} · tune</button>}
         <nav className="sections" aria-label="Jump to section">
           {sectionStarts.map(s => <button key={s.i} className={currentRow?.section === rows[s.i].section ? 'chip on' : 'chip'} onClick={() => goRow(s.i)}>{s.name}</button>)}
         </nav>
@@ -542,6 +546,7 @@ export function Stage({ slug }: { slug: string }) {
           <button className="small" onClick={() => setLearned(null)}>OK</button>
         </div>}
         {phase === 'counting' && <div className="count-in" aria-live="assertive">{Math.max(1, Math.floor(countLead.current - countLeft) + 1)}</div>}
+        {panel === 'tuner' && <div className="overlay-panel"><Tuner tuning={meta.tuning} onClose={() => setPanel('none')} /></div>}
         {panel === 'checklist' && <div className="overlay-panel"><Checklist tuning={meta.tuning} onClose={() => setPanel('none')} /></div>}
         {panel === 'row' && editRow && sheet.sections[editRow.s]?.rows[editRow.r] && editing && (
           <div className="overlay-panel wide">
@@ -590,6 +595,9 @@ export function Stage({ slug }: { slug: string }) {
           <span className="beats" aria-hidden="true">{Array.from({ length: bpb }, (_, b) => <i key={b} className={(phase === 'counting' ? Math.floor(((rawBeat() % bpb) + bpb) % bpb) === b : phase === 'playing' && Math.floor(((rawBeat() % bpb) + bpb) % bpb) === b) ? 'on' : ''} />)}</span>
           <span className="stepper" title="Tempo (↑/↓)"><button onClick={() => setBpm(meta.bpm - 1)} aria-label="Slower">−</button><output>{meta.bpm}<small> BPM</small></output><button onClick={() => setBpm(meta.bpm + 1)} aria-label="Faster">+</button></span>
           <button className="tap" onClick={tap} data-tip="Tap 4 or more times on the beat to set the tempo (T)">👆<span className="label"> Tap tempo</span></button>
+          <button className={panel === 'tuner' ? 'on' : ''} onClick={() => setPanel(p => (p === 'tuner' ? 'none' : 'tuner'))} data-panel-toggle aria-label="Tuner" data-tip="Guitar tuner for this song's tuning">🎸<span className="label"> Tuner</span></button>
+          <button className={`live-tune ${settings.liveTune ? 'on' : ''} ${liveTune.off ? 'warn' : ''}`} aria-pressed={!!settings.liveTune} onClick={() => void update({ liveTune: !settings.liveTune })} aria-label="Live tune check"
+            data-tip={settings.liveTune ? (liveTune.error ? `Live tune check: ${liveTune.error}` : 'Live tune check on: listens and warns when the guitar drifts more than 15¢') : 'Live tune check off: turn on to be warned when the guitar is out of tune'}>{liveTune.off ? '⚠' : '〰'}<span className="label"> Live tune {settings.liveTune ? 'on' : 'off'}</span></button>
           <button className={settings.click ? 'on' : ''} onClick={toggleClick} aria-pressed={settings.click} title="Metronome (M)">{settings.click ? '🔊' : '🔇'}<span className="label"> Metronome</span></button>
           {take ? <>
             <button className="rec on" onClick={endTake} data-tip="End the take and rate it">●<span className="label"> End take</span></button>

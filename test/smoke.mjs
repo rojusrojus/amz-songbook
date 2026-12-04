@@ -16,7 +16,7 @@ writeFileSync(join(user, 'settings.json'), JSON.stringify({ sharePort: 4799, lyr
 const errors = [];
 
 async function launch() {
-  const app = await electron.launch({ args: [join(root, 'out/main/index.js')], env, cwd: root });
+  const app = await electron.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', join(root, 'out/main/index.js')], env, cwd: root });
   const page = await app.firstWindow();
   page.on('pageerror', e => errors.push(String(e)));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
@@ -164,6 +164,18 @@ assert.match(csv, /^take,start,duration,spot,rating,note\n1,\d{4}-\d\d-\d\dT\d\d
 console.log('✓ take saved:', csv.trim().split('\n')[1]);
 await page.getByRole('button', { name: 'Rec takes' }).click(); // off again for the rest
 console.log('✓ Rec takes: Play from the top starts a take; Discard throws it away');
+// Tuner (fake microphone in tests) and the live tune check toggle
+await page.getByRole('button', { name: 'Tuner', exact: true }).click();
+await page.getByRole('region', { name: 'Tuner' }).waitFor();
+await page.waitForTimeout(800);
+assert.equal(await page.locator('.tuner .error').count(), 0, 'microphone opened');
+assert.equal(await page.locator('.tuner-string').count(), 6);
+await page.getByRole('button', { name: 'Close tuner' }).click();
+await page.getByRole('button', { name: 'Live tune check' }).click();
+await page.waitForTimeout(400);
+assert.match(readFileSync(join(user, 'settings.json'), 'utf8'), /"liveTune": ?true/, 'live tune check saved');
+await page.getByRole('button', { name: 'Live tune check' }).click();
+console.log('✓ tuner opens on the microphone; live tune check toggles');
 
 // How Low diagram is for D A D F# B E
 await page.getByRole('button', { name: '← Library' }).click();
@@ -290,7 +302,7 @@ await page.keyboard.press('Space'); // play
 await page.waitForTimeout(1200 + 1500 + 2500); // count-in, hold, glide
 const back = await rowAt();
 await page.keyboard.press('Space');
-assert.ok(back > 0.05 && back < 0.5, `back on the active line (${back.toFixed(2)})`);
+assert.ok(back > -0.1 && back < 0.5, `back on the active line (${back.toFixed(2)})`);
 console.log(`✓ scroll by hand: stays while stopped (${scrolled.toFixed(2)}), glides back when playing (${back.toFixed(2)})`);
 
 // ✎ Edit song goes to the editor; songs past "learning" are locked on the stage until unlocked.

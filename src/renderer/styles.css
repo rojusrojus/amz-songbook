@@ -398,3 +398,23 @@ button.stop-mark:hover { background: color-mix(in srgb, var(--bad) 18%, transpar
 .transport { display: inline-flex; align-items: center; gap: 4px; }
 .transport .t-icon { display: block; }
 .rec.armed { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 60%, transparent); }
+
+/* tuner */
+.tuner { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: grid; gap: 10px; box-shadow: 0 10px 40px rgba(0,0,0,.35); }
+.tuner-read { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.tuner-note { font-size: 44px; font-weight: 700; line-height: 1; }
+.tuner-note small { font-size: 13px; font-weight: 400; color: var(--dim); margin-left: 6px; }
+.tuner-cents { font-size: 16px; color: var(--dim); }
+.tuner-read.in .tuner-note, .tuner-read.in .tuner-cents { color: var(--ok); }
+.tuner-read.near .tuner-cents { color: var(--keeper); }
+.tuner-read.off .tuner-cents { color: var(--bad); }
+.tuner-meter { position: relative; height: 26px; border-radius: 13px; background: linear-gradient(90deg, color-mix(in srgb, var(--bad) 35%, transparent), color-mix(in srgb, var(--keeper) 25%, transparent) 35%, color-mix(in srgb, var(--ok) 45%, transparent) 50%, color-mix(in srgb, var(--keeper) 25%, transparent) 65%, color-mix(in srgb, var(--bad) 35%, transparent)); }
+.tuner-zero { position: absolute; left: 50%; top: 3px; bottom: 3px; width: 2px; background: var(--text); opacity: .5; }
+.tuner-needle { position: absolute; top: -3px; bottom: -3px; width: 4px; margin-left: -2px; border-radius: 2px; background: var(--text); transition: left .12s linear; }
+.tuner-needle.in { background: var(--ok); } .tuner-needle.off { background: var(--bad); }
+.tuner-strings { display: flex; gap: 6px; }
+.tuner-string { flex: 1; text-align: center; padding: 6px 0; border-radius: 8px; background: var(--panel-2); font-weight: 600; }
+.tuner-string.now { outline: 2px solid var(--accent); }
+.tuner-string.ok { color: var(--ok); }
+.tune-warn { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 60%, transparent); font-weight: 700; }
+.live-tune.warn { color: var(--bad); }

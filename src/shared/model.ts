@@ -74,6 +74,8 @@ export interface Settings {
   fill: boolean; // karaoke fill across the active line (separate from auto-scroll)
   lyricsLead: number; // ms the lyrics, highlight and chord diagrams run ahead of the beat (the click stays on the beat)
   autoTake: boolean;
+  /** Listen while the stage is open and warn when the guitar sounds out of tune. */
+  liveTune?: boolean;
   linkImport: boolean;
   share: boolean;
   sharePort: number;
