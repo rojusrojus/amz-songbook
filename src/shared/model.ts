@@ -71,6 +71,8 @@ export interface Settings {
   dataDir: string;
   theme: 'dark' | 'light';
   fontSize: number; // px for the current line
+  /** A song's own text size (same scale as fontSize), by slug; songs without one use fontSize. */
+  songSizes?: Record<string, number>;
   stageMode: 'scroll' | 'page';
   pageLines: 2 | 4;
   showChords: boolean;

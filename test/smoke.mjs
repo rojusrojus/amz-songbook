@@ -283,6 +283,7 @@ await page.locator('.chord-hover svg[aria-label^="D:"]').waitFor();
 assert.equal(await page.locator('.word-menu').count(), 0, 'a chord tap does not open the word menu');
 await page.mouse.click(5, 300);
 await page.locator('.stage-line').nth(1).hover();
+await page.getByRole('button', { name: 'Row 2 menu' }).click();
 await page.getByRole('button', { name: 'Rhythm editor for row 2' }).click();
 await page.locator('.overlay-panel .rhythm').waitFor();
 assert.match(await page.locator('.overlay-panel .rhythm strong').first().innerText(), /row 2/);
@@ -577,6 +578,53 @@ await ipad.waitForFunction(() => document.querySelector('[aria-label="Status of 
 await page.getByLabel('Status of Held Test').selectOption('learning');
 console.log('✓ live update: a change on the Mac shows on the other device');
 await ipad.close();
+
+// Practice tools: loop a row, the row menu, the tuner key, text size per song.
+{
+  writeFileSync(join(data, 'songs/held-test.cho'), '{time: 4/4}\n{x_bars: 1}\n{start_of_verse: Verse}\n| [G]made up | [C]words here | - |\n| [G]la | [D]la |\n| [G]next | [D]here |\n{end_of_verse}\n');
+  await page.locator('.song-card', { hasText: 'Held Test' }).getByRole('button', { name: '▶ Stage' }).click();
+  await page.waitForTimeout(500); await page.screenshot({ path: join(shots, 'amz-before-loop.png') });
+  await page.getByRole('button', { name: 'Row 1 menu' }).click();
+  await page.getByRole('button', { name: '🔁 Loop this row' }).click();
+  await page.getByRole('button', { name: 'Stop looping' }).waitFor();
+  // Row 1 is 3 bars = 3 s at 240 BPM: after 4.5 s a loop is back in row 1, not on row 2 or 3.
+  await page.waitForTimeout(4500);
+  const b = Number(await page.locator('main.stage').getAttribute('data-beat'));
+  assert.ok(b >= 0 && b < 12, `looping row 1 (beat ${b})`);
+  await page.keyboard.press('l'); // row → section
+  await page.waitForTimeout(200);
+  assert.match(await page.getByRole('button', { name: 'Stop looping' }).innerText(), /Verse/);
+  await page.keyboard.press('l'); // off
+  assert.equal(await page.getByRole('button', { name: 'Stop looping' }).count(), 0);
+  await page.keyboard.press('Space'); // pause
+  await page.locator('main.stage[data-phase="stopped"]').waitFor();
+  // Row menu: don't play row 2, then play it again (saved in the song).
+  await page.getByRole('button', { name: 'Row 2 menu' }).click();
+  await page.screenshot({ path: join(shots, 'amz-row-menu.png') });
+  await page.getByRole('button', { name: "⏭ Don't play this row" }).click();
+  await page.waitForTimeout(400);
+  assert.match(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /\{x_skip\}\n\| \[G\]la/);
+  await page.getByRole('button', { name: 'Row 2 menu' }).click();
+  await page.getByRole('button', { name: '▶ Play this row' }).click();
+  await page.waitForTimeout(400);
+  assert.doesNotMatch(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /x_skip/);
+  // U opens the tuner, Esc closes it.
+  await page.keyboard.press('u');
+  await page.getByRole('region', { name: 'Tuner' }).waitFor();
+  await page.keyboard.press('Escape');
+  await page.getByRole('region', { name: 'Tuner' }).waitFor({ state: 'detached' });
+  // Text size for this song only.
+  await page.getByRole('button', { name: /^More/ }).click();
+  await page.getByLabel('Text size').fill('48');
+  await page.waitForTimeout(400);
+  assert.match(readFileSync(join(user, 'settings.json'), 'utf8'), /"songSizes": ?\{\s*"held-test": ?48/);
+  await page.getByRole('button', { name: '↺ Default' }).click();
+  await page.waitForTimeout(400);
+  assert.doesNotMatch(readFileSync(join(user, 'settings.json'), 'utf8'), /"held-test": ?48/);
+  await page.getByRole('button', { name: /^More/ }).click();
+  await page.getByRole('button', { name: '← Library' }).click();
+  console.log('✓ practice: a row loops (and its section, L), row menu skips and restores a row, U opens the tuner, text size per song');
+}
 
 // Listen, step 2: a recording that holds G a bar longer than written → the fix is suggested, applied and saved.
 {
