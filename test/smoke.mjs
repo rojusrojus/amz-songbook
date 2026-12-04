@@ -577,6 +577,48 @@ await ipad.waitForFunction(() => document.querySelector('[aria-label="Status of 
 await page.getByLabel('Status of Held Test').selectOption('learning');
 console.log('✓ live update: a change on the Mac shows on the other device');
 await ipad.close();
+
+// Listen, step 2: a recording that holds G a bar longer than written → the fix is suggested, applied and saved.
+{
+  writeFileSync(join(data, 'songs/held-test.cho'), '{time: 4/4}\n{x_bars: 1}\n{start_of_verse: Verse}\n| [G]made up | [C]words here |\n| [G]la | [D]la | [Em]la | [C]la |\n| [G]next | [D]here |\n{end_of_verse}\n');
+  const meta = JSON.parse(readFileSync(join(data, 'songs/held-test.json'), 'utf8'));
+  writeFileSync(join(data, 'songs/held-test.json'), JSON.stringify({ ...meta, bpm: 96, status: 'learning' }));
+  const PCS = { G: [7, 11, 2], C: [0, 4, 7], D: [2, 6, 9], Em: [4, 7, 11] };
+  const played = ['G', 'C', 'G', 'G', 'D', 'Em', 'C', 'G', 'D']; // the G of row 2 held one bar longer
+  const sr = 22050; const spb = 60 / 96; const n = Math.ceil((1 + played.length * 4 * spb + 2) * sr); const pcm = new Float32Array(n);
+  let seed = 3; const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32) - 0.5;
+  played.forEach((ch, bar) => { for (let b = 0; b < 4; b++) {
+    const s0 = Math.round((1 + (bar * 4 + b) * spb + rnd() * 0.012) * sr); const len = Math.min(n - s0, Math.round(sr * spb * 1.3));
+    const pcs = PCS[ch]; const notes = [36 + pcs[0], ...pcs.map(p => 48 + p), ...pcs.map(p => 60 + p)];
+    for (const m of notes) { const f = 440 * 2 ** ((m - 69) / 12); for (let i = 0; i < len; i++) { const t = i / sr; pcm[s0 + i] += Math.exp(-t / 0.5) * 0.03 * (b ? 0.75 : 1) * (Math.sin(2 * Math.PI * f * t) + 0.5 * Math.sin(4 * Math.PI * f * t)); } }
+    for (let i = 0; i < 300 && s0 + i < n; i++) pcm[s0 + i] += rnd() * 0.3 * Math.exp(-i / 60);
+  } });
+  const wav = Buffer.alloc(44 + n * 2);
+  wav.write('RIFF', 0); wav.writeUInt32LE(36 + n * 2, 4); wav.write('WAVE', 8); wav.write('fmt ', 12); wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(sr, 24); wav.writeUInt32LE(sr * 2, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34);
+  wav.write('data', 36); wav.writeUInt32LE(n * 2, 40); for (let i = 0; i < n; i++) wav.writeInt16LE(Math.max(-32767, Math.min(32767, Math.round(pcm[i] * 9000))), 44 + i * 2);
+  const wavPath = join(data, 'held-g.wav'); writeFileSync(wavPath, wav);
+  await page.locator('.song-card', { hasText: 'Held Test' }).getByRole('button', { name: '▶ Stage' }).click();
+  if (!(await page.getByRole('button', { name: /Listen for tempo/ }).isVisible())) await page.getByRole('button', { name: /^More/ }).click();
+  await page.getByRole('button', { name: /Listen for tempo/ }).click();
+  await page.getByLabel('Audio file').setInputFiles(wavPath);
+  await page.getByTestId('heard-bpm').waitFor({ timeout: 15000 });
+  assert.equal(parseInt(await page.getByTestId('heard-bpm').innerText(), 10), 96);
+  await page.getByRole('button', { name: /Compare with the song/ }).click();
+  await page.getByText(/Chords matched on \d+% of the beats/).waitFor({ timeout: 15000 });
+  await page.screenshot({ path: join(shots, 'amz-listen-chords.png') });
+  const fixes = await page.locator('.fix-list li').allInnerTexts();
+  assert.deepEqual(fixes.map(t => t.replace(/\s+/g, ' ').trim()), ['Verse · row 2 Hold G one more bar before D'], `fixes: ${fixes.join(' | ')}`);
+  await page.getByRole('button', { name: 'Apply 1 fix' }).click();
+  await page.getByText(/Applied 1 fix/).waitFor();
+  await page.waitForTimeout(500);
+  assert.match(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /\| \[G\]la \| - \| \[D\]la \|/, 'held bar saved');
+  await page.getByRole('button', { name: /Compare again/ }).click();
+  await page.getByText('✓ Every chord change came where it is written.').waitFor({ timeout: 15000 });
+  await page.getByRole('button', { name: 'Close listen' }).click();
+  await page.getByRole('button', { name: '← Library' }).click();
+  console.log('✓ listen: chords compared with the bars, "Hold G one more bar" suggested, applied and saved; compared again: all in place');
+}
 await page.getByRole('button', { name: 'Settings' }).click();
 await page.getByLabel(/Serve the songbook on this network/).uncheck();
 await app.close();

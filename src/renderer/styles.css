@@ -473,3 +473,10 @@ button.stop-mark:hover { background: color-mix(in srgb, var(--bad) 18%, transpar
 .listen-curve { width: 100%; height: 44px; }
 .listen-curve polyline { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
 .listen-curve .avg { stroke: var(--dim); stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
+.tuner.listen { max-height: calc(100vh - 200px); overflow: auto; }
+.chord-check { display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: 10px; }
+.fix-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 14px; }
+.fix-list li { display: flex; align-items: center; gap: 6px; }
+.fix-list li input { margin: 0; }
+.fix-list li.check { color: var(--keeper); }
+.fix-list button.link { padding: 0 2px; white-space: nowrap; }

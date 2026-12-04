@@ -41,7 +41,7 @@ export function downmix(channels: Float32Array[], sampleRate: number): { x: Floa
 }
 
 /** In-place radix-2 FFT (re, im of length 2^m). */
-function fft(re: Float64Array, im: Float64Array, cos: Float64Array, sin: Float64Array) {
+export function fft(re: Float64Array, im: Float64Array, cos: Float64Array, sin: Float64Array) {
   const n = re.length;
   for (let i = 1, j = 0; i < n; i++) {
     let bit = n >> 1;
