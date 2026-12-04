@@ -11,6 +11,8 @@ import { localStamp } from '../../shared/takes';
 import { beatsPerBar, tapTempo } from '../../shared/timing';
 import { voicingFor } from '../../shared/voicings';
 import { api, isDesktop } from '../api';
+import { macNow, macTimeOf, subscribe, thisDevice, useSyncRole } from '../sync';
+import { beatAt, type PlayState } from '../../shared/sync';
 import { useApp } from '../App';
 import { BarRow } from '../components/BarRow';
 import { ChordDiagram } from '../components/ChordDiagram';
@@ -39,6 +41,11 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
       setSet({ name: p.name, at: list.findIndex(x => x.slug === slug), songs: list });
     }).catch(() => undefined);
   }, [playlist, slug]);
+  // Sync with other devices: lead (others follow this device) or follow (this device follows the leader).
+  const [role, setRole] = useSyncRole();
+  const roleRef = useRef(role); roleRef.current = role;
+  const following = role === 'follow';
+  const [leaderName, setLeaderName] = useState<string | null>(null);
   const goSong = (d: number) => { if (!set) return; const n = set.songs[set.at + d]; if (n) { metro.current?.stop(); go({ name: 'stage', slug: n.slug, playlist }); } };
   const [meta, setMeta] = useState<SongMeta | null>(null);
   const [cho, setCho] = useState('');
@@ -99,7 +106,8 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
       if (!m) return m;
       const next = { ...m, ...patch };
       window.clearTimeout(saveTimer.current);
-      saveTimer.current = window.setTimeout(() => void api.saveSong(next, null).catch(e => setError(String(e))), 500);
+      // Following: tempo comes from the leader and transpose stays on this device; nothing is saved.
+      if (roleRef.current !== 'follow') saveTimer.current = window.setTimeout(() => void api.saveSong(next, null).catch(e => setError(String(e))), 500);
       return next;
     });
   }, []);
@@ -114,10 +122,12 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
   metro.current.muted = !settings.click;
   metro.current.volume = settings.clickVolume ?? 0.6;
 
+  const [anchorV, setAnchorV] = useState(0);
   const rawBeat = () => clock.current.beat + ((performance.now() - clock.current.perf) / 1000) * rateRef.current;
   /** Restart the clock at song beat `at` now (after play, a jump, or a tempo change). */
   function anchor(at: number) {
     clock.current = { perf: performance.now(), beat: at };
+    setAnchorV(v => v + 1);
     const a = audio();
     if (a) metro.current!.setAnchor(a.currentTime, at, rateRef.current, bpb);
   }
@@ -176,6 +186,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
 
   /** Play from the start of the current row (the top, at the end), after a one-bar count-in; a pickup is sung in the count-in. */
   function play(fromBeat?: number) {
+    if (roleRef.current === 'follow') return; // the leader starts and stops
     if (!tl.visits.length) return;
     const from = fromBeat ?? (beat >= tl.total - 0.01 ? 0 : (tl.groups[pos.group]?.start ?? 0));
     const pickup = rows[tl.groups.find(g => g.start === from)?.rowIndex ?? 0]?.ref.pickup?.beats ?? 0;
@@ -188,19 +199,77 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
     metro.current!.start();
   }
   function stop() { metro.current?.stop(); countTo.current = null; setPhase('stopped'); setCountLeft(0); if (learn.current.on) finishLearn(); }
-  const toggle = () => (phase === 'stopped' ? play() : stop());
+  const toggle = () => { if (following) return; if (phase === 'stopped') play(); else stop(); };
   /** Play from a bar of a row (the bar menu's ▶ Play from this bar). */
   const playFromBar = (rowIndex: number, bar: number) => { const v = tl.visits.find(x => x.rowIndex === rowIndex && x.bar === bar); if (v) { setBeat(v.startBeat); play(v.startBeat); } };
 
   /** Jump to a beat (a row start); while playing, the clock follows. */
   function jump(to: number) {
+    if (roleRef.current === 'follow' && phaseRef.current !== 'stopped') return;
     setBeat(to);
     stopAt.current = stopBeat(tl, to);
     if (phase !== 'stopped' && auto) { countTo.current = null; setCountLeft(0); setPhase('playing'); anchor(to); }
   }
   const goGroup = (g: number) => { const t = tl.groups[Math.max(0, Math.min(tl.groups.length - 1, g))]; if (t) jump(t.start); };
   const goRow = (i: number) => { const b = rowStart(tl, i, beat); if (b !== null) jump(b); };
-  const restart = () => { stop(); setBeat(0); };
+  const restart = () => { if (roleRef.current === 'follow') return; stop(); setBeat(0); };
+
+  // ---- sync: lead ----
+  const seq = useRef(0);
+  const publishNow = () => {
+    if (roleRef.current !== 'lead' || !meta || learn.current.on) return;
+    const playing = phaseRef.current !== 'stopped';
+    const state: PlayState = {
+      leader: thisDevice(), slug, playlist, playing,
+      anchorMs: playing ? macTimeOf(clock.current.perf) : macNow(), anchorBeat: playing ? clock.current.beat : beatRef.current,
+      rate: rateRef.current, bpm: meta.bpm, trim, countTo: countTo.current, countLead: countLead.current,
+      stopAt: Number.isFinite(stopAt.current) ? stopAt.current : tl.total, seq: ++seq.current,
+    };
+    void api.publishPlay(state).catch(() => undefined);
+  };
+  const phaseRef = useRef(phase); phaseRef.current = phase;
+  const beatRef = useRef(beat); beatRef.current = beat;
+  const stoppedAt = phase === 'stopped' ? Math.round(beat * 4) / 4 : null;
+  useEffect(() => { publishNow(); }, [role, phase, anchorV, slug, meta?.bpm, trim, stoppedAt]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (role !== 'lead' || phase === 'stopped') return;
+    const t = window.setInterval(publishNow, 3000); // late joiners catch up
+    return () => window.clearInterval(t);
+  }, [role, phase]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---- sync: follow ----
+  const applyLeader = (st: PlayState) => {
+    if (st.leader === thisDevice()) return;
+    setLeaderName(st.leader.replace(/-[a-z0-9]{4}$/, ''));
+    if (st.slug !== slug) { metro.current?.stop(); go({ name: 'stage', slug: st.slug, playlist: st.playlist }); return; }
+    if (meta && (meta.bpm !== st.bpm)) setMeta(m => (m ? { ...m, bpm: st.bpm } : m));
+    setTrim(st.trim); rateRef.current = st.rate;
+    stopAt.current = st.stopAt; countLead.current = st.countLead;
+    if (!st.playing) { metro.current?.stop(); countTo.current = null; setPhase('stopped'); setCountLeft(0); setBeat(st.anchorBeat); return; }
+    const b = beatAt(st, macNow());
+    if (b >= st.stopAt) { metro.current?.stop(); setPhase('stopped'); setBeat(Math.max(0, st.stopAt - 0.0001)); return; }
+    clock.current = { perf: performance.now(), beat: b };
+    const a = audio(); if (a) metro.current!.setAnchor(a.currentTime, b, st.rate, bpb);
+    countTo.current = st.countTo !== null && b < st.countTo ? st.countTo : null;
+    setBeat(Math.max(0, b));
+    setPhase(countTo.current !== null ? 'counting' : 'playing');
+    metro.current!.start();
+  };
+  const applyRef = useRef(applyLeader); applyRef.current = applyLeader;
+  useEffect(() => {
+    if (!following || !meta) return;
+    void api.getPlay().then(st => { if (st) applyRef.current(st); }).catch(() => undefined);
+    return subscribe(e => { if (e.type === 'play' && roleRef.current === 'follow') applyRef.current(e.state); });
+  }, [following, meta !== null, slug]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---- live updates: the song was changed on another device (or in the editor) ----
+  useEffect(() => subscribe(e => {
+    if (e.type !== 'changed' || e.what !== 'song' || e.slug !== slug) return;
+    void api.getSong(slug).then(sg => {
+      setCho(c => (c === sg.cho ? c : sg.cho));
+      setMeta(m => (!m ? sg.meta : roleRef.current === 'follow' ? { ...sg.meta, bpm: m.bpm, transpose: m.transpose, simplify: m.simplify } : (JSON.stringify(m) === JSON.stringify(sg.meta) ? m : { ...sg.meta, transpose: m.transpose })));
+    }).catch(() => undefined);
+  }), [slug]);
   /** ▶ on a row: go there; on the row you are already on, play from its start. */
   const goOrPlay = (i: number) => {
     if (i !== index) { goRow(i); return; }
@@ -214,6 +283,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
     const b = rawBeat(); rateRef.current = newRate; anchor(b);
   }
   const setBpm = (bpm: number) => {
+    if (roleRef.current === 'follow') return;
     const v = Math.max(30, Math.min(240, Math.round(bpm)));
     retime((v * trim) / 60); changeMeta({ bpm: v });
   };
@@ -221,6 +291,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
   const transpose = (d: number) => meta && changeMeta({ transpose: meta.transpose + d });
   const toggleClick = () => void update({ click: !settings.click });
   const tap = () => {
+    if (roleRef.current === 'follow') return;
     const now = performance.now();
     taps.current = [...taps.current.filter(t => now - t < 4000), now];
     const bpm = tapTempo(taps.current);
@@ -447,7 +518,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
   const rhythmAddr = currentRow ? { s: currentRow.section, r: currentRow.row } : null;
 
   return (
-    <main className={`stage ${controls ? '' : 'hide-controls'}`} onMouseMove={poke} onPointerDown={poke}>
+    <main className={`stage ${controls ? '' : 'hide-controls'}`} onMouseMove={poke} onPointerDown={poke} data-phase={phase} data-slug={slug} data-beat={beat.toFixed(3)}>
       <header className="stage-top controls">
         <button onClick={() => { stop(); go({ name: 'library' }); }}>← Library</button>
         <button onClick={() => { stop(); go({ name: 'edit', slug }); }} data-tip="Open in the song editor">✎ Edit song</button>
@@ -458,6 +529,12 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
           <span className="set-pos">♫ {set.name} · {set.at + 1}/{set.songs.length}</span>
           <button disabled={set.at >= set.songs.length - 1} onClick={() => goSong(1)} aria-label="Next song" data-tip={set.songs[set.at + 1] ? `Next: ${set.songs[set.at + 1].title}` : 'Last song'}>⏭</button>
         </span>}
+        <label className={`sync-role ${role}`} data-tip="Several devices on the same Wi-Fi: one leads, the others follow its playback (each keeps its own view)">
+          📡<select value={role} onChange={e => { audio(); setRole(e.target.value as typeof role); }} aria-label="Sync">
+            <option value="off">Sync off</option><option value="lead">Lead</option><option value="follow">Follow</option>
+          </select>
+          {following && <small>{leaderName ? `following ${leaderName}` : 'waiting for a leader…'}</small>}
+        </label>
         <div className="title"><strong>{meta.title}</strong> <span className="muted">{meta.artist}</span>
           <span className="muted small"> · {ts} · {meta.tuning !== 'E A D G B E' ? `${meta.tuning} · ` : ''}{meta.capo ? `capo ${meta.capo}` : 'no capo'}</span></div>
         {settings.liveTune && liveTune.off && <button className="tune-warn" onClick={() => setPanel('tuner')} data-panel-toggle role="status">⚠ Guitar ~{Math.abs(Math.round(liveTune.cents))}¢ {liveTune.cents < 0 ? 'flat' : 'sharp'} · tune</button>}
@@ -605,15 +682,15 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
         )}
         <div className="main-row">
           <span className="transport">
-            <button onClick={restart} data-tip="To the start (R)" aria-label="Restart"><TIcon d="M5 5v14M19 5l-7 7 7 7M12 5l-7 7 7 7" /></button>
+            <button disabled={following} onClick={restart} data-tip="To the start (R)" aria-label="Restart"><TIcon d="M5 5v14M19 5l-7 7 7 7M12 5l-7 7 7 7" /></button>
             <button onClick={() => goGroup(pos.group - 1)} data-tip="Previous line (←)" aria-label="Previous line"><TIcon d="M15 5l-7 7 7 7" /></button>
-            <button className="play" disabled={!tl.visits.length} onClick={toggle} aria-label={phase === 'stopped' ? 'Play' : 'Pause'}>{phase === 'stopped' ? '▶' : '❚❚'}</button>
+            <button className="play" disabled={!tl.visits.length || following} onClick={toggle} aria-label={phase === 'stopped' ? 'Play' : 'Pause'}>{phase === 'stopped' ? '▶' : '❚❚'}</button>
             <button onClick={() => goGroup(pos.group + 1)} data-tip="Next line (→)" aria-label="Next line"><TIcon d="M9 5l7 7-7 7" /></button>
             <button onClick={() => goGroup(tl.groups.length - 1)} data-tip="To the last line" aria-label="To the end"><TIcon d="M19 5v14M5 5l7 7-7 7M12 5l7 7-7 7" /></button>
           </span>
           <span className="beats" aria-hidden="true">{Array.from({ length: bpb }, (_, b) => <i key={b} className={(phase === 'counting' ? Math.floor(((rawBeat() % bpb) + bpb) % bpb) === b : phase === 'playing' && Math.floor(((rawBeat() % bpb) + bpb) % bpb) === b) ? 'on' : ''} />)}</span>
-          <span className="stepper" title="Tempo (↑/↓)"><button onClick={() => setBpm(meta.bpm - 1)} aria-label="Slower">−</button><output>{meta.bpm}<small> BPM</small></output><button onClick={() => setBpm(meta.bpm + 1)} aria-label="Faster">+</button></span>
-          <button className="tap" onClick={tap} data-tip="Tap 4 or more times on the beat to set the tempo (T)">👆<span className="label"> Tap tempo</span></button>
+          <span className="stepper" title="Tempo (↑/↓)"><button disabled={following} onClick={() => setBpm(meta.bpm - 1)} aria-label="Slower">−</button><output>{meta.bpm}<small> BPM</small></output><button disabled={following} onClick={() => setBpm(meta.bpm + 1)} aria-label="Faster">+</button></span>
+          <button className="tap" disabled={following} onClick={tap} data-tip="Tap 4 or more times on the beat to set the tempo (T)">👆<span className="label"> Tap tempo</span></button>
           <button className={panel === 'tuner' ? 'on' : ''} onClick={() => setPanel(p => (p === 'tuner' ? 'none' : 'tuner'))} data-panel-toggle aria-label="Tuner" data-tip={settings.liveTune ? 'Tuner · live tune check is on' : "Guitar tuner for this song's tuning"}>🎸<span className="label"> Tuner{settings.liveTune ? ' · live' : ''}</span></button>
           <button className={settings.click ? 'on' : ''} onClick={toggleClick} aria-pressed={settings.click} title="Metronome (M)">{settings.click ? '🔊' : '🔇'}<span className="label"> Metronome</span></button>
           {take ? <>

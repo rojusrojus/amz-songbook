@@ -443,3 +443,10 @@ button.stop-mark:hover { background: color-mix(in srgb, var(--bad) 18%, transpar
 .pl-menu { position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 10; display: grid; gap: 4px; min-width: 200px; padding: 10px 12px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
 .pl-order { display: inline-flex; gap: 2px; }
 .pl-order button { min-height: 0; padding: 2px 8px; }
+
+/* sync between devices */
+.sync-role { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; white-space: nowrap; }
+.sync-role select { min-height: 30px; border-radius: 8px; }
+.sync-role.lead select { border-color: var(--accent); color: var(--accent); }
+.sync-role.follow select { border-color: var(--river); color: var(--river); }
+.sync-role small { color: var(--dim); }
