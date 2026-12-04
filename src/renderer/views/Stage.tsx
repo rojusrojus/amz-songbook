@@ -184,8 +184,8 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
   }
   function discardTake() { setTake(null); takeRef.current = null; }
 
-  /** Play from the start of the current row (the top, at the end), after a one-bar count-in; a pickup is sung in the count-in. */
-  function play(fromBeat?: number) {
+  /** Play from the start of the current row (the top, at the end), after a one-bar count-in (none when `immediate`); a pickup is sung in the count-in. */
+  function play(fromBeat?: number, immediate = false) {
     if (roleRef.current === 'follow') return; // the leader starts and stops
     if (!tl.visits.length) return;
     const from = fromBeat ?? (beat >= tl.total - 0.01 ? 0 : (tl.groups[pos.group]?.start ?? 0));
@@ -194,14 +194,15 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
     stopAt.current = stopBeat(tl, from);
     if (settings.autoTake && from === 0 && !take) startTake();
     audio(); // unlock audio on this click
-    const lead = settings.countIn ? Math.max(bpb, pickup) : pickup;
+    // From a row's ▶ or a bar: straight in, no count-in (only a pickup's beats lead in).
+    const lead = settings.countIn && !immediate ? Math.max(bpb, pickup) : pickup;
     if (lead > 0) { countTo.current = from; countLead.current = lead; anchor(from - lead); setCountLeft(lead); setPhase('counting'); } else { countTo.current = null; anchor(from); setPhase('playing'); }
     metro.current!.start();
   }
   function stop() { metro.current?.stop(); countTo.current = null; setPhase('stopped'); setCountLeft(0); if (learn.current.on) finishLearn(); }
   const toggle = () => { if (following) return; if (phase === 'stopped') play(); else stop(); };
   /** Play from a bar of a row (the bar menu's ▶ Play from this bar). */
-  const playFromBar = (rowIndex: number, bar: number) => { const v = tl.visits.find(x => x.rowIndex === rowIndex && x.bar === bar); if (v) { setBeat(v.startBeat); play(v.startBeat); } };
+  const playFromBar = (rowIndex: number, bar: number) => { const v = tl.visits.find(x => x.rowIndex === rowIndex && x.bar === bar); if (v) { setBeat(v.startBeat); play(v.startBeat, true); } };
 
   /** Jump to a beat (a row start); while playing, the clock follows. */
   function jump(to: number) {
@@ -275,7 +276,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
     if (i !== index) { goRow(i); return; }
     const start = tl.groups[pos.group]?.rowIndex === i ? tl.groups[pos.group].start : rowStart(tl, i, -Infinity);
     if (start === null || start === undefined) return;
-    if (phase === 'stopped') { setBeat(start); play(start); } else jump(start);
+    if (phase === 'stopped') { setBeat(start); play(start, true); } else jump(start);
   };
   const fullscreen = () => { if (isDesktop) void api.toggleFullscreen(); else if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen?.().catch(() => undefined); };
   function retime(newRate: number) {
