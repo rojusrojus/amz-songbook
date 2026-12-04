@@ -1,10 +1,10 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { isPlayed, loadBarSheet, serializeBarSheet, type BarSheet } from '../../shared/bars';
+import { isBeforeStart, isPlayed, loadBarSheet, serializeBarSheet, type BarSheet } from '../../shared/bars';
 import { displayChord } from '../../shared/chords';
 import { applyLearned, barsFromTaps, suggestBpm, type Tap } from '../../shared/learn';
 import type { SongMeta } from '../../shared/model';
 import { buildBarTimeline, chordsAround, locateBeat, pickupFill, rowFills, rowStart, stopBeat } from '../../shared/playback';
-import { History, setRowStop } from '../../shared/rhythmOps';
+import { History, setRowStart, setRowStop } from '../../shared/rhythmOps';
 import { localStamp } from '../../shared/takes';
 import { beatsPerBar, tapTempo } from '../../shared/timing';
 import { voicingFor } from '../../shared/voicings';
@@ -70,7 +70,7 @@ export function Stage({ slug }: { slug: string }) {
   const tl = useMemo(() => buildBarTimeline(sheet ?? { meta: {}, defines: {}, sections: [], notesAfter: [] }, ts), [sheet, ts]);
   const rows = tl.rows;
   /** Rows that playback goes through (tabs without chords and skipped rows/sections are shown but not played). */
-  const playable = useMemo(() => rows.filter(r => isPlayed(r.ref, sheet?.sections[r.section])).map(r => r.index), [rows, sheet]);
+  const playable = useMemo(() => rows.filter(r => isPlayed(r.ref, sheet?.sections[r.section]) && !(sheet && isBeforeStart(sheet, r.section, r.row))).map(r => r.index), [rows, sheet]);
   const isSkipped = (i: number) => !playable.includes(i);
   // The lyrics, highlight and chord diagrams run a little ahead of the beat (Lyrics ahead), so a word is lit as you
   // sing it, not after; the click and the beat flash stay exactly on the beat.
@@ -371,6 +371,7 @@ export function Stage({ slug }: { slug: string }) {
     return <BarRow row={r.ref} bpb={bpb} transpose={meta.transpose} simplify={meta.simplify} showChords={settings.showChords} state={stateOf(i)} skipped={isSkipped(i)}
       editBar={wordAt && wordAt.s === r.section && wordAt.r === r.row ? wordAt.click.bar : undefined}
       onStopClick={!learning ? () => applyRhythm(setRowStop(sheet, { s: r.section, r: r.row }, false)) : undefined}
+      onStartClick={!learning ? () => applyRhythm(setRowStart(sheet, { s: r.section, r: r.row }, false)) : undefined}
       fills={fillsFor(i)} pickupFill={pickupFor(i)} now={nowFor(i)} key={`${r.ref.id}-${size ?? ''}`}
       onWord={editable ? click => setWordAt({ s: r.section, r: r.row, click }) : undefined} />;
   };

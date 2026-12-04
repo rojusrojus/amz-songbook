@@ -144,3 +144,36 @@ describe('stop marker', async () => {
     expect(stopBeat(buildBarTimeline(parse(text), '4/4'), 0)).toBe(12);
   });
 });
+
+describe('start marker', async () => {
+  const { stopBeat } = await import('../src/shared/playback');
+  const { setRowStart, setRowStop } = await import('../src/shared/rhythmOps');
+  const { serializeBarSheet: ser, parseBarSheet: parse } = await import('../src/shared/bars');
+  const base = parse('{x_bars: 1}\n| a description line |\n| [G]one | [C]two |\n| [D]three |\n| [Em]four |\n');
+  const sh = setRowStart(base, { s: 0, r: 1 }, true);
+  const tl = buildBarTimeline(sh, '4/4');
+  it('rows above the start are shown but not played; the song begins at beat 0 on the start row', () => {
+    expect(tl.rows.length).toBe(4);
+    expect(tl.groups.map(g => g.rowIndex)).toEqual([1, 2, 3]);
+    expect(tl.groups[0].start).toBe(0);
+    expect(tl.total).toBe(16);
+  });
+  it('one start per song: setting it again moves it', () => {
+    const moved = setRowStart(sh, { s: 0, r: 2 }, true);
+    expect(moved.sections[0].rows.filter(r => r.start).length).toBe(1);
+    expect(buildBarTimeline(moved, '4/4').groups.map(g => g.rowIndex)).toEqual([2, 3]);
+    expect(buildBarTimeline(setRowStart(sh, { s: 0, r: 1 }, false), '4/4').groups[0].rowIndex).toBe(0);
+  });
+  it('saved as {x_start}; {start_of_song} and {end_of_song} are read as start and stop', () => {
+    expect(ser(sh)).toContain('{x_start}\n| [G]one');
+    expect(buildBarTimeline(parse(ser(sh)), '4/4').total).toBe(16);
+    const cp = parse('{x_bars: 1}\n| intro words |\n{start_of_song}\n| [G]one |\n| [D]two |\n{end_of_song}\n| [C]after |\n');
+    const t = buildBarTimeline(cp, '4/4');
+    expect(t.groups[0].rowIndex).toBe(1);
+    expect(stopBeat(t, 0)).toBe(8);
+  });
+  it('start and stop together play just that part', () => {
+    const t = buildBarTimeline(setRowStop(sh, { s: 0, r: 2 }, true), '4/4');
+    expect(stopBeat(t, 0)).toBe(12);
+  });
+});

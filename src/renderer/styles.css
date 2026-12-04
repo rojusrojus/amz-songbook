@@ -372,6 +372,10 @@ button.lock.open { color: var(--accent); border-color: var(--accent); }
 /* the bar open in the bar menu */
 .bar-row .bar.editing { outline: .08em solid var(--accent); outline-offset: .06em; border-radius: .18em; background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .instrumental .square.editing { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* start marker */
+.start-mark { display: inline-block; margin-right: .5em; font-size: max(11px, .3em); font-weight: 700; color: var(--ok); border: 1px solid color-mix(in srgb, var(--ok) 60%, transparent); border-radius: 999px; padding: .1em .55em; vertical-align: middle; font-style: normal; }
+button.start-mark { min-height: 0; background: transparent; cursor: pointer; line-height: 1.4; }
+button.start-mark:hover { background: color-mix(in srgb, var(--ok) 18%, transparent); }
 /* stop marker */
 .stop-mark { display: inline-block; margin-left: .5em; font-size: max(11px, .3em); font-weight: 700; color: var(--bad); border: 1px solid color-mix(in srgb, var(--bad) 60%, transparent); border-radius: 999px; padding: .1em .55em; vertical-align: middle; font-style: normal; }
 .row-go.here { opacity: 1; background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }

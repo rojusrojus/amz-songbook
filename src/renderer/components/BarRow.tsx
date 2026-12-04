@@ -23,6 +23,8 @@ interface Props {
   editBar?: number;
   /** Click the ⏹ stop badge (removes the marker). */
   onStopClick?: () => void;
+  /** Click the ▶ start badge (removes the marker). */
+  onStartClick?: () => void;
   /** Click a word: edit the rhythm right there (bar, character in the bar's words, where on screen). */
   onWord?: (w: WordClick) => void;
 }
@@ -63,7 +65,10 @@ function Dots({ beats, beat }: { beats: number; beat: number }) {
 }
 
 /** One row of bars: flowing words with faint bar lines; the bar being played gets a soft box and beat dots. */
-export const BarRow = memo(function BarRow({ row, bpb, transpose, simplify, showChords, state, fills, pickupFill, now, onBar, onWord, skipped, editBar, onStopClick }: Props) {
+export const BarRow = memo(function BarRow({ row, bpb, transpose, simplify, showChords, state, fills, pickupFill, now, onBar, onWord, skipped, editBar, onStopClick, onStartClick }: Props) {
+  const startMark = !row.start ? null : onStartClick
+    ? <button className="start-mark" onClick={e => { e.stopPropagation(); onStartClick(); }} aria-label="Remove the start marker" data-tip="The song starts here · click to remove">▶ start ✕</button>
+    : <span className="start-mark" title="The song starts here">▶ start</span>;
   const stopMark = !row.stop ? null : onStopClick
     ? <button className="stop-mark" onClick={e => { e.stopPropagation(); onStopClick(); }} aria-label="Remove the stop marker" data-tip="Playback stops after this row · click to remove">⏹ stop ✕</button>
     : <span className="stop-mark" title="Playback stops after this row">⏹ stop</span>;
@@ -75,6 +80,7 @@ export const BarRow = memo(function BarRow({ row, bpb, transpose, simplify, show
     return (
       <div className={`bar-row instrumental ${state ?? ''} ${skipped ? 'skipped' : ''}`}>
         {skip}
+        {startMark}
         {row.tab && <pre className="sheet-tab">{row.tab.join('\n')}</pre>}
         <div className="squares">
           {row.bars.map((b, i) => {
@@ -99,6 +105,7 @@ export const BarRow = memo(function BarRow({ row, bpb, transpose, simplify, show
   return (
     <div className={`bar-row sheet-line ${state ?? ''} ${hasChords ? 'with-chords' : ''} ${skipped ? 'skipped' : ''}`}>
       {skip}
+      {startMark}
       {row.pickup && <span className="pickup"><Words text={row.pickup.text} chords={row.pickup.chords} fill={pickupFill} show={show} hasChords={hasChords} /></span>}
       {row.bars.map((b: Bar, i) => {
         const rest = !b.lyric;

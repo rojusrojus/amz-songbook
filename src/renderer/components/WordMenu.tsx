@@ -3,7 +3,7 @@ import { barBeats, isPlayed, type BarSheet } from '../../shared/bars';
 import { displayChord } from '../../shared/chords';
 import {
   addBar, insertRow, joinWithNext, mergeWithPrevious, removeBar, removeChord, setBarBeats, setChordAt, setChordBeat, setRowRepeat,
-  setRowPlay, setRowStop, setSectionPlay, splitBarAt, splitRow, type Addr,
+  setRowPlay, setRowStart, setRowStop, setSectionPlay, splitBarAt, splitRow, type Addr,
 } from '../../shared/rhythmOps';
 import type { WordClick } from './BarRow';
 import { ChordInput } from './ChordInput';
@@ -107,6 +107,9 @@ export function WordMenu({ sheet, at, click, bpb, songChords, transpose, simplif
         {isPlayed(row, section)
           ? <button className="small" onClick={() => onChange(setRowPlay(sheet, at, false))} data-tip="Shown, but playback goes past it">⏭ Don't play this row</button>
           : <button className="small" onClick={() => onChange(setRowPlay(sheet, at, section.play === false ? undefined : true))}>▶ Play this row</button>}
+        {row.start
+          ? <button className="small on" onClick={() => onChange(setRowStart(sheet, at, false))}>▶ Remove start</button>
+          : <button className="small" onClick={() => onChange(setRowStart(sheet, at, true))} data-tip="The song begins here: rows above are shown but not played">▶ Song starts here</button>}
         {row.stop
           ? <button className="small on" onClick={() => onChange(setRowStop(sheet, at, false))}>⏹ Remove stop</button>
           : <button className="small" onClick={() => onChange(setRowStop(sheet, at, true))} data-tip="Playback ends when this row finishes">⏹ Stop after this row</button>}

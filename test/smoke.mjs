@@ -239,6 +239,18 @@ await page.getByRole('button', { name: 'Remove the stop marker' }).click(); // c
 await page.waitForTimeout(300);
 assert.doesNotMatch(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /x_stop/, 'badge click removed the marker');
 console.log('✓ stop marker ends playback after its row; ▶ on the current row plays; edited bar highlighted');
+// Start marker on row 3: rows 1–2 are shown but not played; the badge removes it.
+await page.locator('.stage-line').nth(2).locator('.chunk', { hasText: 'next' }).locator('.lyr').click();
+await page.getByRole('button', { name: '▶ Song starts here' }).click();
+await page.keyboard.press('Escape');
+await page.waitForTimeout(300);
+assert.match(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /\{x_start\}\n\| \[G\]next line/);
+assert.equal(await page.locator('.stage-line').nth(0).locator('.not-played').count(), 1, 'rows above the start are not played');
+assert.equal(await page.locator('.stage-line').nth(2).locator('.start-mark').count(), 1);
+await page.getByRole('button', { name: 'Remove the start marker' }).click();
+await page.waitForTimeout(300);
+assert.doesNotMatch(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /x_start/, 'badge click removed the start');
+console.log('✓ start marker: rows above not played; badge removes it');
 
 // ✎ Edit song goes to the editor; songs past "learning" are locked on the stage until unlocked.
 await page.getByRole('button', { name: '✎ Edit song' }).click();

@@ -17,7 +17,7 @@ import { beatsPerBar, buildTimeline, chordCount, type TimedLine } from './timing
 export interface ChordAt { name: string; beat: number; at: number } // beat: 0-based within the bar; at: character in the bar's lyric
 export interface Bar { beats?: number; chords: ChordAt[]; lyric: string } // beats: only for a bar of unusual length
 export interface Pickup { text: string; beats: number; chords: ChordAt[] }
-export interface Row { id: string; pickup?: Pickup; bars: Bar[]; repeat?: number; tab?: string[]; notesBefore?: string[]; play?: boolean; stop?: boolean } // play: false = shown but skipped; stop: playback ends after this row
+export interface Row { id: string; pickup?: Pickup; bars: Bar[]; repeat?: number; tab?: string[]; notesBefore?: string[]; play?: boolean; stop?: boolean; start?: boolean } // play: false = shown but skipped; stop: playback ends after this row; start: the song begins here (rows above are not played)
 export interface SongSection { name: string; type: string; repeat?: number; rows: Row[]; play?: boolean }
 export interface BarSheet { meta: SheetMeta; defines: Record<string, ChordShape>; sections: SongSection[]; notesAfter: string[] }
 
@@ -101,6 +101,8 @@ export function parseBarSheet(src: string, ts: TimeSignature = '4/4'): BarSheet 
   let justStarted = false;
   let pendingPlay: boolean | undefined;
   let pendingStop = false;
+  let pendingStart = false; let hasStart = false;
+  let lastRow: Row | null = null;
   const lines = src.replace(/\r\n?/g, '\n').split('\n');
   // The time signature in the file wins (it is needed to read bar lengths).
   const tsLine = lines.map(l => /^\s*\{\s*time\s*:\s*(4\/4|3\/4|6\/8)\s*\}/i.exec(l)).find(Boolean);
@@ -127,6 +129,8 @@ export function parseBarSheet(src: string, ts: TimeSignature = '4/4'): BarSheet 
       else if (key === 'define') { const def = parseDefine(val); if (def) defines[def[0]] = def[1]; }
       else if (key === 'start_of_tab' || key === 'sot') tab = [];
       else if (key === 'x_stop') pendingStop = true;
+      else if (key === 'x_start' || key === 'start_of_song') pendingStart = true;
+      else if (key === 'end_of_song') { if (lastRow) lastRow.stop = true; } // read as a stop after the row before it
       else if (key === 'x_skip') pendingPlay = false;
       else if (key === 'x_play') pendingPlay = true;
       else if (key === 'x_skip_section') { const c = cur as SongSection | null; if (c) c.play = false; }
@@ -152,7 +156,8 @@ export function parseBarSheet(src: string, ts: TimeSignature = '4/4'): BarSheet 
     if (pendingTab) { row.tab = pendingTab; pendingTab = undefined; }
     if (pendingPlay !== undefined) { row.play = pendingPlay; pendingPlay = undefined; }
     if (pendingStop) { row.stop = true; pendingStop = false; }
-    ensure().rows.push(row);
+    if (pendingStart) { if (!hasStart) row.start = true; hasStart = true; pendingStart = false; }
+    ensure().rows.push(row); lastRow = row;
     justStarted = false;
   }
   if (pendingTab) ensure().rows.push({ id: '', tab: pendingTab, bars: [{ lyric: '', chords: [] }, { lyric: '', chords: [] }, { lyric: '', chords: [] }, { lyric: '', chords: [] }] });
@@ -219,6 +224,7 @@ export function serializeBarSheet(sheet: BarSheet, ts: TimeSignature = '4/4'): s
     if (s.play === false) out.push('{x_skip_section}');
     for (const r of s.rows) {
       for (const n of r.notesBefore ?? []) out.push(`{comment: ${n}}`);
+      if (r.start) out.push('{x_start}');
       if (r.stop) out.push('{x_stop}');
       if (r.play === false) out.push('{x_skip}'); else if (r.play === true && isTabOnly(r)) out.push('{x_play}');
       if (r.tab) out.push('{start_of_tab}', ...r.tab, '{end_of_tab}');
@@ -332,4 +338,15 @@ export function barChordsUsed(sheet: BarSheet): string[] {
 /** The same song with every tab row played (the old timing): used to check a conversion lost nothing. */
 export function withTabsPlayed(sheet: BarSheet): BarSheet {
   return { ...sheet, sections: sheet.sections.map(s => ({ ...s, rows: s.rows.map(r => (isTabOnly(r) && r.play === undefined ? { ...r, play: true } : r)) })) };
+}
+
+/** Where the song begins (the row with the start marker), as section and row; null = the top. */
+export function startAt(sheet: BarSheet): { s: number; r: number } | null {
+  for (let s = 0; s < sheet.sections.length; s++) { const r = sheet.sections[s].rows.findIndex(x => x.start); if (r >= 0) return { s, r }; }
+  return null;
+}
+/** A row above the start marker: shown, but not played. */
+export function isBeforeStart(sheet: BarSheet, s: number, r: number): boolean {
+  const st = startAt(sheet);
+  return !!st && (s < st.s || (s === st.s && r < st.r));
 }

@@ -285,6 +285,15 @@ export function setSectionPlay(sheet: BarSheet, s: number, play: boolean): BarSh
   return done(sh);
 }
 
+/** The song begins at this row (one start marker per song: setting it moves it here), or not. */
+export function setRowStart(sheet: BarSheet, a: Addr, start: boolean): BarSheet {
+  const sh = clone(sheet);
+  if (start) for (const s of sh.sections) for (const r of s.rows) delete r.start;
+  const r = rowOf(sh, a);
+  if (start) r.start = true; else delete r.start;
+  return done(sh);
+}
+
 /** Playback ends after this row (a stop marker), or not. */
 export function setRowStop(sheet: BarSheet, a: Addr, stop: boolean): BarSheet {
   const sh = clone(sheet); const r = rowOf(sh, a);
