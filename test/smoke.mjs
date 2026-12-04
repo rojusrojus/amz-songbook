@@ -213,6 +213,46 @@ await page.getByRole('button', { name: 'Close tuner' }).click();
 assert.equal(await page.getByRole('button', { name: 'Live tune check' }).count(), 0, 'not in the footer');
 console.log('✓ tuner opens on the microphone; live tune check toggles');
 
+// Listen for tempo: an audio file of strumming at 90 BPM → 90 heard → Use; then the mic records and stops cleanly.
+{
+  const sr = 22050; const secs = 24; const n = sr * secs; const pcm = new Int16Array(n);
+  let seed = 7; const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32) - 0.5;
+  for (let t = 0.5; t < secs - 1; t += 60 / 90) {
+    const s0 = Math.round(t * sr);
+    for (let i = 0; i < sr * 0.6 && s0 + i < n; i++) {
+      const tt = i / sr; const v = (Math.sin(2 * Math.PI * 196 * tt) + Math.sin(2 * Math.PI * 247 * tt) + Math.sin(2 * Math.PI * 294 * tt)) * Math.exp(-tt / 0.3) * 0.2 + rnd() * Math.exp(-tt / 0.01);
+      pcm[s0 + i] = Math.max(-32767, Math.min(32767, pcm[s0 + i] + v * 9000));
+    }
+  }
+  const wav = Buffer.alloc(44 + n * 2);
+  wav.write('RIFF', 0); wav.writeUInt32LE(36 + n * 2, 4); wav.write('WAVE', 8); wav.write('fmt ', 12); wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(sr, 24); wav.writeUInt32LE(sr * 2, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34);
+  wav.write('data', 36); wav.writeUInt32LE(n * 2, 40); Buffer.from(pcm.buffer).copy(wav, 44);
+  const wavPath = join(data, 'strum-90.wav'); writeFileSync(wavPath, wav);
+  if (!(await page.getByRole('button', { name: /Listen for tempo/ }).isVisible())) await page.getByRole('button', { name: /^More/ }).click();
+  await page.getByRole('button', { name: /Listen for tempo/ }).click();
+  await page.getByRole('region', { name: 'Listen for tempo' }).waitFor();
+  const bpmBefore = parseInt(await page.locator('.stepper output').filter({ hasText: 'BPM' }).first().innerText(), 10);
+  await page.getByLabel('Audio file').setInputFiles(wavPath);
+  await page.getByTestId('heard-bpm').waitFor({ timeout: 15000 });
+  const heard = parseInt(await page.getByTestId('heard-bpm').innerText(), 10);
+  assert.equal(heard, 90, `heard ${heard} BPM`);
+  await page.screenshot({ path: join(shots, 'amz-listen.png') });
+  await page.getByRole('button', { name: 'Use 90 BPM' }).click();
+  await page.waitForTimeout(300);
+  assert.match(await page.locator('.stepper output').filter({ hasText: 'BPM' }).first().innerText(), /^90/);
+  // The mic: record a moment, Done → a reading or a plain message, never a crash.
+  await page.getByRole('button', { name: /Listen with the mic/ }).click();
+  await page.getByText(/Listening… 0:0/).waitFor();
+  await page.waitForTimeout(2500);
+  await page.getByRole('button', { name: '■ Done' }).click();
+  await page.locator('.listen [data-testid=heard-bpm], .listen .error').first().waitFor({ timeout: 15000 });
+  await page.getByRole('button', { name: 'Close listen' }).click();
+  for (let i = 0; i < 90 - bpmBefore; i++) await page.getByRole('button', { name: 'Slower' }).click(); // as it was, for later checks
+  assert.equal(parseInt(await page.locator('.stepper output').filter({ hasText: 'BPM' }).first().innerText(), 10), bpmBefore);
+  console.log('✓ listen: a 90 BPM audio file is heard as 90 and applied; the mic records and stops');
+}
+
 // How Low diagram is for D A D F# B E
 await page.getByRole('button', { name: '← Library' }).click();
 await page.locator('.song-card', { hasText: 'Paper Lanterns' }).getByRole('button', { name: 'Edit' }).click();

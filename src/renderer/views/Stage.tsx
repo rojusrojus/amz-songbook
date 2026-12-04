@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Tuner } from '../tuner/Tuner';
+import { Listen } from '../listen/Listen';
 import { useLiveTune } from '../tuner/useLiveTune';
 import { isBeforeStart, isPlayed, loadBarSheet, serializeBarSheet, type BarSheet } from '../../shared/bars';
 import { displayChord } from '../../shared/chords';
@@ -56,7 +57,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
   const [auto, setAuto] = useState(true); // auto-advance with the tempo, or manual (pedal) mode
   const [trim, setTrim] = useState(1);
   const [controls, setControls] = useState(true);
-  const [panel, setPanel] = useState<'none' | 'checklist' | 'rhythm' | 'row' | 'tuner'>('none');
+  const [panel, setPanel] = useState<'none' | 'checklist' | 'rhythm' | 'row' | 'tuner' | 'listen'>('none');
   const [editRow, setEditRow] = useState<{ s: number; r: number } | null>(null);
   const [more, setMore] = useState(false);
   const [wordAt, setWordAt] = useState<{ s: number; r: number; click: WordClick } | null>(null);
@@ -644,6 +645,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
         )}
         {phase === 'counting' && <div className="count-in" aria-live="assertive">{Math.max(1, Math.floor(countLead.current - countLeft) + 1)}</div>}
         {panel === 'tuner' && <div className="overlay-panel"><Tuner tuning={meta.tuning} onClose={() => setPanel('none')} live={!!settings.liveTune} onLive={on => void update({ liveTune: on })} liveState={liveTune} /></div>}
+        {panel === 'listen' && <div className="overlay-panel"><Listen bpm={meta.bpm} onUse={setBpm} onClose={() => setPanel('none')} onBusy={() => { if (phase !== 'stopped') stop(); }} disabled={following ? 'Following another device: the leader sets the tempo.' : undefined} /></div>}
         {panel === 'checklist' && <div className="overlay-panel"><Checklist tuning={meta.tuning} onClose={() => setPanel('none')} /></div>}
         {panel === 'row' && editRow && sheet.sections[editRow.s]?.rows[editRow.r] && editing && (
           <div className="overlay-panel wide">
@@ -672,6 +674,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
             <label className="trim">Speed {Math.round(trim * 100)}%<input type="range" min={0.9} max={1.1} step={0.01} value={trim} onChange={e => setSpeed(Number(e.target.value))} aria-label="Speed" /></label>
             <span className="stepper" title="Transpose (− / +)"><button onClick={() => transpose(-1)} aria-label="Transpose down">♭</button><output>Key {meta.transpose > 0 ? '+' : ''}{meta.transpose}</output><button onClick={() => transpose(1)} aria-label="Transpose up">♯</button></span>
             <button className={learning ? 'on' : ''} disabled={!canEdit && !learning} title={canEdit ? undefined : 'Locked: unlock editing first'} onClick={() => (learning ? stop() : startLearn())}>{learning ? 'Stop learning' : 'Learn timing'}</button>
+            <button className={panel === 'listen' ? 'on' : ''} data-panel-toggle onClick={() => setPanel(p => (p === 'listen' ? 'none' : 'listen'))} title="Find the tempo by listening: the mic or an audio file">👂 Listen for tempo</button>
             <button onClick={() => void update({ stageMode: settings.stageMode === 'scroll' ? 'page' : 'scroll' })}>{settings.stageMode === 'scroll' ? 'Page mode' : 'Scroll mode'}</button>
             {settings.stageMode === 'page' && <button onClick={() => void update({ pageLines: settings.pageLines === 2 ? 4 : 2 })}>{settings.pageLines} lines</button>}
             <label className="trim">Text {Math.round(scale * 100)}%<input type="range" min={32} max={128} step={4} value={settings.fontSize} onChange={e => void update({ fontSize: Number(e.target.value) })} aria-label="Text size" /></label>
