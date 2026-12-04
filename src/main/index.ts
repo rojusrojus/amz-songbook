@@ -1,7 +1,7 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, powerSaveBlocker, screen, shell } from 'electron';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Api } from '../shared/api';
+import type { Api, UsageEvent } from '../shared/api';
 import { slugify, type Settings, type SongMeta, type Take } from '../shared/model';
 import { fetchSheet, searchChords } from './linkImport';
 import { migrateSongs } from './migrate';
@@ -94,6 +94,16 @@ const handlers: Api = {
   },
   async toggleFullscreen() { if (!win) return false; win.setFullScreen(!win.isFullScreen()); return !win.isFullScreen(); },
   async copyText(text) { clipboard.writeText(text); },
+  async logEvents(events: UsageEvent[]) {
+    const st = settingsFile.read();
+    if (st.usageLog === false || !Array.isArray(events) || !events.length) return;
+    const file = join(st.dataDir, 'usage-log.jsonl');
+    try {
+      if (existsSync(file) && statSync(file).size > 5_000_000) renameSync(file, join(st.dataDir, 'usage-log.1.jsonl'));
+      const clean = events.slice(0, 500).map(e => JSON.stringify({ t: String(e.t).slice(0, 30), kind: String(e.kind).slice(0, 10), what: String(e.what).slice(0, 80), view: e.view ? String(e.view).slice(0, 20) : undefined, song: e.song ? String(e.song).slice(0, 80) : undefined, ms: typeof e.ms === 'number' ? Math.round(e.ms) : undefined }));
+      appendFileSync(file, clean.join('\n') + '\n');
+    } catch { /* logging must never break the app */ }
+  },
   async openExternal(url) { if (/^https?:\/\//.test(url)) await shell.openExternal(url); },
 };
 share = new ShareServer(rendererRoot, handlers as unknown as Record<string, (...a: unknown[]) => unknown>);

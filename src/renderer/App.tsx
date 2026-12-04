@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import type { Settings } from '../shared/model';
 import { api } from './api';
+import { initUsageLog, logView, setUsageEnabled } from './usage';
 import { Library } from './views/Library';
 import { SongEdit } from './views/SongEdit';
 import { Stage } from './views/Stage';
@@ -20,6 +21,8 @@ export const useApp = () => useContext(AppCtx);
 
 const today = () => new Date().toLocaleDateString('en-CA');
 
+let usageStarted = false;
+
 export function App() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [route, setRoute] = useState<Route>({ name: 'library' });
@@ -34,6 +37,12 @@ export function App() {
   }, []);
 
   useEffect(() => { if (settings) document.documentElement.dataset.theme = settings.theme; }, [settings?.theme]);
+  useEffect(() => {
+    if (!settings) return;
+    setUsageEnabled(settings.usageLog !== false);
+    if (!usageStarted) { usageStarted = true; initUsageLog(); }
+  }, [settings?.usageLog, settings !== null]);
+  useEffect(() => { logView(route.name, 'slug' in route ? route.slug : null); }, [route]);
 
   const update = useCallback(async (p: Partial<Settings>) => {
     setSettings(s => (s ? { ...s, ...p } : s));

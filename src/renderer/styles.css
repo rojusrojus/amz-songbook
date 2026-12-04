@@ -418,3 +418,6 @@ button.stop-mark:hover { background: color-mix(in srgb, var(--bad) 18%, transpar
 .tuner-string.ok { color: var(--ok); }
 .tune-warn { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 60%, transparent); font-weight: 700; }
 .live-tune.warn { color: var(--bad); }
+.diagram-pick { display: grid; justify-items: center; gap: 4px; }
+.shape-step { display: flex; align-items: center; gap: 6px; }
+.shape-step button { min-height: 0; padding: 2px 8px; }

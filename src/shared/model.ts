@@ -76,6 +76,8 @@ export interface Settings {
   autoTake: boolean;
   /** Listen while the stage is open and warn when the guitar sounds out of tune. */
   liveTune?: boolean;
+  /** Keep a local usage log (usage-log.jsonl in the data folder) so the app can be improved from how it is used. */
+  usageLog?: boolean;
   linkImport: boolean;
   share: boolean;
   sharePort: number;

@@ -436,6 +436,12 @@ await page.locator('.song-card', { hasText: 'River Lights' }).getByText(/best: t
 await page.locator('.song-card', { hasText: 'River Lights' }).getByRole('button', { name: 'Takes' }).click();
 await page.getByRole('cell', { name: 'fireplace room' }).waitFor();
 console.log('✓ take shown after restart');
+// Usage log: controls and views are logged locally; no lyrics.
+await page.waitForTimeout(5600);
+const usage = readFileSync(join(data, 'usage-log.jsonl'), 'utf8');
+assert.match(usage, /"kind":"view"/); assert.match(usage, /"what":"Play"/);
+assert.doesNotMatch(usage, /made up words|next line starts/, 'no lyrics in the usage log');
+console.log(`✓ usage log: ${usage.trim().split('\n').length} events, no lyrics`);
 
 // Share on home Wi-Fi: the same interface and API on the network address
 await page.getByRole('button', { name: '← Library' }).click();

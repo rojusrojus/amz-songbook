@@ -115,3 +115,25 @@ describe('repairs', () => {
     expect(sh.sections[1].rows[0].bars[0]).toEqual({ lyric: '(made up words) ', chords: [] });
   });
 });
+
+describe('chord shape options', async () => {
+  const { voicingOptions, voicingFor } = await import('../src/shared/voicings');
+  const { parseBarSheet: parse, serializeBarSheet: ser } = await import('../src/shared/bars');
+  const ctx = { tuning: 'E A D G B E', chordsAreShapes: true, defines: {} };
+  it('G has several shapes; the first is the default', () => {
+    const o = voicingOptions('G', ctx);
+    expect(o.length).toBeGreaterThanOrEqual(3);
+    expect(o[0]).toEqual(voicingFor('G', ctx));
+    expect(new Set(o.map(x => x.frets.join())).size).toBe(o.length);
+  });
+  it('a chosen shape is saved as {define} and read back', () => {
+    const o = voicingOptions('G', ctx);
+    const sh = parse('{x_bars: 1}\n| [G]one |\n');
+    const text = ser({ ...sh, defines: { G: o[2] } });
+    expect(text).toMatch(/\{define: G base-fret \d+ frets/);
+    expect(voicingFor('G', { ...ctx, defines: parse(text).defines })!.frets).toEqual(o[2].frets);
+  });
+  it('other tunings get options too', () => {
+    expect(voicingOptions('D', { ...ctx, tuning: 'D A D F# B E' }).length).toBeGreaterThanOrEqual(2);
+  });
+});

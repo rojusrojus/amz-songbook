@@ -79,13 +79,13 @@ export function barreShape(name: string): ChordShape | null {
 const cache = new Map<string, ChordShape | null>();
 
 /** Best playable voicing of a chord on given open-string MIDI notes (frets 0–12, span ≤ 4). */
-export function searchVoicing(name: string, strings: number[]): ChordShape | null {
-  const key = `${name}|${strings.join(',')}`;
+export function searchVoicing(name: string, strings: number[], lows: number[] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]): ChordShape | null {
+  const key = `${name}|${strings.join(',')}|${lows.join(',')}`;
   if (cache.has(key)) return cache.get(key)!;
   const pc = chordPitchClasses(name);
   if (!pc) { cache.set(key, null); return null; }
   let best: { score: number; frets: number[] } | null = null;
-  for (let low = 0; low <= 10; low++) {
+  for (const low of lows) {
     const choices = strings.map(open => {
       const c = [-1];
       for (let f = low === 0 ? 0 : low; f <= low + 3; f++) if (pc.pcs.includes((open + f) % 12)) c.push(f);
@@ -150,3 +150,34 @@ export function voicingFor(chord: string, ctx: VoicingContext): ChordShape | nul
 }
 
 export const libraryChords = () => Object.keys(OPEN);
+
+/** Every barre shape (E-shape and A-shape) of a chord in standard tuning. */
+function barreShapes(name: string): ChordShape[] {
+  const c = parseChord(name);
+  if (!c) return [];
+  const { family } = qualityIntervals(c.quality);
+  const root = noteToPc(c.root)!;
+  const eFret = ((root - 4) % 12 + 12) % 12 || 12; const aFret = ((root - 9) % 12 + 12) % 12 || 12;
+  const out: ChordShape[] = [];
+  if (E_SHAPE[family]) out.push(shape(E_SHAPE[family]!.map(o => (o < 0 ? -1 : o + eFret))));
+  if (A_SHAPE[family]) out.push(shape(A_SHAPE[family]!.map(o => (o < 0 ? -1 : o + aFret))));
+  return out;
+}
+
+/**
+ * Shapes to choose from for a chord (the first is what is shown by default): the open shape, barre shapes, and
+ * playable voicings higher up the neck. A chosen one is saved in the song as a {define}.
+ */
+export function voicingOptions(chord: string, ctx: VoicingContext, max = 6): ChordShape[] {
+  if (!chord || isNoChord(chord)) return [];
+  const noDefine = { ...ctx, defines: {} };
+  const shift = uniformShift(ctx.tuning);
+  const name = shift !== null && !(ctx.chordsAreShapes || shift === 0) ? transposeChord(chord, -shift) : chord;
+  const strings = shift !== null ? STANDARD_MIDI : tuningMidi(ctx.tuning);
+  const all: (ChordShape | null)[] = [voicingFor(chord, noDefine)];
+  if (shift !== null) { if (OPEN[name]) all.push(shape(OPEN[name])); all.push(...barreShapes(name)); }
+  for (const low of [0, 2, 3, 5, 7, 9]) all.push(searchVoicing(name, strings, [low]));
+  const seen = new Set<string>(); const out: ChordShape[] = [];
+  for (const v of all) { if (!v) continue; const k = v.frets.join(','); if (seen.has(k)) continue; seen.add(k); out.push(v); if (out.length >= max) break; }
+  return out;
+}

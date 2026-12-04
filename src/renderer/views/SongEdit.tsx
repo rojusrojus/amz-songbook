@@ -7,7 +7,7 @@ import { History, setRowStart, setRowStop } from '../../shared/rhythmOps';
 import { fromUG, toUG, ugWarnings } from '../../shared/ugText';
 import { download } from './TakesView';
 import { beatsPerBar } from '../../shared/timing';
-import { voicingFor } from '../../shared/voicings';
+import { voicingFor, voicingOptions } from '../../shared/voicings';
 import { api, isDesktop } from '../api';
 import { useApp } from '../App';
 import { ChordDiagram } from '../components/ChordDiagram';
@@ -324,9 +324,31 @@ export function SongEdit({ slug }: { slug: string | null }) {
         <section className="panel">
           <h3>Chords in this song <span className="muted small">(shapes for {meta.tuning}{meta.capo ? `, relative to capo ${meta.capo}` : ''})</span></h3>
           <div className="diagram-row">
-            {chords.map(c => { const d = (meta.simplify ? simplifyChord(transposeChord(c, meta.transpose)) : transposeChord(c, meta.transpose)); return <ChordDiagram key={c} name={d} shape={voicingFor(d, ctx)} size={110} />; })}
+            {chords.map(c => {
+              const d = (meta.simplify ? simplifyChord(transposeChord(c, meta.transpose)) : transposeChord(c, meta.transpose));
+              const opts = voicingOptions(d, ctx);
+              const cur = voicingFor(d, ctx);
+              const at = cur ? opts.findIndex(o => o.frets.join() === cur.frets.join()) : -1;
+              // Pick a shape: saved in the song as {define: …}; the first option (the default) removes the define.
+              const pick = (k: number) => {
+                const o = opts[(k + opts.length) % opts.length]; if (!o) return;
+                const defines = { ...sheet.defines };
+                if ((k + opts.length) % opts.length === 0) delete defines[d]; else defines[d] = o;
+                applyRhythm({ ...sheet, defines });
+              };
+              return (
+                <div key={c} className="diagram-pick">
+                  <ChordDiagram name={d} shape={cur} size={110} />
+                  {opts.length > 1 && <div className="shape-step">
+                    <button className="small" onClick={() => pick(at - 1)} aria-label={`Previous shape for ${d}`}>◀</button>
+                    <span className="small muted">{at >= 0 ? `${at + 1}/${opts.length}` : 'custom'}{sheet.defines[d] ? ' · saved' : ''}</span>
+                    <button className="small" onClick={() => pick(at + 1)} aria-label={`Next shape for ${d}`}>▶</button>
+                  </div>}
+                </div>
+              );
+            })}
           </div>
-          <p className="muted small">Custom shape: add a line like <code>{'{define: F9 base-fret 1 frets 1 x 3 2 1 3}'}</code> to the sheet.</p>
+          <p className="muted small">◀ ▶ under a chord picks another shape; your choice is saved with the song (as <code>{'{define: …}'}</code>) and used on the stage and the iPad. Or type a line like <code>{'{define: F9 base-fret 1 frets 1 x 3 2 1 3}'}</code> in the sheet.</p>
         </section>
       )}
 

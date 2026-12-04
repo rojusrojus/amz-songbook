@@ -1,5 +1,6 @@
 import type { Settings, SongMeta, SongSummary, Take } from './model';
 
+export interface UsageEvent { t: string; kind: 'click' | 'change' | 'key' | 'view' | 'error' | 'session'; what: string; view?: string; song?: string; ms?: number }
 export interface ShareInfo { on: boolean; urls: string[]; qr: string | null; error?: string }
 
 /** Everything the interface asks of the app. In Electron it goes over IPC; on the iPad over HTTP. */
@@ -15,6 +16,8 @@ export interface Api {
   saveSettings(patch: Partial<Settings>): Promise<Settings>;
   shareInfo(): Promise<ShareInfo>;
   fetchLink(url: string): Promise<string>;
+  /** Local usage log (controls used, views, errors; never lyrics), appended to usage-log.jsonl in the data folder. */
+  logEvents(events: UsageEvent[]): Promise<void>;
   searchChords(query: string, want?: { title: string; artist: string }): Promise<{ title: string; artist: string; type: string; version: number; rating: number; votes: number; url: string }[]>;
   // Desktop only:
   exportTakes(): Promise<string | null>;
@@ -28,5 +31,5 @@ export interface Api {
 
 export const REMOTE_METHODS: (keyof Api)[] = [
   'listSongs', 'getSong', 'saveSong', 'deleteSong', 'listTakes', 'saveTakes', 'allTakesCsv', 'getSettings', 'saveSettings', 'shareInfo',
-  'searchChords', 'fetchLink', // so the iPad can find and import chords too (public sites only, see linkImport.ts)
+  'searchChords', 'fetchLink', 'logEvents', // so the iPad can find and import chords too (public sites only, see linkImport.ts)
 ];
