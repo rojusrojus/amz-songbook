@@ -1,7 +1,10 @@
 import type { PlayState } from './sync';
-import type { ArtCandidate, ArtChoice, Playlist, Settings, SongMeta, SongSummary, Take } from './model';
+import type { ArtCandidate, ArtChoice, Playlist, Settings, SongMeta, SongSummary, Take, Language } from './model';
 
 export interface UsageEvent { t: string; kind: 'click' | 'change' | 'key' | 'view' | 'error' | 'session'; what: string; view?: string; song?: string; ms?: number }
+/** A word heard in a recording (listening, step 3): seconds from the start. */
+export interface HeardWord { text: string; start: number; end: number }
+export interface WordsStatus { ready: boolean; sizeMb: number; model: string }
 export interface ShareInfo { on: boolean; urls: string[]; qr: string | null; error?: string }
 
 /** Everything the interface asks of the app. In Electron it goes over IPC; on the iPad over HTTP. */
@@ -31,6 +34,9 @@ export interface Api {
   getArtwork(slug: string): Promise<{ url: string; credit: string; index: number; of: number } | { none: true } | null>;
   searchChords(query: string, want?: { title: string; artist: string }): Promise<{ title: string; artist: string; type: string; version: number; rating: number; votes: number; url: string }[]>;
   // Desktop only:
+  /** The speech model for listening to words: downloaded yet? Then the words of a recording (16 kHz mono). */
+  wordsStatus(): Promise<WordsStatus>;
+  transcribeWords(samples: Float32Array, language: Language): Promise<HeardWord[]>;
   exportTakes(): Promise<string | null>;
   chooseDataDir(): Promise<Settings>;
   showDataFolder(): Promise<void>;

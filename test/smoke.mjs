@@ -9,7 +9,8 @@ const root = new URL('..', import.meta.url).pathname;
 const data = mkdtempSync(join(tmpdir(), 'amz-data-'));
 const user = mkdtempSync(join(tmpdir(), 'amz-user-'));
 const shots = process.env.SHOTS || tmpdir();
-const env = { ...process.env, AMZ_DATA_DIR: data, AMZ_USER_DATA: user };
+const fakeWords = join(data, 'heard-words.json'); // listening step 3: the speech model's stand-in in tests
+const env = { ...process.env, AMZ_DATA_DIR: data, AMZ_USER_DATA: user, AMZ_FAKE_WORDS: fakeWords };
 // Its own share port, so a running copy of the app (sharing on 4747) doesn't get in the way.
 writeFileSync(join(user, 'settings.json'), JSON.stringify({ sharePort: 4799, lyricsLead: 0, artwork: false })); // lead 0: rows are checked against the beat itself
 
@@ -615,6 +616,21 @@ await ipad.close();
   assert.match(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /\| \[G\]la \| - \| \[D\]la \|/, 'held bar saved');
   await page.getByRole('button', { name: /Compare again/ }).click();
   await page.getByText('✓ Every chord change came where it is written.').waitFor({ timeout: 15000 });
+  // Step 3: "words" was sung at the end of bar 1 (written at the start of bar 2).
+  const at = beat => 1 + beat * 0.625; // 96 BPM, playing from 1 s
+  writeFileSync(fakeWords, JSON.stringify([['made', 0], ['up', 1], ['words', 3.4], ['here', 4.6], ['la', 8], ['la', 16], ['la', 20], ['la', 24], ['next', 28], ['here', 32]].map(([text, b]) => ({ text, start: at(b), end: at(b + 0.6) }))));
+  await page.getByRole('button', { name: /Check the words/ }).click();
+  await page.getByText(/Heard 10 of the song’s 10 words/).waitFor({ timeout: 15000 });
+  const wordFixes = await page.locator('.word-check .fix-list li').allInnerTexts();
+  assert.deepEqual(wordFixes.map(t => t.replace(/\s+/g, ' ').trim()), ['Verse · row 1 Sung in other bars: “words” → bar 1'], `word fixes: ${wordFixes.join(' | ')}`);
+  await page.screenshot({ path: join(shots, 'amz-listen-words.png') });
+  await page.getByRole('button', { name: 'Move the words in 1 row' }).click();
+  await page.getByText(/Moved the words in 1 row/).waitFor();
+  await page.waitForTimeout(500);
+  assert.match(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /\| \[G\]made up words \| \[C\]here \|/, 'words moved and saved');
+  await page.getByRole('button', { name: /Check again/ }).click();
+  await page.getByText('✓ Every word heard was sung in the bar it is written in.').waitFor({ timeout: 15000 });
+  console.log('✓ listen: words placed in their bars (speech model stand-in): “words” moved to bar 1, saved; checked again: all in place');
   await page.getByRole('button', { name: 'Close listen' }).click();
   await page.getByRole('button', { name: '← Library' }).click();
   console.log('✓ listen: chords compared with the bars, "Hold G one more bar" suggested, applied and saved; compared again: all in place');

@@ -2,6 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import type { BarSheet } from '../../shared/bars';
 import { alignChords, applyFixes, beatChroma, expectedChords, suggestFixes, type Alignment, type Fix } from '../../shared/chordAlign';
 import type { BarTimeline } from '../../shared/playback';
+import type { HeardWord, WordsStatus } from '../../shared/api';
+import type { Language } from '../../shared/model';
+import { applyWordFixes, matchWords, rowPlays, suggestWordFixes, timeToSongBeat, type WordFix } from '../../shared/wordAlign';
+import { api, isDesktop } from '../api';
+import { subscribe } from '../sync';
 import { analyzeTempo, downmix, type TempoResult } from '../../shared/tempo';
 import { acquireMic, micAvailable, releaseMic } from '../tuner/mic';
 import { logUsage } from '../usage';
@@ -22,7 +27,7 @@ const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).p
  */
 /** What the chord check needs from the stage. */
 export interface ChordCheckProps {
-  sheet: BarSheet; tl: BarTimeline; capo: number; canEdit: boolean;
+  sheet: BarSheet; tl: BarTimeline; capo: number; canEdit: boolean; language: Language;
   onApply: (next: BarSheet) => void; onUndo: () => void; onShowRow: (rowIndex: number) => void;
 }
 
@@ -151,6 +156,7 @@ export function Listen({ bpm, onUse, onClose, onBusy, disabled, chords }: {
         {st.kind === 'error' && <p className="error small">{st.message}</p>}
         {st.kind === 'done' && <Result res={st.res} bpm={bpm} source={st.source} checking={checking} onCheck={() => check(st.res)} onUse={b => { onUse(round(b)); logUsage('click', 'listen: use tempo'); }} />}
         {st.kind === 'done' && chords && mono.current && <ChordCheck key={`${st.source}-${st.res.seconds}`} res={st.res} bpm={bpm} audio={mono.current} {...chords} />}
+        {st.kind === 'done' && chords && mono.current && audioBuf.current && isDesktop && <WordCheck key={`w-${st.source}-${st.res.seconds}`} res={st.res} bpm={bpm} audio={mono.current} buffer={audioBuf.current} {...chords} />}
       </>}
     </section>
   );
@@ -193,6 +199,18 @@ function songBeats(beats: number[], heardBpm: number, songBpm: number): number[]
   return [beats];
 }
 
+/** Steps 1 and 2 together: the beats in the song's counting and the chords lined up with the written ones. */
+function alignHeard(res: TempoResult, bpm: number, audio: { x: Float32Array; sr: number }, tl: BarTimeline) {
+  const exp = expectedChords(tl);
+  let best: { al: Alignment; exp: typeof exp; beats: number[]; chroma: Float64Array[] } | null = null;
+  for (const beats of songBeats(res.beats, res.bpm, bpm)) {
+    const chroma = beatChroma(audio.x, audio.sr, beats);
+    const al = alignChords(exp, chroma); if (!al) continue;
+    if (!best || al.score > best.al.score) best = { al, exp, beats, chroma };
+  }
+  return best;
+}
+
 const keyNote = (shift: number, capo: number) => {
   if (shift === ((capo % 12) + 12) % 12) return capo ? `in the key of your capo on fret ${capo}` : 'in the written key';
   const s = shift > 6 ? shift - 12 : shift;
@@ -212,13 +230,8 @@ function ChordCheck({ res, bpm, audio, sheet, tl, capo, canEdit, onApply, onUndo
     setBusy(true); setApplied(0);
     await new Promise(r => setTimeout(r, 30));
     const t0 = performance.now();
-    const exp = expectedChords(tl);
-    let best: { al: Alignment; fixes: Fix[] } | null = null;
-    for (const beats of songBeats(res.beats, res.bpm, bpm)) {
-      const chroma = beatChroma(audio.x, audio.sr, beats);
-      const al = alignChords(exp, chroma); if (!al) continue;
-      if (!best || al.score > best.al.score) best = { al, fixes: suggestFixes(sheet, tl, exp, al, chroma) };
-    }
+    const h = alignHeard(res, bpm, audio, tl);
+    const best = h ? { al: h.al, fixes: suggestFixes(sheet, tl, h.exp, h.al, h.chroma) } : null;
     logUsage('click', `listen: chords ${best ? `${Math.round(best.al.matched * 100)}% matched, ${best.fixes.length} fixes` : 'no match'}`, performance.now() - t0);
     setOut(best ?? 'none'); setPicked(new Set(best?.fixes.filter(f => f.op).map(f => f.id) ?? []));
     setBusy(false);
@@ -266,6 +279,107 @@ function ChordCheck({ res, bpm, audio, sheet, tl, capo, canEdit, onApply, onUndo
             {!canEdit && <span className="muted small">Locked: unlock editing to apply.</span>}
           </div>}
         </>}
+      </>}
+    </div>
+  );
+}
+
+/** The recording as the speech model wants it: mono, 16 kHz. */
+async function to16k(buf: AudioBuffer): Promise<Float32Array> {
+  const ctx = new OfflineAudioContext(1, Math.ceil(buf.duration * 16000), 16000);
+  const src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination); src.start();
+  return (await ctx.startRendering()).getChannelData(0).slice();
+}
+
+/**
+ * Step 3: the words sung, heard by a speech model on this Mac, placed in the bars they were sung in; suggests
+ * moving words across bar lines (and into a pickup). The words heard are shown here only, never saved.
+ */
+function WordCheck({ res, bpm, audio, buffer, sheet, tl, canEdit, language, onApply, onUndo, onShowRow }: ChordCheckProps & { res: TempoResult; bpm: number; audio: { x: Float32Array; sr: number }; buffer: AudioBuffer }) {
+  const [status, setStatus] = useState<WordsStatus | null>(null);
+  const [phase, setPhase] = useState<{ kind: 'idle' } | { kind: 'download'; loaded: number; total: number } | { kind: 'listening'; since: number; seconds: number } | { kind: 'error'; message: string }>({ kind: 'idle' });
+  const [out, setOut] = useState<{ heard: HeardWord[]; written: number; matched: number; fixes: WordFix[]; barFixes: number } | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [applied, setApplied] = useState(0);
+  const [tick, setTick] = useState(0);
+  useEffect(() => { void api.wordsStatus().then(setStatus).catch(() => setStatus(null)); }, []);
+  useEffect(() => subscribe(e => {
+    if (e.type !== 'words') return;
+    if (e.stage === 'download') setPhase({ kind: 'download', loaded: e.loadedMb, total: e.totalMb });
+    else setPhase(p => (p.kind === 'listening' ? p : { kind: 'listening', since: performance.now(), seconds: e.seconds }));
+  }), []);
+  useEffect(() => { if (phase.kind !== 'listening') return; const t = setInterval(() => setTick(x => x + 1), 500); return () => clearInterval(t); }, [phase.kind]);
+
+  async function run() {
+    setOut(null); setApplied(0); setPhase(status?.ready ? { kind: 'listening', since: performance.now(), seconds: buffer.duration } : { kind: 'download', loaded: 0, total: status?.sizeMb ?? 260 });
+    try {
+      const t0 = performance.now();
+      const heard = await api.transcribeWords(await to16k(buffer), language);
+      setStatus(s => (s ? { ...s, ready: true } : s));
+      const h = alignHeard(res, bpm, audio, tl);
+      if (!h) throw new Error('The beat and chords could not be lined up with the song, so the words cannot be placed.');
+      const plays = rowPlays(tl);
+      const matched = matchWords(plays, heard, t => timeToSongBeat(t, h.beats, h.al, h.exp), tl.bpb);
+      const fixes = suggestWordFixes(sheet, tl, plays, matched);
+      const written = plays.reduce((n, p) => n + p.words.length, 0);
+      const barFixes = suggestFixes(sheet, tl, h.exp, h.al, h.chroma).filter(f => f.op).length;
+      setOut({ heard, written, matched: matched.length, fixes, barFixes });
+      setPicked(new Set(fixes.filter(f => f.ops).map(f => f.id)));
+      setPhase({ kind: 'idle' });
+      logUsage('click', `listen: words ${matched.length}/${written} matched, ${fixes.length} fixes`, performance.now() - t0);
+    } catch (e) {
+      setPhase({ kind: 'error', message: e instanceof Error ? e.message.replace(/^Error invoking remote method 'api': (Error: )?/, '') : String(e) });
+    }
+  }
+  const label = (rowIndex: number) => { const r = tl.rows[rowIndex]; return `${sheet.sections[r.section].name || 'Row'} · row ${r.row + 1}`; };
+  const share = out && out.written ? out.matched / out.written : 0;
+  const apply = () => {
+    const chosen = (out?.fixes ?? []).filter(f => f.ops && picked.has(f.id));
+    if (!chosen.length) return;
+    onApply(applyWordFixes(sheet, chosen)); setApplied(chosen.length); setOut(null);
+    logUsage('click', `listen: applied ${chosen.length} word fixes`);
+  };
+  const busy = phase.kind === 'download' || phase.kind === 'listening';
+  void tick;
+  return (
+    <div className="chord-check word-check">
+      <div className="row between">
+        <strong>Words</strong>
+        <button className="small" onClick={() => void run()} disabled={busy || !status}>
+          {busy ? 'Listening…' : out || applied ? '↻ Check again' : status && !status.ready ? `⤓ Get the speech model (${status.sizeMb} MB) and check the words` : '🎤 Check the words'}
+        </button>
+      </div>
+      {!out && !applied && !busy && phase.kind !== 'error' && <p className="muted small">
+        Hears the words you sang and finds the bar each was sung in: words in the bar before or after, or a pickup before the row. {status && !status.ready ? `The first time, the speech model (${status.model}, about ${status.sizeMb} MB) is downloaded once from Hugging Face. ` : ''}Your recording stays on this Mac; the words heard are not saved. Song language: {language}.
+      </p>}
+      {phase.kind === 'download' && <div className="small">Getting the speech model… {phase.loaded} of ~{phase.total} MB
+        <span className="listen-level" aria-hidden="true"><i style={{ width: `${Math.min(100, Math.round((phase.loaded / Math.max(1, phase.total)) * 100))}%` }} /></span></div>}
+      {phase.kind === 'listening' && <p className="small">Listening to the words… {Math.round((performance.now() - phase.since) / 1000)} s (a song takes about {Math.max(10, Math.round(phase.seconds * 0.4))} s)</p>}
+      {phase.kind === 'error' && <p className="error small">{phase.message}</p>}
+      {applied > 0 && <p className="small">✓ Moved the words in {applied} row{applied === 1 ? '' : 's'}. <button className="link" onClick={() => { onUndo(); setApplied(0); }}>Undo</button></p>}
+      {out && <>
+        <p className="small">Heard {out.matched} of the song’s {out.written} words ({Math.round(share * 100)}%).</p>
+        {out.barFixes > 0 && <p className="small muted">The bar check above has fixes: apply those first, then check the words again, so the words land in the right bars.</p>}
+        {share < 0.3 && <p className="error small">Too few words recognised to place them. Is the singing clear over the guitar, and is the song’s language right ({language})?</p>}
+        {share >= 0.3 && !out.fixes.length && <p className="small">✓ Every word heard was sung in the bar it is written in.</p>}
+        {share >= 0.3 && out.fixes.length > 0 && <>
+          <ul className="fix-list">
+            {out.fixes.map(f => (
+              <li key={f.id} className={f.ops ? '' : 'check'}>
+                {f.ops
+                  ? <input type="checkbox" checked={picked.has(f.id)} aria-label={`${label(f.rowIndex)}: ${f.text}`} onChange={e => setPicked(p => { const n = new Set(p); if (e.target.checked) n.add(f.id); else n.delete(f.id); return n; })} />
+                  : <span aria-hidden="true">⚠</span>}
+                <button className="link" onClick={() => onShowRow(f.rowIndex)} title="Show this row">{label(f.rowIndex)}</button>
+                <span>{f.text}{f.ops && f.times > 1 ? ` (all ${f.times} times)` : ''}</span>
+              </li>
+            ))}
+          </ul>
+          {out.fixes.some(f => f.ops) && <div className="row">
+            <button className="primary" disabled={!canEdit || !picked.size} onClick={apply}>Move the words in {picked.size} row{picked.size === 1 ? '' : 's'}</button>
+            {!canEdit && <span className="muted small">Locked: unlock editing to apply.</span>}
+          </div>}
+        </>}
+        <details className="small"><summary>What it heard</summary><p className="heard-text">{out.heard.map(w => w.text).join(' ')}</p></details>
       </>}
     </div>
   );

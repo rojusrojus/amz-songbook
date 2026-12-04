@@ -480,3 +480,4 @@ button.stop-mark:hover { background: color-mix(in srgb, var(--bad) 18%, transpar
 .fix-list li input { margin: 0; }
 .fix-list li.check { color: var(--keeper); }
 .fix-list button.link { padding: 0 2px; white-space: nowrap; }
+.word-check .heard-text { max-height: 140px; overflow: auto; margin: 6px 0 0; color: var(--dim); }

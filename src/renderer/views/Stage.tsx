@@ -645,7 +645,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
         )}
         {phase === 'counting' && <div className="count-in" aria-live="assertive">{Math.max(1, Math.floor(countLead.current - countLeft) + 1)}</div>}
         {panel === 'tuner' && <div className="overlay-panel"><Tuner tuning={meta.tuning} onClose={() => setPanel('none')} live={!!settings.liveTune} onLive={on => void update({ liveTune: on })} liveState={liveTune} /></div>}
-        {panel === 'listen' && <div className="overlay-panel"><Listen bpm={meta.bpm} onUse={setBpm} onClose={() => setPanel('none')} chords={sheet ? { sheet, tl, capo: meta.capo ?? 0, canEdit, onApply: applyRhythm, onUndo: undo, onShowRow: goRow } : undefined} onBusy={() => { if (phase !== 'stopped') stop(); }} disabled={following ? 'Following another device: the leader sets the tempo.' : undefined} /></div>}
+        {panel === 'listen' && <div className="overlay-panel"><Listen bpm={meta.bpm} onUse={setBpm} onClose={() => setPanel('none')} chords={sheet ? { sheet, tl, capo: meta.capo ?? 0, canEdit, language: meta.language, onApply: applyRhythm, onUndo: undo, onShowRow: goRow } : undefined} onBusy={() => { if (phase !== 'stopped') stop(); }} disabled={following ? 'Following another device: the leader sets the tempo.' : undefined} /></div>}
         {panel === 'checklist' && <div className="overlay-panel"><Checklist tuning={meta.tuning} onClose={() => setPanel('none')} /></div>}
         {panel === 'row' && editRow && sheet.sections[editRow.s]?.rows[editRow.r] && editing && (
           <div className="overlay-panel wide">

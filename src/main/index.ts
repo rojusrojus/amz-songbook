@@ -3,6 +3,7 @@ import { appendFileSync, existsSync, readFileSync, renameSync, statSync, writeFi
 import { join } from 'node:path';
 import type { Api, UsageEvent } from '../shared/api';
 import { currentPlay, onEvent, publish } from './bus';
+import { transcribeWords, wordsStatus } from './words';
 import { artworkData, chooseArtwork, findArtwork, forgetArtwork, readChoice } from './artwork';
 import { slugify, type Settings, type SongMeta, type Take } from '../shared/model';
 import { fetchSheet, searchChords } from './linkImport';
@@ -134,6 +135,10 @@ const handlers: Api = {
       const clean = events.slice(0, 500).map(e => JSON.stringify({ t: String(e.t).slice(0, 30), kind: String(e.kind).slice(0, 10), what: String(e.what).slice(0, 80), view: e.view ? String(e.view).slice(0, 20) : undefined, song: e.song ? String(e.song).slice(0, 80) : undefined, ms: typeof e.ms === 'number' ? Math.round(e.ms) : undefined }));
       appendFileSync(file, clean.join('\n') + '\n');
     } catch { /* logging must never break the app */ }
+  },
+  async wordsStatus() { return wordsStatus(join(app.getPath('userData'), 'models')); },
+  async transcribeWords(samples, language) {
+    return transcribeWords(join(app.getPath('userData'), 'models'), samples, language, p => { if (win && !win.isDestroyed()) win.webContents.send('amz-event', { type: 'words', ...p }); });
   },
   async openExternal(url) { if (/^https?:\/\//.test(url)) await shell.openExternal(url); },
 };

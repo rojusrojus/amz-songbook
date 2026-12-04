@@ -16,7 +16,10 @@ export interface PlayState {
 
 export type SyncEvent =
   | { type: 'changed'; what: 'song' | 'library' | 'playlists' | 'art'; slug?: string }
-  | { type: 'play'; state: PlayState };
+  | { type: 'play'; state: PlayState }
+  /** Progress of listening to words (desktop only): the model download, then the listening. */
+  | { type: 'words'; stage: 'download'; loadedMb: number; totalMb: number }
+  | { type: 'words'; stage: 'listening'; seconds: number };
 
 /** The leader's song position at Mac time `nowMs`. */
 export function beatAt(s: PlayState, nowMs: number): number {
