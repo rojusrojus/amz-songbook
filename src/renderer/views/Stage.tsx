@@ -391,7 +391,7 @@ export function Stage({ slug }: { slug: string }) {
   if (!meta || !sheet) return <main className="stage"><p className="muted">Loading…</p></main>;
 
   const live = phase !== 'stopped' && auto && !learning;
-  const lockable = meta.status !== 'learning';
+  const lockable = meta.status !== 'learning' && meta.status !== 'loaded';
   const canEdit = !lockable || unlocked;
   const editing = phase === 'stopped' && !learning && canEdit;
   const stateOf = (i: number) => (i === index ? 'current' : i === (learning ? index + 1 : pos.nextRowIndex) ? 'next' : i < index ? 'past' : 'future');

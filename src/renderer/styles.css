@@ -53,6 +53,13 @@ code.big { font-size: 1.2em; }
 .lookup input { width: 100%; font-size: 18px; padding: 12px 14px; }
 .lookup .row { margin-top: 8px; }
 .filters { display: grid; gap: 8px; margin: 14px 0; }
+.filter-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.filter-label { min-width: 110px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--dim); }
+.sort-select { min-height: 34px; border-radius: 8px; }
+.status-select { appearance: none; -webkit-appearance: none; border: 1px solid transparent; cursor: pointer; font: inherit; text-transform: capitalize; padding-right: 1.4em; background-image: none; }
+.status-select:hover, .status-select:focus { border-color: var(--line); }
+.status.s-loaded { color: var(--dim); border-style: dashed; border-color: var(--line); }
+.song-card.st-loaded { border-style: dashed; }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .chip { border-radius: 999px; padding: 4px 14px; min-height: 34px; text-transform: capitalize; }
 .chip.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }

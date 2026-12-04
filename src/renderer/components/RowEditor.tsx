@@ -30,7 +30,12 @@ export function RowEditor({ sheet, at, bpb, songChords, transpose, simplify, onC
   useEffect(() => { if (focusText.current) { focusText.current = false; textRef.current?.focus(); } }, [at.s, at.r]);
   // Typed but not applied yet: only then does leaving the field apply it (never a stale copy of a row changed elsewhere).
   const dirty = useRef(false);
-  useEffect(() => { if (row) { setText(asText(row)); dirty.current = false; } }, [row, bpb]);
+  // The field shows the row being edited from the very render that switches rows (not one render later), so typing
+  // right after "+ Row after" never lands in the previous row's text.
+  const [shownFor, setShownFor] = useState({ s: at.s, r: at.r, row });
+  if (shownFor.s !== at.s || shownFor.r !== at.r || shownFor.row !== row) {
+    setShownFor({ s: at.s, r: at.r, row }); setText(asText(row)); dirty.current = false;
+  }
   const applyText = () => { if (dirty.current && text.trim() && text !== asText(row)) { dirty.current = false; onChange(replaceRow(sheet, at, text, bpb)); } };
   if (!row) return null;
   const show = (c: string) => displayChord(c, transpose, simplify);

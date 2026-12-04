@@ -17,12 +17,33 @@ export function openLink(url: string) {
   if (isDesktop) void api.openExternal(url); else window.open(url, '_blank', 'noopener');
 }
 
+const byTitle = (a: SongSummary, b: SongSummary) => a.meta.title.localeCompare(b.meta.title);
+const statusRank = (s: SongSummary) => STATUSES.indexOf(s.meta.status);
+const langRank = (s: SongSummary) => { const i = (LANGUAGES as readonly string[]).indexOf(s.meta.language); return i < 0 ? 99 : i; };
+const SORTS = {
+  status: { label: 'Status (loaded → uploaded)', cmp: (a: SongSummary, b: SongSummary) => statusRank(a) - statusRank(b) || byTitle(a, b) },
+  language: { label: 'Language', cmp: (a: SongSummary, b: SongSummary) => langRank(a) - langRank(b) || a.meta.language.localeCompare(b.meta.language) || statusRank(a) - statusRank(b) || byTitle(a, b) },
+  title: { label: 'Title A–Z', cmp: byTitle },
+  artist: { label: 'Artist A–Z', cmp: (a: SongSummary, b: SongSummary) => a.meta.artist.localeCompare(b.meta.artist) || byTitle(a, b) },
+  recent: { label: 'Recently changed', cmp: (a: SongSummary, b: SongSummary) => b.meta.updatedAt.localeCompare(a.meta.updatedAt) },
+} as const;
+type SortKey = keyof typeof SORTS;
+
 export function Library() {
   const { go } = useApp();
   const [songs, setSongs] = useState<SongSummary[] | null>(null);
   const [status, setStatus] = useState<Status | 'all'>('all');
   const [lang, setLang] = useState<string>('all');
   const [q, setQ] = useState('');
+  const [sort, setSort] = useState<SortKey>(() => (localStorage.getItem('amz-sort') as SortKey) || 'status');
+  const pickSort = (k: SortKey) => { setSort(k); localStorage.setItem('amz-sort', k); };
+  /** Change a song's status right on its card (saved at once, metadata only). */
+  async function setSongStatus(slug: string, next: Status) {
+    const s = songs?.find(x => x.meta.slug === slug); if (!s) return;
+    setSongs(list => list && list.map(x => (x.meta.slug === slug ? { ...x, meta: { ...x.meta, status: next } } : x)));
+    try { const saved = await api.saveSong({ ...s.meta, status: next }, null); setSongs(list => list && list.map(x => (x.meta.slug === slug ? { ...x, meta: saved } : x))); }
+    catch (e) { setError(String(e)); setSongs(list => list && list.map(x => (x.meta.slug === slug ? s : x))); }
+  }
   const [error, setError] = useState('');
   const [checklist, setChecklist] = useState(false);
 
@@ -30,7 +51,7 @@ export function Library() {
 
   const shown = useMemo(() => (songs ?? []).filter(s =>
     (status === 'all' || s.meta.status === status) && (lang === 'all' || s.meta.language === lang)
-    && (!q || `${s.meta.title} ${s.meta.artist}`.toLowerCase().includes(q.toLowerCase()))), [songs, status, lang, q]);
+    && (!q || `${s.meta.title} ${s.meta.artist}`.toLowerCase().includes(q.toLowerCase()))).sort(SORTS[sort].cmp), [songs, status, lang, q, sort]);
 
   return (
     <main className="page">
@@ -55,11 +76,20 @@ export function Library() {
       </section>
 
       <nav className="filters" aria-label="Filters">
-        <div className="chips" role="group" aria-label="Playlist">
-          {['all', ...LANGUAGES].map(l => <button key={l} className={lang === l ? 'chip on' : 'chip'} onClick={() => setLang(l)}>{l === 'all' ? 'All languages' : l}</button>)}
+        <div className="filter-row" role="group" aria-label="Language">
+          <span className="filter-label">Show language</span>
+          <div className="chips">{['all', ...LANGUAGES].map(l => <button key={l} className={lang === l ? 'chip on' : 'chip'} onClick={() => setLang(l)} aria-pressed={lang === l}>{l === 'all' ? 'All' : l}</button>)}</div>
         </div>
-        <div className="chips" role="group" aria-label="Status">
-          {(['all', ...STATUSES] as const).map(s => <button key={s} className={`chip st-chip-${s} ${status === s ? 'on' : ''}`} onClick={() => setStatus(s)}>{s === 'all' ? 'Any status' : s === 'uploaded' ? '★ uploaded' : s}</button>)}
+        <div className="filter-row" role="group" aria-label="Status">
+          <span className="filter-label">Show status</span>
+          <div className="chips">{(['all', ...STATUSES] as const).map(s => <button key={s} className={`chip st-chip-${s} ${status === s ? 'on' : ''}`} onClick={() => setStatus(s)} aria-pressed={status === s}>{s === 'all' ? 'All' : s === 'uploaded' ? '★ uploaded' : s}</button>)}</div>
+        </div>
+        <div className="filter-row">
+          <label className="filter-label" htmlFor="lib-sort">Sort by</label>
+          <select id="lib-sort" className="sort-select" value={sort} onChange={e => pickSort(e.target.value as SortKey)}>
+            {(Object.keys(SORTS) as SortKey[]).map(k => <option key={k} value={k}>{SORTS[k].label}</option>)}
+          </select>
+          <span className="muted small">{shown.length} of {songs?.length ?? 0} songs</span>
         </div>
       </nav>
 
@@ -70,7 +100,9 @@ export function Library() {
             <li key={m.slug} className={`song-card st-${m.status}`}>
               <div className="song-head">
                 <div><h2>{m.title}</h2><p className="muted">{m.artist}</p></div>
-                <span className={`status s-${m.status}`}>{m.status === 'uploaded' ? '★ ' : ''}{m.status}</span>
+                <select className={`status status-select s-${m.status}`} value={m.status} aria-label={`Status of ${m.title}`} onChange={e => void setSongStatus(m.slug, e.target.value as Status)}>
+                  {STATUSES.map(t => <option key={t} value={t}>{t === 'uploaded' ? '★ uploaded' : t}</option>)}
+                </select>
               </div>
               <p className="facts">
                 {m.key && <span>Key {m.key}</span>}

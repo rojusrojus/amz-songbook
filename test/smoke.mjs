@@ -59,6 +59,20 @@ console.log('✓ paste import saved as ChordPro');
 
 // Stage: pedal keys advance lines
 await page.getByRole('button', { name: '← Library' }).click();
+// Library: status straight from the card (saved), sort by status within a filter.
+await page.getByLabel('Status of Held Test').selectOption('ready');
+await page.waitForTimeout(300);
+assert.match(readFileSync(join(data, 'songs/held-test.json'), 'utf8'), /"status": ?"ready"/);
+await page.getByRole('group', { name: 'Status' }).getByRole('button', { name: 'ready', exact: true }).click();
+assert.ok((await page.locator('.song-card').count()) >= 1);
+await page.getByRole('group', { name: 'Status' }).getByRole('button', { name: 'All', exact: true }).click();
+await page.getByLabel('Sort by').selectOption('title');
+const titles = await page.locator('.song-card h2').allInnerTexts();
+assert.deepEqual(titles, [...titles].sort((a, b) => a.localeCompare(b)), 'sorted by title');
+await page.getByLabel('Sort by').selectOption('status');
+await page.getByLabel('Status of Held Test').selectOption('learning');
+await page.waitForTimeout(300);
+console.log('✓ library: status from the card, filter + sort');
 await page.locator('.song-card', { hasText: 'River Lights' }).getByRole('button', { name: '▶ Stage' }).click();
 const current = () => page.locator('.stage-line.current').innerText();
 await page.waitForTimeout(400); // the stage loads the song, then listens for keys

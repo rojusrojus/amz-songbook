@@ -1,4 +1,4 @@
-export const STATUSES = ['learning', 'ready', 'recorded', 'edited', 'uploaded'] as const;
+export const STATUSES = ['loaded', 'learning', 'ready', 'recorded', 'edited', 'uploaded'] as const;
 export type Status = (typeof STATUSES)[number];
 export const LANGUAGES = ['English', 'Lithuanian', 'Russian'] as const;
 export type Language = (typeof LANGUAGES)[number];
@@ -101,7 +101,7 @@ export function newMeta(p: Partial<SongMeta> & { title: string }): SongMeta {
     slug: p.slug ?? slugify(`${p.title} ${p.artist ?? ''}`), title: p.title, artist: p.artist ?? '', key: p.key ?? '',
     tuning: p.tuning ?? STANDARD_TUNING, capo: p.capo ?? 0, transpose: p.transpose ?? 0, simplify: p.simplify ?? false,
     chordsAreShapes: p.chordsAreShapes ?? true, bpm: p.bpm ?? 80, timeSignature: p.timeSignature ?? '4/4',
-    status: p.status ?? 'learning', language: p.language ?? 'English', spot: p.spot ?? '', notes: p.notes ?? '',
+    status: p.status ?? 'loaded', language: p.language ?? 'English', spot: p.spot ?? '', notes: p.notes ?? '',
     barOverrides: p.barOverrides ?? {}, createdAt: p.createdAt ?? now, updatedAt: now,
   };
 }
