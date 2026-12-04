@@ -491,8 +491,54 @@ const songs = await (await fetch(url + 'api/listSongs', { method: 'POST', body: 
 assert.ok(songs.some(s => s.meta.title === 'Paper Lanterns'));
 assert.equal((await fetch(url + 'api/chooseDataDir', { method: 'POST', body: '[]' })).status, 404, 'desktop-only methods are not shared');
 await page.screenshot({ path: join(shots, 'amz-settings.png') });
-await page.getByLabel(/Serve the songbook on this network/).uncheck();
 console.log('✓ shared on', url);
+
+// Sync: a second device (a window loading the shared address, like the iPad) follows the Mac's playback.
+await app.evaluate(({ BrowserWindow }, u) => { const w = new BrowserWindow({ width: 1000, height: 700, show: false }); void w.loadURL(u); }, url);
+const ipad = await app.waitForEvent('window');
+await ipad.getByRole('heading', { name: 'AMZ Songbook' }).waitFor();
+await ipad.locator('.song-card', { hasText: 'Held Test' }).getByRole('button', { name: '▶ Stage' }).click();
+await ipad.getByLabel('Sync').selectOption('follow');
+await ipad.getByText('waiting for a leader…').waitFor();
+await page.getByRole('button', { name: '← Library' }).click();
+await page.locator('.song-card', { hasText: 'River Lights' }).getByRole('button', { name: '▶ Stage' }).click();
+await page.getByLabel('Sync').selectOption('lead');
+await ipad.locator('main.stage[data-slug="river-lights-amz-demo-amz-demo"]').waitFor(); // the follower opened the leader's song
+await page.getByRole('button', { name: 'Play', exact: true }).click();
+await ipad.locator('main.stage[data-phase="playing"]').waitFor({ timeout: 8000 });
+await page.waitForTimeout(1500);
+const beatOf = p => p.evaluate(() => { const r = document.querySelector('.stage-line.current'); return r ? [...document.querySelectorAll('.stage-line')].indexOf(r) : -1; });
+const rowsSeen = [];
+for (let i = 0; i < 6; i++) { rowsSeen.push([await beatOf(page), await beatOf(ipad)]); await page.waitForTimeout(700); }
+const same = rowsSeen.filter(([a, b]) => a === b).length;
+assert.ok(same >= 5, `follower on the leader's row (${JSON.stringify(rowsSeen)})`);
+// Beat difference: both read at (nearly) the same moment, the reading order alternated to cancel the gap between reads.
+const diffs = [];
+for (let i = 0; i < 8; i++) {
+  const [x, y] = i % 2 ? [ipad, page] : [page, ipad];
+  const bx = Number(await x.locator('main.stage').getAttribute('data-beat')); const by = Number(await y.locator('main.stage').getAttribute('data-beat'));
+  diffs.push(i % 2 ? bx - by : by - bx); await page.waitForTimeout(150);
+}
+const meanDiff = diffs.reduce((a, b) => a + b, 0) / diffs.length;
+assert.ok(Math.abs(meanDiff) < 0.15, `follower within 0.15 beat (mean ${meanDiff.toFixed(3)})`);
+console.log(`✓ sync: follower − leader = ${meanDiff.toFixed(3)} beat on average (72 BPM: ${(meanDiff / 1.2 * 1000).toFixed(0)} ms)`);
+assert.equal(await ipad.locator('.transport button.play').isDisabled(), true, "the follower's transport is the leader's");
+await page.mouse.move(300, 300); await page.mouse.move(320, 310); // controls fade while playing: wake them
+await page.getByRole('button', { name: 'Pause' }).click();
+await ipad.locator('main.stage[data-phase="stopped"]').waitFor({ timeout: 5000 });
+console.log(`✓ sync: follower opened the leader's song, played on the same row ${same}/6 checks, stopped with it`);
+// Live update: a status changed on the Mac shows on the other device's library.
+await page.getByLabel('Sync').selectOption('off');
+await ipad.getByLabel('Sync').selectOption('off');
+await ipad.getByRole('button', { name: '← Library' }).click();
+await page.getByRole('button', { name: '← Library' }).click();
+await page.getByLabel('Status of Held Test').selectOption('recorded');
+await ipad.waitForFunction(() => document.querySelector('[aria-label="Status of Held Test"]')?.value === 'recorded', null, { timeout: 5000 });
+await page.getByLabel('Status of Held Test').selectOption('learning');
+console.log('✓ live update: a change on the Mac shows on the other device');
+await ipad.close();
+await page.getByRole('button', { name: 'Settings' }).click();
+await page.getByLabel(/Serve the songbook on this network/).uncheck();
 await app.close();
 
 assert.deepEqual(errors, [], `console errors: ${errors.join('\n')}`);

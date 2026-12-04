@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useClickAway } from '../useClickAway';
+import { subscribe } from '../sync';
 import { LANGUAGES, STATUSES, STANDARD_TUNING, type Playlist, type SongSummary, type Status } from '../../shared/model';
 import { formatDuration } from '../../shared/takes';
 import { api, isDesktop } from '../api';
@@ -77,6 +78,12 @@ export function Library() {
   }
 
   useEffect(() => { api.listSongs().then(setSongs).catch(e => setError(String(e))); api.listPlaylists().then(setPlaylists).catch(() => undefined); }, []);
+  // Live updates from other devices (and the editor): reload what changed.
+  useEffect(() => subscribe(e => {
+    if (e.type !== 'changed') return;
+    if (e.what === 'playlists') void api.listPlaylists().then(setPlaylists).catch(() => undefined);
+    else if (e.what === 'song' || e.what === 'library') void api.listSongs().then(setSongs).catch(() => undefined);
+  }), []);
 
   const shown = useMemo(() => {
     const list = (songs ?? []).filter(s =>

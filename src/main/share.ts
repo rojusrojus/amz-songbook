@@ -5,6 +5,7 @@ import { networkInterfaces } from 'node:os';
 import { extname, join, normalize, sep } from 'node:path';
 import QRCode from 'qrcode';
 import { REMOTE_METHODS, type ShareInfo } from '../shared/api';
+import { addStream } from './bus';
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png',
@@ -32,6 +33,7 @@ export class ShareServer {
     const server = createServer(async (req, res) => {
       try {
         const url = new URL(req.url ?? '/', 'http://x');
+        if (url.pathname === '/events' && req.method === 'GET') { addStream(res); return; }
         if (url.pathname.startsWith('/api/')) {
           const method = url.pathname.slice(5);
           if (req.method !== 'POST' || !REMOTE_METHODS.includes(method as never)) { res.writeHead(404).end(); return; }

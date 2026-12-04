@@ -2,6 +2,7 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, powerSaveBlocker, scree
 import { appendFileSync, existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Api, UsageEvent } from '../shared/api';
+import { currentPlay, onEvent, publish } from './bus';
 import { artworkData, chooseArtwork, findArtwork, forgetArtwork, readChoice } from './artwork';
 import { slugify, type Settings, type SongMeta, type Take } from '../shared/model';
 import { fetchSheet, searchChords } from './linkImport';
@@ -54,14 +55,17 @@ const handlers: Api = {
   async saveSong(meta: SongMeta, cho) {
     // A new song arrives without a slug; it gets one from its title and artist.
     const isNew = !meta.slug;
-    return store().saveSong(isNew ? { ...meta, slug: slugify(`${meta.title} ${meta.artist}`) } : meta, cho, isNew);
+    const saved = store().saveSong(isNew ? { ...meta, slug: slugify(`${meta.title} ${meta.artist}`) } : meta, cho, isNew);
+    publish({ type: 'changed', what: 'song', slug: saved.slug });
+    return saved;
   },
   async deleteSong(slug) {
     const st = store(); st.deleteSong(slug); forgetArtwork(settingsFile.read().dataDir, slug);
     const pls = st.listPlaylists(); if (pls.some(p => p.slugs.includes(slug))) st.savePlaylists(pls.map(p => ({ ...p, slugs: p.slugs.filter(x => x !== slug) })));
+    publish({ type: 'changed', what: 'library', slug });
   },
   async listTakes(slug) { return store().listTakes(slug); },
-  async saveTakes(slug, takes: Take[]) { store().saveTakes(slug, takes); },
+  async saveTakes(slug, takes: Take[]) { store().saveTakes(slug, takes); publish({ type: 'changed', what: 'library', slug }); },
   async allTakesCsv() { return store().allTakesCsv(); },
   async getSettings() { return settingsFile.read(); },
   async saveSettings(patch) {
@@ -98,15 +102,23 @@ const handlers: Api = {
   },
   async toggleFullscreen() { if (!win) return false; win.setFullScreen(!win.isFullScreen()); return !win.isFullScreen(); },
   async copyText(text) { clipboard.writeText(text); },
+  async now() { return Date.now(); },
+  async publishPlay(state) { if (state && typeof state.slug === 'string' && typeof state.anchorMs === 'number') publish({ type: 'play', state }); },
+  async getPlay() { return currentPlay(); },
   async listPlaylists() { return store().listPlaylists(); },
-  async savePlaylists(list) { return store().savePlaylists(list); },
+  async savePlaylists(list) { const r = store().savePlaylists(list); publish({ type: 'changed', what: 'playlists' }); return r; },
   async findArtwork(slug) {
     const st = settingsFile.read();
     if (st.artwork === false) throw new Error('Pictures online are off in Settings.');
     const m = store().readMeta(slug);
     return findArtwork(m.title, m.artist);
   },
-  async chooseArtwork(slug, c, index = 0, of = 0) { store().readMeta(slug); return chooseArtwork(settingsFile.read().dataDir, slug, c, index, of); },
+  async chooseArtwork(slug, c, index = 0, of = 0) {
+    store().readMeta(slug);
+    const r = await chooseArtwork(settingsFile.read().dataDir, slug, c, index, of);
+    publish({ type: 'changed', what: 'art', slug });
+    return r;
+  },
   async getArtwork(slug) {
     const dir = settingsFile.read().dataDir;
     const ch = readChoice(dir, slug);
@@ -144,6 +156,8 @@ function createWindow() {
   win.once('ready-to-show', () => win?.show());
   for (const ev of ['resize', 'move', 'close'] as const) win.on(ev as 'resize', saveWinState);
   win.on('closed', () => { win = null; });
+  const off = onEvent(e => { if (win && !win.isDestroyed()) win.webContents.send('amz-event', e); });
+  win.on('closed', () => off());
   win.webContents.setWindowOpenHandler(({ url }) => { void handlers.openExternal(url); return { action: 'deny' }; });
   if (process.env.ELECTRON_RENDERER_URL) void win.loadURL(process.env.ELECTRON_RENDERER_URL);
   else void win.loadFile(join(rendererRoot, 'index.html'));

@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import type { Settings } from '../shared/model';
-import { api } from './api';
+import { api, isDesktop } from './api';
 import { initUsageLog, logView, setUsageEnabled } from './usage';
 import { Library } from './views/Library';
 import { SongEdit } from './views/SongEdit';
@@ -23,6 +23,17 @@ const today = () => new Date().toLocaleDateString('en-CA');
 
 let usageStarted = false;
 
+// On an iPad or phone, how the app looks is that device's own (text size, mode, chords, click…); songs, takes and
+// the rest are shared with the Mac.
+const VIEW_KEYS = ['fontSize', 'theme', 'stageMode', 'pageLines', 'showChords', 'showDiagrams', 'fill', 'flash', 'click', 'clickVolume', 'lyricsLead', 'showArt', 'artOpacity', 'countIn'] as const;
+const localView = (): Partial<Settings> => { if (isDesktop) return {}; try { return JSON.parse(localStorage.getItem('amz-view') ?? '{}'); } catch { return {}; } };
+function splitView(p: Partial<Settings>): [Partial<Settings>, Partial<Settings>] {
+  if (isDesktop) return [p, {}];
+  const shared: Partial<Settings> = {}; const view: Partial<Settings> = {};
+  for (const [k, v] of Object.entries(p)) ((VIEW_KEYS as readonly string[]).includes(k) ? view : shared)[k as keyof Settings] = v as never;
+  return [shared, view];
+}
+
 export function App() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [route, setRoute] = useState<Route>({ name: 'library' });
@@ -32,7 +43,7 @@ export function App() {
     api.getSettings().then(async s => {
       // The pre-take checklist resets each session (each new day, or "New session").
       if (s.checklistSession !== today()) s = await api.saveSettings({ checklistSession: today(), checklist: s.checklist.map(c => ({ ...c, done: false })) });
-      setSettings(s);
+      setSettings({ ...s, ...localView() });
     }).catch(e => setError(String(e)));
   }, []);
 
@@ -46,7 +57,9 @@ export function App() {
 
   const update = useCallback(async (p: Partial<Settings>) => {
     setSettings(s => (s ? { ...s, ...p } : s));
-    setSettings(await api.saveSettings(p));
+    const [shared, view] = splitView(p);
+    if (Object.keys(view).length) localStorage.setItem('amz-view', JSON.stringify({ ...localView(), ...view }));
+    if (Object.keys(shared).length) { const saved = await api.saveSettings(shared); setSettings({ ...saved, ...localView() }); }
   }, []);
 
   if (error) return <main className="page"><p className="error">{error}</p></main>;

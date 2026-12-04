@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { ArtCandidate } from '../../shared/model';
 import { api } from '../api';
+import { subscribe } from '../sync';
 
 type Art = { url: string; credit: string; index: number; of: number } | null;
 
@@ -31,7 +32,10 @@ export function useSongArt(slug: string, online: boolean) {
       const b = await api.getArtwork(slug);
       if (alive && b && 'url' in b) setArt(b);
     });
-    return () => { alive = false; };
+    const off = subscribe(e => {
+      if (e.type === 'changed' && e.what === 'art' && e.slug === slug) void api.getArtwork(slug).then(b => { if (alive) setArt(b && 'url' in b ? b : null); });
+    });
+    return () => { alive = false; off(); };
   }, [slug, online]);
 
   async function step(d: number) {

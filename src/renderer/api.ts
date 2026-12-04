@@ -1,6 +1,6 @@
 import type { Api } from '../shared/api';
 
-declare global { interface Window { amz?: { call: (m: string, a: unknown[]) => Promise<unknown>; platform: string } } }
+declare global { interface Window { amz?: { call: (m: string, a: unknown[]) => Promise<unknown>; platform: string; onEvent?: (f: (e: unknown) => void) => () => void } } }
 
 /** True inside the desktop app; false in Safari on the iPad (served over home Wi-Fi). */
 export const isDesktop = typeof window !== 'undefined' && !!window.amz;
