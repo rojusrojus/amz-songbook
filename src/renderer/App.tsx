@@ -11,7 +11,7 @@ import { SettingsView } from './views/SettingsView';
 export type Route =
   | { name: 'library' }
   | { name: 'edit'; slug: string | null }
-  | { name: 'stage'; slug: string }
+  | { name: 'stage'; slug: string; playlist?: string }
   | { name: 'takes'; slug: string }
   | { name: 'settings' };
 
@@ -55,7 +55,7 @@ export function App() {
     <AppCtx.Provider value={{ settings, update, go: setRoute }}>
       {route.name === 'library' && <Library />}
       {route.name === 'edit' && <SongEdit slug={route.slug} />}
-      {route.name === 'stage' && <Stage slug={route.slug} />}
+      {route.name === 'stage' && <Stage key={route.slug} slug={route.slug} playlist={route.playlist} />}
       {route.name === 'takes' && <TakesView slug={route.slug} />}
       {route.name === 'settings' && <SettingsView />}
     </AppCtx.Provider>

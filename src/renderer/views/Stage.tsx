@@ -27,8 +27,19 @@ import { TakeDialog } from './TakeDialog';
 
 type Phase = 'stopped' | 'counting' | 'playing';
 
-export function Stage({ slug }: { slug: string }) {
+export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
   const { settings, update, go } = useApp();
+  // Playing a playlist: where this song is in it, and the songs before and after.
+  const [set, setSet] = useState<{ name: string; at: number; songs: { slug: string; title: string }[] } | null>(null);
+  useEffect(() => {
+    if (!playlist) { setSet(null); return; }
+    void Promise.all([api.listPlaylists(), api.listSongs()]).then(([pls, songs]) => {
+      const p = pls.find(x => x.id === playlist); if (!p) return;
+      const list = p.slugs.map(sl => songs.find(x => x.meta.slug === sl)).filter((x): x is NonNullable<typeof x> => !!x && x.hasSheet).map(x => ({ slug: x.meta.slug, title: x.meta.title }));
+      setSet({ name: p.name, at: list.findIndex(x => x.slug === slug), songs: list });
+    }).catch(() => undefined);
+  }, [playlist, slug]);
+  const goSong = (d: number) => { if (!set) return; const n = set.songs[set.at + d]; if (n) { metro.current?.stop(); go({ name: 'stage', slug: n.slug, playlist }); } };
   const [meta, setMeta] = useState<SongMeta | null>(null);
   const [cho, setCho] = useState('');
   const [error, setError] = useState('');
@@ -442,6 +453,11 @@ export function Stage({ slug }: { slug: string }) {
         <button onClick={() => { stop(); go({ name: 'edit', slug }); }} data-tip="Open in the song editor">✎ Edit song</button>
         {lockable && <button className={`lock ${unlocked ? 'open' : ''}`} onClick={() => setUnlocked(u => !u)} aria-pressed={!unlocked}
           data-tip={unlocked ? 'Editing on for this visit · click to lock' : `${meta.status[0].toUpperCase()}${meta.status.slice(1)}: locked so nothing moves by accident · click to unlock`}>{unlocked ? '🔓 Editing' : '🔒 Locked'}</button>}
+        {set && set.at >= 0 && <span className="set-nav" aria-label={`Playlist ${set.name}`}>
+          <button disabled={set.at === 0} onClick={() => goSong(-1)} aria-label="Previous song" data-tip={set.songs[set.at - 1] ? `Previous: ${set.songs[set.at - 1].title}` : 'First song'}>⏮</button>
+          <span className="set-pos">♫ {set.name} · {set.at + 1}/{set.songs.length}</span>
+          <button disabled={set.at >= set.songs.length - 1} onClick={() => goSong(1)} aria-label="Next song" data-tip={set.songs[set.at + 1] ? `Next: ${set.songs[set.at + 1].title}` : 'Last song'}>⏭</button>
+        </span>}
         <div className="title"><strong>{meta.title}</strong> <span className="muted">{meta.artist}</span>
           <span className="muted small"> · {ts} · {meta.tuning !== 'E A D G B E' ? `${meta.tuning} · ` : ''}{meta.capo ? `capo ${meta.capo}` : 'no capo'}</span></div>
         {settings.liveTune && liveTune.off && <button className="tune-warn" onClick={() => setPanel('tuner')} data-panel-toggle role="status">⚠ Guitar ~{Math.abs(Math.round(liveTune.cents))}¢ {liveTune.cents < 0 ? 'flat' : 'sharp'} · tune</button>}
@@ -545,6 +561,9 @@ export function Stage({ slug }: { slug: string }) {
           <button className="small" onClick={() => { setPanel('rhythm'); setLearned(null); }}>Fine-tune</button>{' '}
           <button className="small" onClick={() => setLearned(null)}>OK</button>
         </div>}
+        {set && phase === 'stopped' && tl.total > 0 && beat >= Math.min(stopBeat(tl, 0), tl.total) - 0.01 && set.songs[set.at + 1] && (
+          <div className="next-song"><button className="primary" onClick={() => goSong(1)}>Next: {set.songs[set.at + 1].title} ⏭</button></div>
+        )}
         {phase === 'counting' && <div className="count-in" aria-live="assertive">{Math.max(1, Math.floor(countLead.current - countLeft) + 1)}</div>}
         {panel === 'tuner' && <div className="overlay-panel"><Tuner tuning={meta.tuning} onClose={() => setPanel('none')} live={!!settings.liveTune} onLive={on => void update({ liveTune: on })} liveState={liveTune} /></div>}
         {panel === 'checklist' && <div className="overlay-panel"><Checklist tuning={meta.tuning} onClose={() => setPanel('none')} /></div>}

@@ -56,7 +56,10 @@ const handlers: Api = {
     const isNew = !meta.slug;
     return store().saveSong(isNew ? { ...meta, slug: slugify(`${meta.title} ${meta.artist}`) } : meta, cho, isNew);
   },
-  async deleteSong(slug) { store().deleteSong(slug); forgetArtwork(settingsFile.read().dataDir, slug); },
+  async deleteSong(slug) {
+    const st = store(); st.deleteSong(slug); forgetArtwork(settingsFile.read().dataDir, slug);
+    const pls = st.listPlaylists(); if (pls.some(p => p.slugs.includes(slug))) st.savePlaylists(pls.map(p => ({ ...p, slugs: p.slugs.filter(x => x !== slug) })));
+  },
   async listTakes(slug) { return store().listTakes(slug); },
   async saveTakes(slug, takes: Take[]) { store().saveTakes(slug, takes); },
   async allTakesCsv() { return store().allTakesCsv(); },
@@ -95,6 +98,8 @@ const handlers: Api = {
   },
   async toggleFullscreen() { if (!win) return false; win.setFullScreen(!win.isFullScreen()); return !win.isFullScreen(); },
   async copyText(text) { clipboard.writeText(text); },
+  async listPlaylists() { return store().listPlaylists(); },
+  async savePlaylists(list) { return store().savePlaylists(list); },
   async findArtwork(slug) {
     const st = settingsFile.read();
     if (st.artwork === false) throw new Error('Pictures online are off in Settings.');
