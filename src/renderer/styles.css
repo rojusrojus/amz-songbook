@@ -421,3 +421,13 @@ button.stop-mark:hover { background: color-mix(in srgb, var(--bad) 18%, transpar
 .diagram-pick { display: grid; justify-items: center; gap: 4px; }
 .shape-step { display: flex; align-items: center; gap: 6px; }
 .shape-step button { min-height: 0; padding: 2px 8px; }
+
+/* card pictures: faint, behind the text */
+.song-card { position: relative; isolation: isolate; overflow: hidden; }
+.song-card.has-art::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--art) center / cover no-repeat; opacity: var(--art-opacity, .2); filter: saturate(.85);
+  -webkit-mask-image: linear-gradient(105deg, transparent 15%, #000 75%); mask-image: linear-gradient(105deg, transparent 15%, #000 75%); }
+.card-actions { align-items: center; }
+.art-ctl { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; opacity: .35; transition: opacity .15s; }
+.song-card:hover .art-ctl, .art-ctl:focus-within { opacity: 1; }
+.art-ctl button { min-height: 0; padding: 2px 7px; }
+.art-count { font-size: 11px; color: var(--dim); padding: 0 4px; white-space: nowrap; max-width: 130px; overflow: hidden; text-overflow: ellipsis; }

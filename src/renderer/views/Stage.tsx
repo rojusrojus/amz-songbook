@@ -546,7 +546,7 @@ export function Stage({ slug }: { slug: string }) {
           <button className="small" onClick={() => setLearned(null)}>OK</button>
         </div>}
         {phase === 'counting' && <div className="count-in" aria-live="assertive">{Math.max(1, Math.floor(countLead.current - countLeft) + 1)}</div>}
-        {panel === 'tuner' && <div className="overlay-panel"><Tuner tuning={meta.tuning} onClose={() => setPanel('none')} /></div>}
+        {panel === 'tuner' && <div className="overlay-panel"><Tuner tuning={meta.tuning} onClose={() => setPanel('none')} live={!!settings.liveTune} onLive={on => void update({ liveTune: on })} liveState={liveTune} /></div>}
         {panel === 'checklist' && <div className="overlay-panel"><Checklist tuning={meta.tuning} onClose={() => setPanel('none')} /></div>}
         {panel === 'row' && editRow && sheet.sections[editRow.s]?.rows[editRow.r] && editing && (
           <div className="overlay-panel wide">
@@ -595,9 +595,7 @@ export function Stage({ slug }: { slug: string }) {
           <span className="beats" aria-hidden="true">{Array.from({ length: bpb }, (_, b) => <i key={b} className={(phase === 'counting' ? Math.floor(((rawBeat() % bpb) + bpb) % bpb) === b : phase === 'playing' && Math.floor(((rawBeat() % bpb) + bpb) % bpb) === b) ? 'on' : ''} />)}</span>
           <span className="stepper" title="Tempo (↑/↓)"><button onClick={() => setBpm(meta.bpm - 1)} aria-label="Slower">−</button><output>{meta.bpm}<small> BPM</small></output><button onClick={() => setBpm(meta.bpm + 1)} aria-label="Faster">+</button></span>
           <button className="tap" onClick={tap} data-tip="Tap 4 or more times on the beat to set the tempo (T)">👆<span className="label"> Tap tempo</span></button>
-          <button className={panel === 'tuner' ? 'on' : ''} onClick={() => setPanel(p => (p === 'tuner' ? 'none' : 'tuner'))} data-panel-toggle aria-label="Tuner" data-tip="Guitar tuner for this song's tuning">🎸<span className="label"> Tuner</span></button>
-          <button className={`live-tune ${settings.liveTune ? 'on' : ''} ${liveTune.off ? 'warn' : ''}`} aria-pressed={!!settings.liveTune} onClick={() => void update({ liveTune: !settings.liveTune })} aria-label="Live tune check"
-            data-tip={settings.liveTune ? (liveTune.error ? `Live tune check: ${liveTune.error}` : 'Live tune check on: listens and warns when the guitar drifts more than 15¢') : 'Live tune check off: turn on to be warned when the guitar is out of tune'}>{liveTune.off ? '⚠' : '〰'}<span className="label"> Live tune {settings.liveTune ? 'on' : 'off'}</span></button>
+          <button className={panel === 'tuner' ? 'on' : ''} onClick={() => setPanel(p => (p === 'tuner' ? 'none' : 'tuner'))} data-panel-toggle aria-label="Tuner" data-tip={settings.liveTune ? 'Tuner · live tune check is on' : "Guitar tuner for this song's tuning"}>🎸<span className="label"> Tuner{settings.liveTune ? ' · live' : ''}</span></button>
           <button className={settings.click ? 'on' : ''} onClick={toggleClick} aria-pressed={settings.click} title="Metronome (M)">{settings.click ? '🔊' : '🔇'}<span className="label"> Metronome</span></button>
           {take ? <>
             <button className="rec on" onClick={endTake} data-tip="End the take and rate it">●<span className="label"> End take</span></button>

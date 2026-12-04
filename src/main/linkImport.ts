@@ -56,6 +56,8 @@ export async function searchChords(query: string, want?: { title: string; artist
   const res = await fetch(`https://www.ultimate-guitar.com/search.php?search_type=title&value=${encodeURIComponent(q)}`, {
     headers: { 'user-agent': 'Mozilla/5.0 (Macintosh) AMZ-Songbook/1.0', accept: 'text/html' }, signal: AbortSignal.timeout(15000),
   });
+  // The site answers 404 when nothing matches: that is an empty result, not an error.
+  if (res.status === 404) return [];
   if (!res.ok) throw new Error(`The search answered ${res.status}. Use the Ultimate Guitar ↗ button and paste instead.`);
   const found = parseSearch(await res.text());
   if (!want) return found;

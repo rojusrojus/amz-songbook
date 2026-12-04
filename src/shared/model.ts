@@ -56,6 +56,11 @@ export interface Take {
   note: string;
 }
 
+/** A picture for a song's card: album artwork or an artist / song photo found online. */
+export interface ArtCandidate { source: 'album' | 'artist' | 'song'; url: string; credit: string }
+/** What was chosen for a song (stored in <data>/art/<slug>.json); none = no picture, don't look again. */
+export type ArtChoice = (ArtCandidate & { type?: string; index?: number; of?: number; none?: undefined }) | { none: true; source?: undefined; url?: undefined; credit?: undefined; type?: undefined; index?: undefined; of?: undefined };
+
 export interface SongSummary { meta: SongMeta; takes: number; best: Take | null; hasSheet: boolean }
 
 export interface ChecklistItem { id: string; text: string; done: boolean }
@@ -78,6 +83,12 @@ export interface Settings {
   liveTune?: boolean;
   /** Keep a local usage log (usage-log.jsonl in the data folder) so the app can be improved from how it is used. */
   usageLog?: boolean;
+  /** Look up card pictures online (album artwork, artist photos) from the title and artist. */
+  artwork?: boolean;
+  /** Show the pictures behind the library cards. */
+  showArt?: boolean;
+  /** How strongly the card pictures show (alpha, 0.05–0.7). */
+  artOpacity?: number;
   linkImport: boolean;
   share: boolean;
   sharePort: number;

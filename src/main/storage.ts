@@ -10,7 +10,7 @@ export const defaultDataDir = () => process.env.AMZ_DATA_DIR || join(homedir(), 
 export function defaultSettings(): Settings {
   return {
     dataDir: defaultDataDir(), theme: 'dark', fontSize: 64, stageMode: 'scroll', pageLines: 2, showChords: true, showDiagrams: true,
-    countIn: true, click: true, clickVolume: 0.6, flash: true, fill: true, lyricsLead: 200, autoTake: false, liveTune: false, usageLog: true, linkImport: false, share: false, sharePort: 4747,
+    countIn: true, click: true, clickVolume: 0.6, flash: true, fill: true, lyricsLead: 200, autoTake: false, liveTune: false, usageLog: true, artwork: true, linkImport: false, share: false, sharePort: 4747,
     checklist: DEFAULT_CHECKLIST.map((text, i) => ({ id: `c${i}`, text, done: false })), checklistSession: '',
   };
 }
