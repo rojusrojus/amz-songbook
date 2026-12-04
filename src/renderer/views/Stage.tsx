@@ -267,6 +267,7 @@ export function Stage({ slug }: { slug: string }) {
       else if (k === '+' || k === '=') transpose(1);
       else if (k === '-' || k === '_') transpose(-1);
       else if (k === 'Escape') { stop(); setControls(true); return; }
+      else if ((k === 't' || k === 'T') && !e.metaKey && !e.ctrlKey) tap();
       else return;
       e.preventDefault(); poke();
     };
@@ -557,7 +558,6 @@ export function Stage({ slug }: { slug: string }) {
           <div className="more-panel" role="group" aria-label="More controls">
             <label className="toggle" title="Rows move with the tempo; off: move them yourself with → / the pedal"><input type="checkbox" checked={auto} onChange={e => { setAuto(e.target.checked); stop(); }} /> Auto-scroll</label>
             <label className="toggle" title="Karaoke highlight across the active row"><input type="checkbox" checked={settings.fill} onChange={e => void update({ fill: e.target.checked })} /> Lyrics fill</label>
-            <button onClick={tap}>Tap tempo</button>
             <label className="trim" title="The lyrics, highlight and chord diagrams run this far ahead of the beat; the click stays on the beat">Lyrics ahead {settings.lyricsLead ?? 200} ms<input type="range" min={0} max={600} step={25} value={settings.lyricsLead ?? 200} onChange={e => void update({ lyricsLead: Number(e.target.value) })} aria-label="Lyrics ahead (ms)" /></label>
             <button className={settings.flash ? 'on' : ''} aria-pressed={settings.flash} onClick={() => void update({ flash: !settings.flash })}>Beat flash</button>
             {settings.click && <label className="trim" title="Metronome volume">Vol<input type="range" min={0.05} max={1} step={0.05} value={settings.clickVolume ?? 0.6} onChange={e => void update({ clickVolume: Number(e.target.value) })} aria-label="Metronome volume" /></label>}
@@ -580,6 +580,7 @@ export function Stage({ slug }: { slug: string }) {
           <button onClick={() => goGroup(pos.group + 1)} aria-label="Next line">▶▏</button>
           <span className="beats" aria-hidden="true">{Array.from({ length: bpb }, (_, b) => <i key={b} className={(phase === 'counting' ? Math.floor(((rawBeat() % bpb) + bpb) % bpb) === b : phase === 'playing' && Math.floor(((rawBeat() % bpb) + bpb) % bpb) === b) ? 'on' : ''} />)}</span>
           <span className="stepper" title="Tempo (↑/↓)"><button onClick={() => setBpm(meta.bpm - 1)} aria-label="Slower">−</button><output>{meta.bpm}<small> BPM</small></output><button onClick={() => setBpm(meta.bpm + 1)} aria-label="Faster">+</button></span>
+          <button className="tap" onClick={tap} data-tip="Tap 4 or more times on the beat to set the tempo (T)">👆<span className="label"> Tap tempo</span></button>
           <button className={settings.click ? 'on' : ''} onClick={toggleClick} aria-pressed={settings.click} title="Metronome (M)">{settings.click ? '🔊' : '🔇'}<span className="label"> Metronome</span></button>
           {take ? <button className="rec on" onClick={endTake}>●<span className="label"> End take</span></button> : <button className="rec" onClick={startTake} aria-label="New take">●<span className="label"> New take</span></button>}
           {phase === 'stopped' && (hist.current.canUndo || hist.current.canRedo) && <>

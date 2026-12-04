@@ -355,7 +355,10 @@ assert.match(ugBefore, /\[Verse\]/);
 await ugBox.fill(ugBefore.replace('made up words', 'sung up words')); // same length: the chords stay over the same words
 await page.locator('.preview').getByText('sung').waitFor();
 await page.getByRole('tab', { name: 'Bar notation' }).click();
-const barsNow = await page.getByLabel('ChordPro sheet').inputValue();
+let barsNow = '';
+const barsWant = /\| \[G@2\]sung up words \| \[C\]hold this \| - \|\n\| \[Bm7\]brand new made \| up \[D@3\]row \|/;
+for (let t0 = Date.now(); Date.now() - t0 < 3000; await page.waitForTimeout(100)) { barsNow = await page.getByLabel('ChordPro sheet').inputValue(); if (barsWant.test(barsNow)) break; }
+if (!barsWant.test(barsNow)) console.log('bar notation was:\n' + barsNow);
 assert.match(barsNow, /\| \[G@2\]sung up words \| \[C\]hold this \| - \|\n\| \[Bm7\]brand new made \| up \[D@3\]row \|/, 'words changed, chord beat and rest kept, next row untouched');
 await page.getByRole('tab', { name: 'Ultimate Guitar' }).click();
 await page.getByRole('button', { name: 'Copy for Ultimate Guitar' }).click();

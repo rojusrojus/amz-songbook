@@ -28,7 +28,10 @@ export function RowEditor({ sheet, at, bpb, songChords, transpose, simplify, onC
   const focusText = useRef(false);
   const textRef = useRef<HTMLInputElement>(null);
   useEffect(() => { if (focusText.current) { focusText.current = false; textRef.current?.focus(); } }, [at.s, at.r]);
-  useEffect(() => { if (row) setText(asText(row)); }, [row, bpb]);
+  // Typed but not applied yet: only then does leaving the field apply it (never a stale copy of a row changed elsewhere).
+  const dirty = useRef(false);
+  useEffect(() => { if (row) { setText(asText(row)); dirty.current = false; } }, [row, bpb]);
+  const applyText = () => { if (dirty.current && text.trim() && text !== asText(row)) { dirty.current = false; onChange(replaceRow(sheet, at, text, bpb)); } };
   if (!row) return null;
   const show = (c: string) => displayChord(c, transpose, simplify);
   // A new row starts with 2 empty bars; the cursor goes to its text so the words can be typed right away.
@@ -61,10 +64,10 @@ export function RowEditor({ sheet, at, bpb, songChords, transpose, simplify, onC
       </div>
 
       <label className="re-text">Words and chords (bar notation)
-        <input ref={textRef} className="mono" value={text} onChange={e => setText(e.target.value)} spellCheck={false}
+        <input ref={textRef} className="mono" value={text} onChange={e => { setText(e.target.value); dirty.current = true; }} spellCheck={false}
           placeholder="| words of the first bar | more words |"
-          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (text.trim()) onChange(replaceRow(sheet, at, text, bpb)); } }}
-          onBlur={() => { if (text.trim() && text !== asText(row)) onChange(replaceRow(sheet, at, text, bpb)); }} aria-label="Row in bar notation" />
+          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); dirty.current = true; applyText(); } }}
+          onBlur={applyText} aria-label="Row in bar notation" />
         <small className="muted"><code>|</code> bar line · <code>[G]</code> chord · <code>[D@3]</code> on beat 3 · <code>-</code> rest · Enter applies</small>
       </label>
 
