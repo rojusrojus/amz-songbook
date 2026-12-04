@@ -1,6 +1,6 @@
 // Playback on bars: where every bar falls in time (repeats expanded), which bar is playing at a beat,
 // the chord events, and the karaoke fill per bar. Everything is in beats.
-import { barBeats, isBeforeStart, isPlayed, type Bar, type BarSheet, type Row } from './bars';
+import { asideMask, barBeats, isBeforeStart, isPlayed, type Bar, type BarSheet, type Row } from './bars';
 import type { TimeSignature } from './model';
 import { beatsPerBar } from './timing';
 
@@ -82,11 +82,16 @@ export function chordsAround(tl: BarTimeline, beat: number): { current?: string;
  * Each chord is an anchor: its syllable is reached exactly on its beat. The last words fill until the bar ends.
  */
 export function barFill(bar: Bar, beat: number, beats: number): number {
-  const len = bar.lyric.length;
-  if (!len) return beat > 0 ? 1 : 0;
+  // Text in (brackets) is not sung: the fill runs over the sung characters only and passes asides at once.
+  const all = bar.lyric.length;
+  const aside = asideMask(bar.lyric);
+  const sungBefore: number[] = [0];
+  for (let i = 0; i < all; i++) sungBefore.push(sungBefore[i] + (aside[i] ? 0 : 1));
+  const len = sungBefore[all];
+  if (!all || !len) return beat > 0 ? 1 : 0;
   const pts: [number, number][] = [[0, 0]];
   for (const c of [...bar.chords].sort((a, b) => a.beat - b.beat)) {
-    const at = Math.max(pts[pts.length - 1][1], Math.min(c.at, len));
+    const at = Math.max(pts[pts.length - 1][1], Math.min(sungBefore[Math.min(c.at, all)], len));
     const b = Math.max(pts[pts.length - 1][0], Math.min(c.beat, beats));
     pts.push([b, at]);
   }
@@ -96,7 +101,19 @@ export function barFill(bar: Bar, beat: number, beats: number): number {
   for (let k = 0; k < pts.length; k++) if (pts[k][0] <= x) i = k; // the last anchor at or before x
   if (i === pts.length - 1) return 1;
   const [b0, c0] = pts[i]; const [b1, c1] = pts[i + 1];
-  return (c0 + ((x - b0) / (b1 - b0)) * (c1 - c0)) / len;
+  const sung = c0 + ((x - b0) / (b1 - b0)) * (c1 - c0);
+  if (len === all) return sung / all;
+  // Back to characters: the fill sits inside the sung character it has reached; a finished character carries on over
+  // any aside right after it.
+  if (sung <= 0) return 0;
+  let count = 0;
+  for (let k = 0; k < all; k++) {
+    if (aside[k]) continue;
+    if (sung - count < 1 - 1e-9) return (k + (sung - count)) / all;
+    count++;
+    if (count >= sung - 1e-9) { let j = k + 1; while (j < all && aside[j]) j++; return j / all; }
+  }
+  return 1;
 }
 
 /** Fill of every bar of the playing row at a position: sung bars full, the current bar partly, later bars empty. */

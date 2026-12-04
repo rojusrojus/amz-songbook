@@ -26,7 +26,17 @@ export const barBeats = (bar: Bar, bpb: number) => bar.beats ?? bpb;
 export const isInstrumental = (row: Row) => !row.bars.some(b => b.lyric.trim()) && !row.pickup?.text.trim();
 /** A tab with no chords is shown but not played (no time) unless marked to play; any row or section can be skipped. */
 export const isTabOnly = (row: Row) => !!row.tab && isInstrumental(row) && !row.bars.some(b => b.chords.length);
-export const isPlayed = (row: Row, section?: SongSection) => section?.play !== false && (row.play ?? !isTabOnly(row));
+/** Which characters of a text are in (brackets): asides, instructions, backing vocals — not sung on the beat. */
+export function asideMask(text: string): boolean[] {
+  let depth = 0;
+  return [...text].map(ch => { if (ch === '(') { depth++; return true; } if (ch === ')') { const was = depth > 0; depth = Math.max(0, depth - 1); return was; } return depth > 0; });
+}
+const sungText = (t: string) => { const m = asideMask(t); return [...t].filter((_, i) => !m[i]).join(''); };
+/** A row whose words are all in (brackets) and that has no chords, e.g. "(let it ring)": shown, not played. */
+export const isAside = (row: Row) => !row.bars.some(b => b.chords.length) && !row.pickup?.chords.length
+  && [row.pickup?.text ?? '', ...row.bars.map(b => b.lyric)].some(t => t.includes('('))
+  && ![row.pickup?.text ?? '', ...row.bars.map(b => b.lyric)].some(t => /[\p{L}\p{N}]/u.test(sungText(t)));
+export const isPlayed = (row: Row, section?: SongSection) => section?.play !== false && (row.play ?? !(isTabOnly(row) || isAside(row)));
 const NC = /^(N\.?C\.?)$/i;
 
 /** Default beat of the k-th of n chords in a bar: spread evenly, on whole beats where possible. */
@@ -226,7 +236,7 @@ export function serializeBarSheet(sheet: BarSheet, ts: TimeSignature = '4/4'): s
       for (const n of r.notesBefore ?? []) out.push(`{comment: ${n}}`);
       if (r.start) out.push('{x_start}');
       if (r.stop) out.push('{x_stop}');
-      if (r.play === false) out.push('{x_skip}'); else if (r.play === true && isTabOnly(r)) out.push('{x_play}');
+      if (r.play === false) out.push('{x_skip}'); else if (r.play === true && (isTabOnly(r) || isAside(r))) out.push('{x_play}');
       if (r.tab) out.push('{start_of_tab}', ...r.tab, '{end_of_tab}');
       out.push(rowText(r, bpb));
     }
@@ -337,7 +347,7 @@ export function barChordsUsed(sheet: BarSheet): string[] {
 
 /** The same song with every tab row played (the old timing): used to check a conversion lost nothing. */
 export function withTabsPlayed(sheet: BarSheet): BarSheet {
-  return { ...sheet, sections: sheet.sections.map(s => ({ ...s, rows: s.rows.map(r => (isTabOnly(r) && r.play === undefined ? { ...r, play: true } : r)) })) };
+  return { ...sheet, sections: sheet.sections.map(s => ({ ...s, rows: s.rows.map(r => ((isTabOnly(r) || isAside(r)) && r.play === undefined ? { ...r, play: true } : r)) })) };
 }
 
 /** Where the song begins (the row with the start marker), as section and row; null = the top. */

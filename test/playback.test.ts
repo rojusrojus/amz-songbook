@@ -177,3 +177,29 @@ describe('start marker', async () => {
     expect(stopBeat(t, 0)).toBe(12);
   });
 });
+
+describe('text in (brackets) is not sung', async () => {
+  const { isPlayed, parseBarSheet: parse, serializeBarSheet: ser } = await import('../src/shared/bars');
+  it('a row that is all (brackets) and has no chords takes no time; marking it to play keeps it', async () => {
+    const sh = parse('{x_bars: 1}\n| [G]one | [C]two |\n| (let it ring, slower) |\n| [D]three |\n');
+    expect(isPlayed(sh.sections[0].rows[1])).toBe(false);
+    expect(buildBarTimeline(sh, '4/4').total).toBe(12);
+    const { setRowPlay } = await import('../src/shared/rhythmOps');
+    const on = setRowPlay(sh, { s: 0, r: 1 }, true);
+    expect(ser(on)).toContain('{x_play}');
+    expect(buildBarTimeline(parse(ser(on)), '4/4').total).toBe(16);
+  });
+  it('a row with chords and (brackets) still plays', () => {
+    const sh = parse('{x_bars: 1}\n| [Am](hum) | [G] |\n');
+    expect(buildBarTimeline(sh, '4/4').total).toBe(8);
+  });
+  it('the fill skips (asides) inside a sung line', () => {
+    const bar = { lyric: 'ab (ooh) cd', chords: [] };
+    // 6 sung characters: "ab " + " cd" over 4 beats
+    expect(barFill(bar, 0, 4)).toBe(0);
+    const f = barFill(bar, (3 / 6) * 4, 4) * bar.lyric.length; // "ab " sung → straight past "(ooh)"
+    expect(f).toBe(8);
+    expect(barFill(bar, 4, 4)).toBe(1);
+    expect(barFill({ lyric: 'plain words', chords: [] }, 2, 4)).toBeCloseTo(0.5);
+  });
+});
