@@ -80,6 +80,31 @@ await page.getByRole('button', { name: /Pictures on/ }).click();
 assert.equal(await page.getByLabel('Picture strength').count(), 0, 'pictures off hides the slider');
 await page.getByRole('button', { name: /Pictures off/ }).click();
 console.log('✓ card pictures: on/off and strength saved (online lookup off in tests)');
+// Playlists: create one, add two songs from their cards, reorder, play the set, go to the next song.
+await page.getByRole('button', { name: '+ New playlist' }).click();
+await page.getByLabel('Playlist name').fill('Friday set');
+await page.keyboard.press('Enter');
+await page.getByRole('button', { name: /♫ Friday set/ }).waitFor();
+for (const t of ['River Lights', 'Held Test']) {
+  await page.getByRole('button', { name: 'All songs' }).click();
+  await page.getByLabel(new RegExp(`Playlists for ${t}`)).click();
+  await page.getByRole('group', { name: 'Playlists' }).getByLabel('Friday set').check();
+  await page.keyboard.press('Escape');
+}
+await page.getByRole('button', { name: /♫ Friday set/ }).click();
+assert.deepEqual(await page.locator('.song-card h2').allInnerTexts(), ['River Lights (AMZ demo)', 'Held Test']);
+await page.getByRole('button', { name: 'Move Held Test up' }).click();
+await page.waitForTimeout(300);
+assert.deepEqual(await page.locator('.song-card h2').allInnerTexts(), ['Held Test', 'River Lights (AMZ demo)']);
+assert.match(readFileSync(join(data, 'playlists.json'), 'utf8'), /"held-test",\s*"river-lights/);
+await page.getByRole('button', { name: '▶ Play set' }).click();
+await page.getByText(/Friday set · 1\/2/).waitFor();
+await page.getByRole('button', { name: 'Next song' }).click();
+await page.getByText(/Friday set · 2\/2/).waitFor();
+assert.match(await page.locator('.stage-top .title').innerText(), /River Lights/);
+await page.getByRole('button', { name: '← Library' }).click();
+await page.getByRole('button', { name: 'All songs' }).click();
+console.log('✓ playlists: created, songs added from the cards, reordered, played as a set (next song)');
 await page.locator('.song-card', { hasText: 'River Lights' }).getByRole('button', { name: '▶ Stage' }).click();
 const current = () => page.locator('.stage-line.current').innerText();
 await page.waitForTimeout(400); // the stage loads the song, then listens for keys

@@ -61,6 +61,9 @@ export interface ArtCandidate { source: 'album' | 'artist' | 'song'; url: string
 /** What was chosen for a song (stored in <data>/art/<slug>.json); none = no picture, don't look again. */
 export type ArtChoice = (ArtCandidate & { type?: string; index?: number; of?: number; none?: undefined }) | { none: true; source?: undefined; url?: undefined; credit?: undefined; type?: undefined; index?: undefined; of?: undefined };
 
+/** A set of songs in a chosen order (a setlist, a session, a collection). */
+export interface Playlist { id: string; name: string; slugs: string[] }
+
 export interface SongSummary { meta: SongMeta; takes: number; best: Take | null; hasSheet: boolean }
 
 export interface ChecklistItem { id: string; text: string; done: boolean }

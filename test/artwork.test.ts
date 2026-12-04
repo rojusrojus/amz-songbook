@@ -45,3 +45,13 @@ describe('chord search with no results', () => {
     await expect(searchChords('creep')).rejects.toThrow(/503/);
   });
 });
+
+describe('playlists', () => {
+  it('saved next to the songs, cleaned (no duplicates, no bad slugs), read back', async () => {
+    const { Store } = await import('../src/main/storage');
+    const st = new Store(mkdtempSync(join(tmpdir(), 'amz-pl-')));
+    expect(st.listPlaylists()).toEqual([]);
+    st.savePlaylists([{ id: 'pl-1', name: '  Friday set ', slugs: ['creep-radiohead', 'creep-radiohead', '../etc', 'fast-car'] }]);
+    expect(st.listPlaylists()).toEqual([{ id: 'pl-1', name: 'Friday set', slugs: ['creep-radiohead', 'fast-car'] }]);
+  });
+});

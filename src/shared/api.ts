@@ -1,4 +1,4 @@
-import type { ArtCandidate, ArtChoice, Settings, SongMeta, SongSummary, Take } from './model';
+import type { ArtCandidate, ArtChoice, Playlist, Settings, SongMeta, SongSummary, Take } from './model';
 
 export interface UsageEvent { t: string; kind: 'click' | 'change' | 'key' | 'view' | 'error' | 'session'; what: string; view?: string; song?: string; ms?: number }
 export interface ShareInfo { on: boolean; urls: string[]; qr: string | null; error?: string }
@@ -18,6 +18,8 @@ export interface Api {
   fetchLink(url: string): Promise<string>;
   /** Local usage log (controls used, views, errors; never lyrics), appended to usage-log.jsonl in the data folder. */
   logEvents(events: UsageEvent[]): Promise<void>;
+  listPlaylists(): Promise<Playlist[]>;
+  savePlaylists(list: Playlist[]): Promise<Playlist[]>;
   /** Card pictures: candidates found online, choose one (downloaded) or none, and the saved one for a card. */
   findArtwork(slug: string): Promise<ArtCandidate[]>;
   chooseArtwork(slug: string, c: ArtCandidate | null, index?: number, of?: number): Promise<ArtChoice>;
@@ -35,5 +37,5 @@ export interface Api {
 
 export const REMOTE_METHODS: (keyof Api)[] = [
   'listSongs', 'getSong', 'saveSong', 'deleteSong', 'listTakes', 'saveTakes', 'allTakesCsv', 'getSettings', 'saveSettings', 'shareInfo',
-  'searchChords', 'fetchLink', 'logEvents', 'findArtwork', 'chooseArtwork', 'getArtwork', // so the iPad can find and import chords too (public sites only, see linkImport.ts)
+  'searchChords', 'fetchLink', 'logEvents', 'listPlaylists', 'savePlaylists', 'findArtwork', 'chooseArtwork', 'getArtwork', // so the iPad can find and import chords too (public sites only, see linkImport.ts)
 ];

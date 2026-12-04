@@ -431,3 +431,15 @@ button.stop-mark:hover { background: color-mix(in srgb, var(--bad) 18%, transpar
 .song-card:hover .art-ctl, .art-ctl:focus-within { opacity: 1; }
 .art-ctl button { min-height: 0; padding: 2px 7px; }
 .art-count { font-size: 11px; color: var(--dim); padding: 0 4px; white-space: nowrap; max-width: 130px; overflow: hidden; text-overflow: ellipsis; }
+
+/* playlists */
+.set-nav { display: inline-flex; align-items: center; gap: 4px; }
+.set-pos { font-size: 13px; color: var(--accent); white-space: nowrap; padding: 0 4px; }
+.next-song { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 6; }
+.next-song button { font-size: 18px; padding: 10px 22px; box-shadow: 0 8px 30px rgba(0,0,0,.4); }
+.pl-chip small { opacity: .7; margin-left: 4px; }
+.pl-name { min-height: 34px; border-radius: 999px; padding: 4px 12px; width: 180px; }
+.pl-wrap { position: relative; }
+.pl-menu { position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 10; display: grid; gap: 4px; min-width: 200px; padding: 10px 12px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+.pl-order { display: inline-flex; gap: 2px; }
+.pl-order button { min-height: 0; padding: 2px 8px; }

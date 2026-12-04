@@ -2,7 +2,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { DEFAULT_CHECKLIST, newMeta, type Settings, type SongMeta, type SongSummary, type Take } from '../shared/model';
+import { DEFAULT_CHECKLIST, newMeta, type Playlist, type Settings, type SongMeta, type SongSummary, type Take } from '../shared/model';
 import { bestTake, csvToTakes, takesToCsv } from '../shared/takes';
 
 export const defaultDataDir = () => process.env.AMZ_DATA_DIR || join(homedir(), 'AMZ-Songbook');
@@ -65,6 +65,18 @@ export class Store {
     writeAtomic(join(this.songsDir, `${slug}.json`), JSON.stringify(saved, null, 2) + '\n');
     if (cho !== null) writeAtomic(join(this.songsDir, `${slug}.cho`), cho);
     return saved;
+  }
+
+  /** Playlists live in one file next to the songs: <data>/playlists.json. */
+  listPlaylists(): Playlist[] {
+    const p = join(this.dir, 'playlists.json');
+    try { const v = JSON.parse(readFileSync(p, 'utf8')); return Array.isArray(v) ? v.filter(x => x && typeof x.id === 'string' && Array.isArray(x.slugs)) : []; } catch { return []; }
+  }
+  savePlaylists(list: Playlist[]): Playlist[] {
+    const clean = list.map(p => ({ id: String(p.id).slice(0, 40), name: String(p.name).trim().slice(0, 80) || 'Playlist', slugs: [...new Set(p.slugs.map(String))].filter(s => /^[\p{L}\p{N}-]+$/u.test(s)) }));
+    mkdirSync(this.dir, { recursive: true });
+    writeAtomic(join(this.dir, 'playlists.json'), JSON.stringify(clean, null, 2) + '\n');
+    return clean;
   }
 
   exists(slug: string) { return existsSync(join(this.songsDir, `${checkSlug(slug)}.json`)); }
