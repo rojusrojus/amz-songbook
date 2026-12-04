@@ -3,7 +3,11 @@ import { detectPitch, nearestString, noteOf, stringTargets, type StringTarget } 
 import { acquireMic, micAvailable, releaseMic } from './mic';
 
 /** Guitar tuner for the song's tuning: pluck one string; the needle shows how far off it is. */
-export function Tuner({ tuning, onClose }: { tuning: string; onClose: () => void }) {
+export function Tuner({ tuning, onClose, live, onLive, liveState }: {
+  tuning: string; onClose: () => void;
+  /** Live tune check: keeps listening while you play and warns when the guitar drifts. */
+  live: boolean; onLive: (on: boolean) => void; liveState: { cents: number; off: boolean; listening: boolean; error: string };
+}) {
   const targets = stringTargets(tuning);
   const [err, setErr] = useState('');
   const [read, setRead] = useState<{ note: string; target: StringTarget; cents: number; freq: number } | null>(null);
@@ -50,6 +54,11 @@ export function Tuner({ tuning, onClose }: { tuning: string; onClose: () => void
         </div>
         <p className="muted small">{read ? `Heard ${read.note} · ${read.freq.toFixed(1)} Hz` : 'Low string on the left. Green ✓ = tuned this time.'}</p>
       </>}
+      <label className="check live-check">
+        <input type="checkbox" checked={live} onChange={e => onLive(e.target.checked)} aria-label="Live tune check" />
+        <span>Live tune check: keep listening while I play and warn me when the guitar drifts more than 15¢
+          {live && <small className="muted"> · {liveState.error ? liveState.error : liveState.off ? `now ~${Math.abs(Math.round(liveState.cents))}¢ ${liveState.cents < 0 ? 'flat' : 'sharp'}` : liveState.listening ? 'listening' : 'starting…'}</small>}</span>
+      </label>
     </section>
   );
 }

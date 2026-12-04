@@ -11,7 +11,7 @@ const user = mkdtempSync(join(tmpdir(), 'amz-user-'));
 const shots = process.env.SHOTS || tmpdir();
 const env = { ...process.env, AMZ_DATA_DIR: data, AMZ_USER_DATA: user };
 // Its own share port, so a running copy of the app (sharing on 4747) doesn't get in the way.
-writeFileSync(join(user, 'settings.json'), JSON.stringify({ sharePort: 4799, lyricsLead: 0 })); // lead 0: rows are checked against the beat itself
+writeFileSync(join(user, 'settings.json'), JSON.stringify({ sharePort: 4799, lyricsLead: 0, artwork: false })); // lead 0: rows are checked against the beat itself
 
 const errors = [];
 
@@ -49,7 +49,7 @@ await page.getByRole('button', { name: 'Convert to ChordPro' }).click();
 await page.getByText(/Imported 4 sections/).waitFor();
 assert.equal(await page.getByLabel('Tuning, low to high').inputValue(), 'D A D F# B E');
 await page.getByRole('button', { name: 'Save', exact: true }).click();
-await page.getByText('Saved “Paper Lanterns”.').waitFor();
+await page.getByText('Saved “Paper Lanterns”.').waitFor({ timeout: 8000 }).catch(async e => { await page.screenshot({ path: join(shots, 'amz-fail.png') }); console.log('ERRORS:', await page.locator('.error, [role=alert]').allInnerTexts()); throw e; });
 assert.ok(existsSync(join(data, 'songs/paper-lanterns-the-test-band.cho')), 'cho saved');
 const saved = readFileSync(join(data, 'songs/paper-lanterns-the-test-band.cho'), 'utf8');
 assert.match(saved, /\{x_bars: 1\}/);
@@ -73,6 +73,13 @@ await page.getByLabel('Sort by').selectOption('status');
 await page.getByLabel('Status of Held Test').selectOption('learning');
 await page.waitForTimeout(300);
 console.log('✓ library: status from the card, filter + sort');
+await page.getByLabel('Picture strength').fill('0.4');
+await page.waitForTimeout(300);
+assert.match(readFileSync(join(user, 'settings.json'), 'utf8'), /"artOpacity": ?0\.4/);
+await page.getByRole('button', { name: /Pictures on/ }).click();
+assert.equal(await page.getByLabel('Picture strength').count(), 0, 'pictures off hides the slider');
+await page.getByRole('button', { name: /Pictures off/ }).click();
+console.log('✓ card pictures: on/off and strength saved (online lookup off in tests)');
 await page.locator('.song-card', { hasText: 'River Lights' }).getByRole('button', { name: '▶ Stage' }).click();
 const current = () => page.locator('.stage-line.current').innerText();
 await page.waitForTimeout(400); // the stage loads the song, then listens for keys
@@ -111,7 +118,10 @@ await page.keyboard.press('Space');
 await page.locator('.count-in').waitFor();
 await page.waitForTimeout(5200); // 1 bar count-in at 72 BPM ≈ 3.3 s, then into the song
 assert.ok(await page.locator('.lyr-fill, .square.now, .bar.now').count() > 0, 'karaoke fill or the playing bar drawn');
-assert.ok(await page.locator('.stage-line.current .beat-dots i.on').count() === 1, 'beat indicator in the current bar');
+let dots = 0;
+for (let t0 = Date.now(); Date.now() - t0 < 1500 && dots !== 1; await page.waitForTimeout(50)) dots = await page.locator('.stage-line.current .beat-dots i.on').count();
+if (dots !== 1) console.log('DOTS DEBUG', dots, await page.evaluate(() => ({ cur: document.querySelectorAll('.stage-line.current').length, now: document.querySelectorAll('.bar.now, .square.now').length, dotsAll: document.querySelectorAll('.beat-dots').length, on: document.querySelectorAll('.beat-dots i.on').length, curCls: document.querySelector('.stage-line.current')?.className, nowRow: document.querySelector('.bar.now, .square.now')?.closest('.stage-line')?.className, playing: !!document.querySelector('[aria-label=Pause]') })));
+assert.equal(dots, 1, 'beat indicator in the current bar');
 await page.locator('.chord-panel svg').first().waitFor();
 await page.screenshot({ path: join(shots, 'amz-stage-scroll.png') });
 await page.keyboard.press('Space');
@@ -170,11 +180,12 @@ await page.getByRole('region', { name: 'Tuner' }).waitFor();
 await page.waitForTimeout(800);
 assert.equal(await page.locator('.tuner .error').count(), 0, 'microphone opened');
 assert.equal(await page.locator('.tuner-string').count(), 6);
-await page.getByRole('button', { name: 'Close tuner' }).click();
-await page.getByRole('button', { name: 'Live tune check' }).click();
+await page.getByLabel('Live tune check').check();
 await page.waitForTimeout(400);
 assert.match(readFileSync(join(user, 'settings.json'), 'utf8'), /"liveTune": ?true/, 'live tune check saved');
-await page.getByRole('button', { name: 'Live tune check' }).click();
+await page.getByLabel('Live tune check').uncheck();
+await page.getByRole('button', { name: 'Close tuner' }).click();
+assert.equal(await page.getByRole('button', { name: 'Live tune check' }).count(), 0, 'not in the footer');
 console.log('✓ tuner opens on the microphone; live tune check toggles');
 
 // How Low diagram is for D A D F# B E

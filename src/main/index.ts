@@ -2,6 +2,7 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, powerSaveBlocker, scree
 import { appendFileSync, existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Api, UsageEvent } from '../shared/api';
+import { artworkData, chooseArtwork, findArtwork, forgetArtwork, readChoice } from './artwork';
 import { slugify, type Settings, type SongMeta, type Take } from '../shared/model';
 import { fetchSheet, searchChords } from './linkImport';
 import { migrateSongs } from './migrate';
@@ -55,7 +56,7 @@ const handlers: Api = {
     const isNew = !meta.slug;
     return store().saveSong(isNew ? { ...meta, slug: slugify(`${meta.title} ${meta.artist}`) } : meta, cho, isNew);
   },
-  async deleteSong(slug) { store().deleteSong(slug); },
+  async deleteSong(slug) { store().deleteSong(slug); forgetArtwork(settingsFile.read().dataDir, slug); },
   async listTakes(slug) { return store().listTakes(slug); },
   async saveTakes(slug, takes: Take[]) { store().saveTakes(slug, takes); },
   async allTakesCsv() { return store().allTakesCsv(); },
@@ -94,6 +95,19 @@ const handlers: Api = {
   },
   async toggleFullscreen() { if (!win) return false; win.setFullScreen(!win.isFullScreen()); return !win.isFullScreen(); },
   async copyText(text) { clipboard.writeText(text); },
+  async findArtwork(slug) {
+    const st = settingsFile.read();
+    if (st.artwork === false) throw new Error('Pictures online are off in Settings.');
+    const m = store().readMeta(slug);
+    return findArtwork(m.title, m.artist);
+  },
+  async chooseArtwork(slug, c, index = 0, of = 0) { store().readMeta(slug); return chooseArtwork(settingsFile.read().dataDir, slug, c, index, of); },
+  async getArtwork(slug) {
+    const dir = settingsFile.read().dataDir;
+    const ch = readChoice(dir, slug);
+    if (ch?.none) return { none: true as const };
+    return artworkData(dir, slug);
+  },
   async logEvents(events: UsageEvent[]) {
     const st = settingsFile.read();
     if (st.usageLog === false || !Array.isArray(events) || !events.length) return;
