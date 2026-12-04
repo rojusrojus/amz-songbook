@@ -393,3 +393,8 @@ button.stop-mark:hover { background: color-mix(in srgb, var(--bad) 18%, transpar
 /* Ultimate Guitar check */
 .ug-issues { margin: .4em 0; padding-left: 1.1em; color: var(--keeper); }
 .ug-issues li { margin: .15em 0; }
+
+/* transport: |<<  <  play  >  >>| */
+.transport { display: inline-flex; align-items: center; gap: 4px; }
+.transport .t-icon { display: block; }
+.rec.armed { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 60%, transparent); }

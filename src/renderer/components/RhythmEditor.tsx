@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { useClickAway } from '../useClickAway';
 import { barBeats, type BarSheet } from '../../shared/bars';
 import { displayChord } from '../../shared/chords';
 import { ChordInput } from './ChordInput';
@@ -29,6 +30,8 @@ export function RhythmEditor({ sheet, at, bpb, transpose, simplify, onChange, on
   const [over, setOver] = useState<{ bar: number; beat: number } | null>(null);
   const [instrFrom, setInstrFrom] = useState<string>('');
   const lyricDrag = useRef<{ bar: number; x: number } | null>(null);
+  const panelRef = useRef<HTMLElement>(null);
+  useClickAway(panelRef, () => onClose?.());
   if (!row) return null;
   const show = (c: string) => displayChord(c, transpose, simplify);
 
@@ -40,7 +43,7 @@ export function RhythmEditor({ sheet, at, bpb, transpose, simplify, onChange, on
   const askChord = (bar: number, beat: number) => setAdding({ bar, beat });
 
   return (
-    <section className="rhythm" aria-label="Rhythm editor">
+    <section ref={panelRef} className="rhythm" aria-label="Rhythm editor">
       <header className="row between">
         <strong>Rhythm · {section.name || 'Part'} · row {at.r + 1}</strong>
         <div className="row">

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useClickAway } from '../useClickAway';
 import { isPlayed, rowText, type BarSheet } from '../../shared/bars';
 import { displayChord } from '../../shared/chords';
 import { ChordInput } from './ChordInput';
@@ -37,6 +38,8 @@ export function RowEditor({ sheet, at, bpb, songChords, transpose, simplify, onC
     setShownFor({ s: at.s, r: at.r, row }); setText(asText(row)); dirty.current = false;
   }
   const applyText = () => { if (dirty.current && text.trim() && text !== asText(row)) { dirty.current = false; onChange(replaceRow(sheet, at, text, bpb)); } };
+  const panelRef = useRef<HTMLElement>(null);
+  useClickAway(panelRef, onClose);
   if (!row) return null;
   const show = (c: string) => displayChord(c, transpose, simplify);
   // A new row starts with 2 empty bars; the cursor goes to its text so the words can be typed right away.
@@ -46,7 +49,7 @@ export function RowEditor({ sheet, at, bpb, songChords, transpose, simplify, onC
   };
 
   return (
-    <section className="row-editor" aria-label="Row editor">
+    <section ref={panelRef} className="row-editor" aria-label="Row editor">
       <header className="row between">
         <strong>Row {at.r + 1} · {section.name || 'Part'}</strong>
         <div className="row">

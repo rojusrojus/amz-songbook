@@ -146,7 +146,15 @@ await page.getByRole('button', { name: 'Scroll mode' }).click();
 console.log('✓ page mode');
 
 // A take, rated Keeper
-await page.getByRole('button', { name: 'New take' }).click();
+await page.getByRole('button', { name: 'Rec takes' }).click(); // armed: Play from the top starts a take
+await page.keyboard.press('r');
+await page.getByRole('button', { name: 'Play', exact: true }).click();
+await page.getByRole('button', { name: 'Discard take' }).waitFor();
+await page.getByRole('button', { name: 'Discard take' }).click(); // thrown away, not logged
+await page.getByRole('button', { name: 'Pause' }).click();
+await page.keyboard.press('r');
+await page.getByRole('button', { name: 'Play', exact: true }).click();
+await page.getByRole('button', { name: 'Pause' }).click();
 await page.waitForTimeout(1200);
 await page.getByRole('button', { name: '● End take' }).click();
 await page.getByPlaceholder('bridge rushed, dog barked…').fill('smoke test, "quoted", ok');
@@ -154,6 +162,8 @@ await page.getByRole('button', { name: '★ Keeper' }).click();
 const csv = readFileSync(join(data, 'takes/river-lights-amz-demo-amz-demo.csv'), 'utf8');
 assert.match(csv, /^take,start,duration,spot,rating,note\n1,\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d,0:0[12],fireplace room,keeper,"smoke test, ""quoted"", ok"\n$/);
 console.log('✓ take saved:', csv.trim().split('\n')[1]);
+await page.getByRole('button', { name: 'Rec takes' }).click(); // off again for the rest
+console.log('✓ Rec takes: Play from the top starts a take; Discard throws it away');
 
 // How Low diagram is for D A D F# B E
 await page.getByRole('button', { name: '← Library' }).click();
@@ -352,6 +362,8 @@ await page.locator('.re-preview .chunk', { hasText: 'row' }).locator('.lyr').cli
 await page.getByRole('button', { name: 'Save', exact: true }).click();
 await page.getByText('Saved “Held Test”.').waitFor();
 assert.match(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /\| brand new made \| up \[D[^\]]*\]row \|\n/, 'new row with a chord on "row"');
+assert.equal(await page.locator('.row-editor').count(), 0, 'clicking away (Save) closes the row editor');
+await page.getByRole('button', { name: 'Edit row 2' }).click();
 // Type a chord that is not in the song yet (no prompt dialogs in the Mac app)
 await page.locator('.re-chords').getByLabel('Type a chord').fill('Bm7');
 await page.locator('.re-chords').getByRole('button', { name: 'Add' }).click();

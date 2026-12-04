@@ -118,7 +118,7 @@ export function Stage({ slug }: { slug: string }) {
     }
     if (learn.current.on || !auto) return; // learning / manual (pedal) mode: the click keeps time, rows move by keys
     const end = Math.min(stopAt.current, tl.total);
-    if (b >= end) { setBeat(Math.max(0, end - 0.0001)); stop(); } else setBeat(b);
+    if (b >= end) { setBeat(Math.max(0, end - 0.0001)); stop(); if (takeRef.current && settingsRef.current.autoTake) endTake(); } else setBeat(b);
   });
   useEffect(() => () => metro.current?.stop(), []);
 
@@ -147,12 +147,18 @@ export function Stage({ slug }: { slug: string }) {
 
   useWakeLock(phase !== 'stopped', on => { if (isDesktop) void api.setPlaying(on); });
 
+  // Takes: with "Rec takes" on, Play from the top starts one; it ends (and asks for a rating) when the song ends or
+  // you press End take. Discard throws it away without logging it, to start again.
+  const takeRef = useRef(take); takeRef.current = take;
+  const settingsRef = useRef(settings); settingsRef.current = settings;
   function startTake() { setTake({ start: localStamp(), t0: performance.now() }); }
   function endTake() {
-    if (!take) return;
-    setFinished({ start: take.start, durationSec: Math.round((performance.now() - take.t0) / 1000) });
-    setTake(null);
+    const t = takeRef.current;
+    if (!t) return;
+    setFinished({ start: t.start, durationSec: Math.round((performance.now() - t.t0) / 1000) });
+    setTake(null); takeRef.current = null;
   }
+  function discardTake() { setTake(null); takeRef.current = null; }
 
   /** Play from the start of the current row (the top, at the end), after a one-bar count-in; a pickup is sung in the count-in. */
   function play(fromBeat?: number) {
@@ -574,20 +580,27 @@ export function Stage({ slug }: { slug: string }) {
           </div>
         )}
         <div className="main-row">
-          <button className="play" disabled={!tl.visits.length} onClick={toggle} aria-label={phase === 'stopped' ? 'Play' : 'Pause'}>{phase === 'stopped' ? '▶' : '❚❚'}</button>
-          <button onClick={restart} title="Restart (R)" aria-label="Restart">⟲</button>
-          <button onClick={() => goGroup(pos.group - 1)} aria-label="Previous line">◀</button>
-          <button onClick={() => goGroup(pos.group + 1)} aria-label="Next line">▶▏</button>
+          <span className="transport">
+            <button onClick={restart} data-tip="To the start (R)" aria-label="Restart"><TIcon d="M5 5v14M19 5l-7 7 7 7M12 5l-7 7 7 7" /></button>
+            <button onClick={() => goGroup(pos.group - 1)} data-tip="Previous line (←)" aria-label="Previous line"><TIcon d="M15 5l-7 7 7 7" /></button>
+            <button className="play" disabled={!tl.visits.length} onClick={toggle} aria-label={phase === 'stopped' ? 'Play' : 'Pause'}>{phase === 'stopped' ? '▶' : '❚❚'}</button>
+            <button onClick={() => goGroup(pos.group + 1)} data-tip="Next line (→)" aria-label="Next line"><TIcon d="M9 5l7 7-7 7" /></button>
+            <button onClick={() => goGroup(tl.groups.length - 1)} data-tip="To the last line" aria-label="To the end"><TIcon d="M19 5v14M5 5l7 7-7 7M12 5l7 7-7 7" /></button>
+          </span>
           <span className="beats" aria-hidden="true">{Array.from({ length: bpb }, (_, b) => <i key={b} className={(phase === 'counting' ? Math.floor(((rawBeat() % bpb) + bpb) % bpb) === b : phase === 'playing' && Math.floor(((rawBeat() % bpb) + bpb) % bpb) === b) ? 'on' : ''} />)}</span>
           <span className="stepper" title="Tempo (↑/↓)"><button onClick={() => setBpm(meta.bpm - 1)} aria-label="Slower">−</button><output>{meta.bpm}<small> BPM</small></output><button onClick={() => setBpm(meta.bpm + 1)} aria-label="Faster">+</button></span>
           <button className="tap" onClick={tap} data-tip="Tap 4 or more times on the beat to set the tempo (T)">👆<span className="label"> Tap tempo</span></button>
           <button className={settings.click ? 'on' : ''} onClick={toggleClick} aria-pressed={settings.click} title="Metronome (M)">{settings.click ? '🔊' : '🔇'}<span className="label"> Metronome</span></button>
-          {take ? <button className="rec on" onClick={endTake}>●<span className="label"> End take</span></button> : <button className="rec" onClick={startTake} aria-label="New take">●<span className="label"> New take</span></button>}
+          {take ? <>
+            <button className="rec on" onClick={endTake} data-tip="End the take and rate it">●<span className="label"> End take</span></button>
+            <button onClick={discardTake} aria-label="Discard take" data-tip="Throw this take away (not logged) and start again">✕<span className="label"> Discard</span></button>
+          </> : <button className={`rec ${settings.autoTake ? 'armed' : ''}`} aria-pressed={settings.autoTake} onClick={() => void update({ autoTake: !settings.autoTake })} aria-label="Rec takes"
+              data-tip={settings.autoTake ? 'Rec takes on: Play from the top starts a take; it ends when the song does' : 'Rec takes off: turn on to record a take every time you play from the top'}>●<span className="label"> Rec takes {settings.autoTake ? 'on' : 'off'}</span></button>}
           {phase === 'stopped' && (hist.current.canUndo || hist.current.canRedo) && <>
             <button disabled={!hist.current.canUndo} onClick={undo} aria-label="Undo" data-tip="Undo the last change (⌘Z)">↶<span className="label"> Undo</span></button>
             <button disabled={!hist.current.canRedo} onClick={redo} aria-label="Redo" data-tip="Redo (⇧⌘Z)">↷</button>
           </>}
-          {editing && <button className={panel === 'rhythm' ? 'on' : ''} onClick={() => setPanel(p => (p === 'rhythm' ? 'none' : 'rhythm'))} aria-label="Edit rhythm">✎<span className="label"> Rhythm</span></button>}
+          {editing && <button className={panel === 'rhythm' ? 'on' : ''} onClick={() => setPanel(p => (p === 'rhythm' ? 'none' : 'rhythm'))} aria-label="Edit rhythm" data-panel-toggle>✎<span className="label"> Rhythm</span></button>}
           <button className={`more-btn ${more ? 'on' : ''}`} onClick={() => setMore(m => !m)} aria-expanded={more}>More {more ? '▾' : '▴'}</button>
         </div>
       </footer>
@@ -595,4 +608,9 @@ export function Stage({ slug }: { slug: string }) {
       {finished && <TakeDialog slug={slug} meta={meta} finished={finished} onDone={() => setFinished(null)} />}
     </main>
   );
+}
+
+/** Transport icon: chevrons drawn as strokes, so |<<  <  >  >>| all match. */
+function TIcon({ d }: { d: string }) {
+  return <svg className="t-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d={d} fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 }
