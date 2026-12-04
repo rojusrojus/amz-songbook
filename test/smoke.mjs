@@ -251,6 +251,23 @@ await page.getByRole('button', { name: 'Remove the start marker' }).click();
 await page.waitForTimeout(300);
 assert.doesNotMatch(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /x_start/, 'badge click removed the start');
 console.log('✓ start marker: rows above not played; badge removes it');
+// Scroll by hand: stopped, the view stays where you put it; on Play it glides back to the active line.
+await page.keyboard.press('r');
+await page.waitForTimeout(600);
+const rowAt = () => page.evaluate(() => { const vp = document.querySelector('.viewport'); const r = document.querySelector('.stage-line.current'); const a = vp.getBoundingClientRect(); const b = r.getBoundingClientRect(); return (b.top + b.height / 2 - a.top) / vp.clientHeight; });
+const before = await rowAt();
+const vpBox = await page.locator('.viewport').boundingBox();
+await page.mouse.move(vpBox.x + vpBox.width / 2, vpBox.y + vpBox.height / 2);
+await page.mouse.wheel(0, 400);
+await page.waitForTimeout(2200);
+const scrolled = await rowAt();
+assert.ok(scrolled < before - 0.2, `scrolled away (${before.toFixed(2)} → ${scrolled.toFixed(2)})`);
+await page.keyboard.press('Space'); // play
+await page.waitForTimeout(1200 + 1500 + 2500); // count-in, hold, glide
+const back = await rowAt();
+await page.keyboard.press('Space');
+assert.ok(back > 0.05 && back < 0.5, `back on the active line (${back.toFixed(2)})`);
+console.log(`✓ scroll by hand: stays while stopped (${scrolled.toFixed(2)}), glides back when playing (${back.toFixed(2)})`);
 
 // ✎ Edit song goes to the editor; songs past "learning" are locked on the stage until unlocked.
 await page.getByRole('button', { name: '✎ Edit song' }).click();

@@ -318,22 +318,58 @@ export function Stage({ slug }: { slug: string }) {
   useEffect(() => {
     if (settings.stageMode !== 'scroll') return;
     let raf = 0; let y: number | null = null; let last = performance.now();
+    // Scrolling by hand (wheel, trackpad, touch): stopped, the view stays where you put it; playing (or once you press
+    // Play) it waits a moment, then glides back to the active line. Moving to another row while stopped follows it again.
+    let manual = false; let holdUntil = 0; let lastIndex = -1;
+    const bounds = () => { const vp = viewport.current!; const sc = scrollerRef.current!; return [-vp.clientHeight * 0.4, Math.max(0, sc.scrollHeight - vp.clientHeight * 0.4)]; };
+    const nudge = (dy: number) => {
+      if (y === null || !viewport.current || !scrollerRef.current) return;
+      const [lo, hi] = bounds();
+      y = Math.max(lo, Math.min(hi, y + dy));
+      manual = true; holdUntil = performance.now() + 1500;
+      scrollerRef.current.style.transform = `translateY(${-y}px)`;
+    };
+    const vpEl = viewport.current;
+    const onWheel = (e: WheelEvent) => { e.preventDefault(); nudge(e.deltaMode === 1 ? e.deltaY * 32 : e.deltaY); };
+    let touchY: number | null = null;
+    const onTouchStart = (e: TouchEvent) => { touchY = e.touches.length === 1 ? e.touches[0].clientY : null; };
+    const onTouchMove = (e: TouchEvent) => { if (touchY === null || e.touches.length !== 1) return; const t = e.touches[0].clientY; nudge(touchY - t); touchY = t; e.preventDefault(); };
+    const onTouchEnd = () => { touchY = null; };
+    vpEl?.addEventListener('wheel', onWheel, { passive: false });
+    vpEl?.addEventListener('touchstart', onTouchStart, { passive: true });
+    vpEl?.addEventListener('touchmove', onTouchMove, { passive: false });
+    vpEl?.addEventListener('touchend', onTouchEnd);
     const loop = (now: number) => {
       const dt = Math.min(0.1, (now - last) / 1000); last = now;
       const vp = viewport.current; const sc = scrollerRef.current;
-      const el = rowRefs.current[scrollPos.current.index];
-      const nx = scrollPos.current.next !== null ? rowRefs.current[scrollPos.current.next] : null;
+      const sp = scrollPos.current;
+      const el = rowRefs.current[sp.index];
+      const nx = sp.next !== null ? rowRefs.current[sp.next] : null;
+      if (sp.index !== lastIndex) { if (!sp.playing && lastIndex !== -1) manual = false; lastIndex = sp.index; }
       if (vp && sc && el) {
         const mid = (e: HTMLElement) => e.offsetTop + e.offsetHeight / 2;
-        const target = mid(el) + (nx ? (mid(nx) - mid(el)) * scrollPos.current.frac : 0) - vp.clientHeight * 0.36;
-        // While playing the lyrics follow the beat directly (no easing lag); jumps glide.
-        y = y === null || scrollPos.current.playing ? target : y + (target - y) * Math.min(1, dt * 7);
+        const target = mid(el) + (nx ? (mid(nx) - mid(el)) * sp.frac : 0) - vp.clientHeight * 0.36;
+        if (manual && y !== null) {
+          if (sp.playing && now >= holdUntil) {
+            // Glide back slowly: the gap shrinks by about two thirds a second.
+            const off = (y - target) * Math.exp(-dt * 1.1);
+            if (Math.abs(off) < 1) manual = false;
+            y = target + (manual ? off : 0);
+          }
+        } else {
+          // While playing the lyrics follow the beat directly (no easing lag); jumps glide.
+          y = y === null || sp.playing ? target : y + (target - y) * Math.min(1, dt * 7);
+        }
         sc.style.transform = `translateY(${-y}px)`;
       }
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      vpEl?.removeEventListener('wheel', onWheel); vpEl?.removeEventListener('touchstart', onTouchStart);
+      vpEl?.removeEventListener('touchmove', onTouchMove); vpEl?.removeEventListener('touchend', onTouchEnd);
+    };
   }, [settings.stageMode, meta !== null, rows.length]);
 
   useLayoutEffect(() => {

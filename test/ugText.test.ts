@@ -76,3 +76,43 @@ describe('rest bars in chords-over-lyrics text', async () => {
     expect(r.bars).toEqual([{ lyric: '', chords: [] }, { lyric: '', chords: [] }]);
   });
 });
+
+describe('export for Ultimate Guitar submission', async () => {
+  const { parseBarSheet } = await import('../src/shared/bars');
+  const { toUG: ug, ugWarnings } = await import('../src/shared/ugText');
+  const sh = parseBarSheet(`{x_bars: 1}
+{start_of_verse: Verse}
+{comment: let it ring}
+| [G]made up | [C]words |
+{end_of_verse}
+{start_of_chorus: Chorus}
+{repeat: 2}
+| [D]sing it | [G]loud | x2
+| [Em] | [C] | x2
+{end_of_chorus}
+{start_of_verse: Verse}
+| [G]second | [C]verse |
+{end_of_verse}
+`);
+  const text = ug(sh, '4/4', { forPosting: true, forSubmission: true });
+  it('repeats are written out, repeated parts numbered, notes in brackets', () => {
+    expect(text).not.toMatch(/\[Chorus x2\]/);
+    expect(text.match(/^\[Chorus (\d)\]$/gm)).toEqual(['[Chorus 1]', '[Chorus 2]']);
+    expect(text.match(/^\[Verse (\d)\]$/gm)).toEqual(['[Verse 1]', '[Verse 2]']);
+    expect(text.match(/^sing it loud$/gm)?.length).toBe(4); // 2 rows × 2 passes
+    expect(text).toContain('(let it ring)');
+    expect(text).toMatch(/\| Em\s+\| C\s+\|\s+x2/); // a chord-only line may keep x2
+  });
+  it('the check flags long stretches without chords and odd chord names', () => {
+    expect(ugWarnings(text)).toEqual([]);
+    expect(ugWarnings('[Verse]\nG\na\nb\nc\nd\ne\n').join()).toMatch(/every 4th line/);
+    expect(ugWarnings('[Verse]\nGzz9 C\nwords\n').join()).toMatch(/Gzz9/);
+  });
+});
+describe('UG check ignores tab and count lines', async () => {
+  const { ugWarnings } = await import('../src/shared/ugText');
+  it('no false alarm for a tab block; a source credit is flagged', () => {
+    expect(ugWarnings('[Intro]\n| G | C |\ne|---3---|\nB|---0---|\nG|---0---|\nD|---0---|\nA|-2-----|\nE|-3-----|\n1 & 2 & 3 & 4 &\n')).toEqual([]);
+    expect(ugWarnings('[Intro]\n(tabbed by someone)\nG\nwords\n').join()).toMatch(/another source/);
+  });
+});

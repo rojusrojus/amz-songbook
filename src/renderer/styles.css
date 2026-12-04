@@ -382,3 +382,7 @@ button.start-mark:hover { background: color-mix(in srgb, var(--ok) 18%, transpar
 .hide-controls .row-go.here { opacity: 0 !important; }
 button.stop-mark { min-height: 0; background: transparent; cursor: pointer; line-height: 1.4; }
 button.stop-mark:hover { background: color-mix(in srgb, var(--bad) 18%, transparent); }
+
+/* Ultimate Guitar check */
+.ug-issues { margin: .4em 0; padding-left: 1.1em; color: var(--keeper); }
+.ug-issues li { margin: .15em 0; }

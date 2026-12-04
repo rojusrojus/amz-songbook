@@ -20,7 +20,12 @@ function chordOver(lyric: string, chords: { name: string; at: number }[]): [stri
 }
 
 export interface UgOptions { transpose?: number; simplify?: boolean; capo?: number; tuning?: string; title?: string; artist?: string;
-  /** For posting: notes as written. Otherwise each note starts with "Note:" so it reads back as a note. */ forPosting?: boolean }
+  /** For posting: notes as written. Otherwise each note starts with "Note:" so it reads back as a note. */ forPosting?: boolean;
+  /**
+   * For submitting to Ultimate Guitar (their Tablature Guide): repeated sections and sung rows written out in full
+   * (no "Chorus x2" references), parts that come back numbered ([Verse 1], [Verse 2]), notes in brackets.
+   */
+  forSubmission?: boolean }
 
 /** The song as chords-over-lyrics text (Ultimate Guitar style). With transpose/simplify, chords are shown as played. */
 export function toUG(sheet: BarSheet, ts: TimeSignature, o: UgOptions = {}): string {
@@ -31,10 +36,21 @@ export function toUG(sheet: BarSheet, ts: TimeSignature, o: UgOptions = {}): str
   if (o.capo) out.push(`Capo: ${ordinal(o.capo)} fret`);
   if (o.tuning && o.tuning !== 'E A D G B E') out.push(`Tuning: ${o.tuning}`);
   if (out.length) out.push('');
-  for (const s of sheet.sections) {
-    if (s.name) out.push(`[${s.name}${s.repeat && s.repeat > 1 ? ` x${s.repeat}` : ''}]`);
+  const sub = !!o.forSubmission;
+  const note = (n: string) => (sub ? (/^[([].*[)\]]$/.test(n.trim()) ? n : `(${n.replace(/^note\s*:\s*/i, '')})`) : o.forPosting || /^note\s*:/i.test(n) ? n : `Note: ${n}`);
+  // Submission: every pass of a repeated section is written out; a part name used more than once gets numbered.
+  const passes = sheet.sections.flatMap(s => Array.from({ length: sub ? Math.max(1, s.repeat ?? 1) : 1 }, () => s));
+  const used = new Map<string, number>(); for (const s of passes) if (s.name) used.set(s.name, (used.get(s.name) ?? 0) + 1);
+  const seen = new Map<string, number>();
+  const header = (s: (typeof passes)[number]) => {
+    if (!sub) return `[${s.name}${s.repeat && s.repeat > 1 ? ` x${s.repeat}` : ''}]`;
+    const k = (seen.get(s.name) ?? 0) + 1; seen.set(s.name, k);
+    return `[${s.name}${(used.get(s.name) ?? 0) > 1 && !/\d$/.test(s.name) ? ` ${k}` : ''}]`;
+  };
+  for (const s of passes) {
+    if (s.name) out.push(header(s));
     for (const r of s.rows) {
-      for (const n of r.notesBefore ?? []) out.push(o.forPosting || /^note\s*:/i.test(n) ? n : `Note: ${n}`);
+      for (const n of r.notesBefore ?? []) out.push(note(n));
       if (r.tab) out.push(...r.tab);
       const rep = r.repeat && r.repeat > 1 ? `  x${r.repeat}` : '';
       if (isInstrumental(r)) {
@@ -57,14 +73,43 @@ export function toUG(sheet: BarSheet, ts: TimeSignature, o: UgOptions = {}): str
         lyric += b.lyric;
       }
       const [cl, ll] = chordOver(lyric, chords);
+      if (sub) { // sung lines are written out every time
+        for (let k = 0; k < Math.max(1, r.repeat ?? 1); k++) { if (cl) out.push(cl); out.push(ll || ' '); }
+        continue;
+      }
       if (cl) out.push(cl + rep);
       out.push(ll || (cl ? '' : ' '));
       if (!cl && rep) out[out.length - 1] += rep;
     }
     out.push('');
   }
-  for (const n of sheet.notesAfter) out.push(o.forPosting || /^note\s*:/i.test(n) ? n : `Note: ${n}`);
+  for (const n of sheet.notesAfter) out.push(note(n));
   return out.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
+}
+
+/** Things Ultimate Guitar's moderators may reject in the submission text, in plain words (empty = looks fine). */
+export function ugWarnings(text: string): string[] {
+  const w: string[] = [];
+  const lines = text.split('\n');
+  const isChordLine = (l: string) => l.trim() !== '' && l.trim().split(/\s+/).every(t => /^(\||%|x\d+|N\.?C\.?|[A-G][#b]?[^\s|]*)$/.test(t) || /^\|.*\|/.test(t));
+  const odd = new Set<string>();
+  let since = 0; let streakAt = -1;
+  lines.forEach((l, i) => {
+    if (/^\[.*\]$/.test(l.trim()) || !l.trim() || /^\(.*\)$/.test(l.trim())) { since = 0; return; }
+    if (/^\s*[A-Ga-g][#b]?\s*\|.*[-\d]/.test(l) || /^[\d\s&+|.-]+$/.test(l)) { since = 0; return; } // a tab line or a count line
+    if (isChordLine(l)) {
+      since = 0;
+      for (const t of l.trim().split(/\s+/)) if (/^[A-G]/.test(t) && !/^[A-G][#b]?(m|maj|min|dim|aug|sus|add|M)?\d{0,2}(sus\d|add\d{1,2}|maj\d|b5|#5|b9|#9|#11|b13|\(.*\))*(\/[A-G][#b]?)?$/.test(t)) odd.add(t);
+      return;
+    }
+    since++;
+    if (since === 5 && streakAt < 0) streakAt = i + 1;
+  });
+  if (streakAt > 0) w.push(`Line ${streakAt}: more than 4 sung lines without a chord line. UG wants chords at least every 4th line, even when they repeat.`);
+  if (odd.size) w.push(`Uncommon chord names UG may not recognise: ${[...odd].join(', ')}. Add a fingering at the top ("Chord – frets") or use a common name.`);
+  if (/^\s*$/.test(text.replace(/^\[.*\]$/gm, ''))) w.push('The sheet is empty.');
+  if (/\bUG\b|ultimate[- ]?guitar|tabbed by|transcribed by|tab by/i.test(text)) w.push('The sheet mentions another source (UG, "tabbed by"…). UG rejects copies of other users\' tabs: submit only your own arrangement, and take credits out of the notes.');
+  return w;
 }
 
 // ---------------------------------------------------------------- reading an edited version back

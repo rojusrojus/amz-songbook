@@ -4,7 +4,7 @@ import { simplifyChord, transposeChord } from '../../shared/chords';
 import { importSheet } from '../../shared/importer';
 import { LANGUAGES, newMeta, SPOTS, STATUSES, TIME_SIGNATURES, type SongMeta } from '../../shared/model';
 import { History, setRowStart, setRowStop } from '../../shared/rhythmOps';
-import { fromUG, toUG } from '../../shared/ugText';
+import { fromUG, toUG, ugWarnings } from '../../shared/ugText';
 import { download } from './TakesView';
 import { beatsPerBar } from '../../shared/timing';
 import { voicingFor } from '../../shared/voicings';
@@ -157,7 +157,8 @@ export function SongEdit({ slug }: { slug: string | null }) {
     setMeta(m => ({ ...m, ...(r.meta.capo !== undefined ? { capo: r.meta.capo } : {}), ...(r.meta.tuning ? { tuning: r.meta.tuning } : {}) }));
     applyRhythm(r.sheet);
   }
-  const postingText = () => toUG(sheet, meta.timeSignature, { capo: meta.capo, tuning: meta.tuning, transpose: meta.transpose, simplify: meta.simplify, forPosting: true });
+  const postingText = () => toUG(sheet, meta.timeSignature, { capo: meta.capo, tuning: meta.tuning, transpose: meta.transpose, simplify: meta.simplify, forPosting: true, forSubmission: true });
+  const ugIssues = useMemo(() => (sheetTab === 'ug' ? ugWarnings(postingText()) : []), [sheetTab, sheet, meta.capo, meta.tuning, meta.transpose, meta.simplify, meta.timeSignature]);
   async function copyUg() {
     const text = postingText();
     try { if (isDesktop) await api.copyText(text); else await navigator.clipboard.writeText(text); }
@@ -269,9 +270,11 @@ export function SongEdit({ slug }: { slug: string | null }) {
               onChange={e => { const v = e.target.value; setUgText(v); window.clearTimeout(ugTimer.current); ugTimer.current = window.setTimeout(() => applyUg(v), 400); }} />
             <div className="row">
               <button className="primary small" onClick={() => void copyUg()}>Copy for Ultimate Guitar</button>
-              <button className="small" onClick={() => download(`${meta.title || 'song'}${meta.artist ? ` - ${meta.artist}` : ''}.txt`, postingText(), 'text/plain')}>Save .txt</button>
+              <button className="small" onClick={() => download(`${meta.title || 'song'}${meta.artist ? ` - ${meta.artist}` : ''} (Ultimate Guitar).txt`, postingText(), 'text/plain')} data-tip="Repeats written out, parts numbered, notes in brackets">⤓ Export for Ultimate Guitar (.txt)</button>
               {msgUg && <span className="note small" role="status">{msgUg}</span>}
             </div>
+            {ugIssues.length > 0 && <ul className="ug-issues small" aria-label="Ultimate Guitar check">{ugIssues.map(w => <li key={w}>⚠ {w}</li>)}</ul>}
+            <p className="muted small">To submit: Ultimate Guitar → My tabs → Contributions → Submit tab (or Publish tab → Save as Personal). Paste the text and fill in: Artist <strong>{meta.artist || '—'}</strong> · Song <strong>{meta.title || '—'}</strong> · Part <strong>Whole song</strong> · Type <strong>Chords</strong>{meta.tuning && meta.tuning !== 'E A D G B E' ? <> · Tuning <strong>{meta.tuning}</strong></> : null}{meta.capo ? <> · Capo <strong>{meta.capo}</strong></> : null} · {meta.bpm} BPM, {meta.timeSignature} for the strumming pattern.</p>
             <p className="muted small">Chords over lyrics, the way Ultimate Guitar shows a sheet. Edit it here: the preview and the bar notation follow, and the bars and beats of rows whose chords you keep stay as they are. {meta.transpose || meta.simplify ? <>Chords here are as written; <strong>Copy / Save apply your {meta.transpose ? `transpose ${meta.transpose > 0 ? '+' : ''}${meta.transpose}` : ''}{meta.transpose && meta.simplify ? ' and ' : ''}{meta.simplify ? 'simplify' : ''}</strong>.</> : null}</p>
           </>}
         </div>
