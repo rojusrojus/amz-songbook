@@ -171,9 +171,6 @@ label.check input, label.toggle input { min-height: 0; width: 20px; height: 20px
 .wm-label { width: 100%; font-size: 13px; color: var(--dim); }
 .wm-beats, .wm-chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .wm-beats .small { min-width: 34px; }
-.learn-banner { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 7; background: var(--panel); border: 1px solid var(--accent);
-  color: var(--text); padding: 8px 14px; border-radius: 999px; font-size: 15px; max-width: 92%; text-align: center; }
-.learn-banner.done { border-color: var(--river); }
 .beat-flash { position: absolute; inset: 4px; border-radius: 14px; pointer-events: none; opacity: 0; z-index: 4;
   border: 3px solid var(--accent); box-shadow: inset 0 0 28px color-mix(in srgb, var(--accent) 35%, transparent); }
 .beat-flash.down { border-width: 7px; box-shadow: inset 0 0 70px color-mix(in srgb, var(--accent) 60%, transparent), 0 0 24px color-mix(in srgb, var(--accent) 45%, transparent); }
@@ -458,35 +455,8 @@ button.stop-mark:hover { background: color-mix(in srgb, var(--bad) 18%, transpar
 .sync-role.follow select { border-color: var(--river); color: var(--river); }
 .sync-role small { color: var(--dim); }
 
-/* ---- listen for tempo ---- */
-.listen-sources { display: flex; gap: 8px; flex-wrap: wrap; }
-.listen-rec { display: flex; align-items: center; gap: 10px; font-size: 18px; font-variant-numeric: tabular-nums; }
-.listen-rec .rec-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--bad); animation: listen-pulse 1s ease-in-out infinite; }
-@keyframes listen-pulse { 50% { opacity: .35; } }
-.listen-level { flex: 1; height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--text) 10%, transparent); overflow: hidden; }
-.listen-level i { display: block; height: 100%; background: var(--ok); transition: width .08s linear; }
-.listen-working { font-size: 16px; color: var(--dim); }
-.listen-result { display: grid; gap: 8px; }
-.listen-bpm { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.listen-clarity { font-size: 13px; padding: 2px 8px; border-radius: 10px; background: color-mix(in srgb, var(--text) 8%, transparent); }
-.listen-clarity.clear { color: var(--ok); }
-.listen-clarity.weak { color: var(--keeper); }
-.listen-curve { width: 100%; height: 44px; }
-.listen-curve polyline { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
-.listen-curve .avg { stroke: var(--dim); stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
-.tuner.listen { max-height: calc(100vh - 200px); overflow: auto; }
-.chord-check { display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: 10px; }
-.fix-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 14px; }
-.fix-list li { display: flex; align-items: center; gap: 6px; }
-.fix-list li input { margin: 0; }
-.fix-list li.check { color: var(--keeper); }
-.fix-list button.link { padding: 0 2px; white-space: nowrap; }
-
 /* ---- row menu (⋯) and looping ---- */
 .row-menu { width: 280px; }
-.row-menu .rm-items { display: grid; gap: 4px; margin-top: 6px; }
-.row-menu .rm-items + .rm-items { border-top: 1px solid var(--line); padding-top: 6px; }
-.row-menu .rm-items button { justify-content: flex-start; text-align: left; }
 .loop-chip { border-color: var(--accent); color: var(--accent); font-weight: 600; }
 
 /* ---- bar menu tiles: a symbol, a short name, the explanation on hover ---- */

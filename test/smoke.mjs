@@ -234,46 +234,6 @@ console.log('✓ Rec takes: Play from the top starts a take; Discard throws it a
 }
 console.log('✓ tuner strip: on at the top, A string heard 20¢ flat, live check toggles, hides and comes back');
 
-// Listen for tempo: an audio file of strumming at 90 BPM → 90 heard → Use; then the mic records and stops cleanly.
-{
-  const sr = 22050; const secs = 24; const n = sr * secs; const pcm = new Int16Array(n);
-  let seed = 7; const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32) - 0.5;
-  for (let t = 0.5; t < secs - 1; t += 60 / 90) {
-    const s0 = Math.round(t * sr);
-    for (let i = 0; i < sr * 0.6 && s0 + i < n; i++) {
-      const tt = i / sr; const v = (Math.sin(2 * Math.PI * 196 * tt) + Math.sin(2 * Math.PI * 247 * tt) + Math.sin(2 * Math.PI * 294 * tt)) * Math.exp(-tt / 0.3) * 0.2 + rnd() * Math.exp(-tt / 0.01);
-      pcm[s0 + i] = Math.max(-32767, Math.min(32767, pcm[s0 + i] + v * 9000));
-    }
-  }
-  const wav = Buffer.alloc(44 + n * 2);
-  wav.write('RIFF', 0); wav.writeUInt32LE(36 + n * 2, 4); wav.write('WAVE', 8); wav.write('fmt ', 12); wav.writeUInt32LE(16, 16);
-  wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(sr, 24); wav.writeUInt32LE(sr * 2, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34);
-  wav.write('data', 36); wav.writeUInt32LE(n * 2, 40); Buffer.from(pcm.buffer).copy(wav, 44);
-  const wavPath = join(data, 'strum-90.wav'); writeFileSync(wavPath, wav);
-  if (!(await page.getByRole('button', { name: /Listen for tempo/ }).isVisible())) await page.getByRole('button', { name: /^More/ }).click();
-  await page.getByRole('button', { name: /Listen for tempo/ }).click();
-  await page.getByRole('region', { name: 'Listen for tempo' }).waitFor();
-  const bpmBefore = parseInt(await page.locator('.stepper output').filter({ hasText: 'BPM' }).first().innerText(), 10);
-  await page.getByLabel('Audio file').setInputFiles(wavPath);
-  await page.getByTestId('heard-bpm').waitFor({ timeout: 15000 });
-  const heard = parseInt(await page.getByTestId('heard-bpm').innerText(), 10);
-  assert.equal(heard, 90, `heard ${heard} BPM`);
-  await page.screenshot({ path: join(shots, 'amz-listen.png') });
-  await page.getByRole('button', { name: 'Use 90 BPM' }).click();
-  await page.waitForTimeout(300);
-  assert.match(await page.locator('.stepper output').filter({ hasText: 'BPM' }).first().innerText(), /^90/);
-  // The mic: record a moment, Done → a reading or a plain message, never a crash.
-  await page.getByRole('button', { name: /Listen with the mic/ }).click();
-  await page.getByText(/Listening… 0:0/).waitFor();
-  await page.waitForTimeout(2500);
-  await page.getByRole('button', { name: '■ Done' }).click();
-  await page.locator('.listen [data-testid=heard-bpm], .listen .error').first().waitFor({ timeout: 15000 });
-  await page.getByRole('button', { name: 'Close listen' }).click();
-  for (let i = 0; i < 90 - bpmBefore; i++) await page.getByRole('button', { name: 'Slower' }).click(); // as it was, for later checks
-  assert.equal(parseInt(await page.locator('.stepper output').filter({ hasText: 'BPM' }).first().innerText(), 10), bpmBefore);
-  console.log('✓ listen: a 90 BPM audio file is heard as 90 and applied; the mic records and stops');
-}
-
 // How Low diagram is for D A D F# B E
 await page.getByRole('button', { name: '← Library' }).click();
 await page.locator('.song-card', { hasText: 'Paper Lanterns' }).getByRole('button', { name: 'Edit' }).click();
@@ -424,26 +384,6 @@ await page.getByRole('button', { name: '← Library' }).click();
 await page.locator('.song-card', { hasText: 'Held Test' }).getByRole('button', { name: '▶ Stage' }).click();
 await page.waitForTimeout(400);
 console.log('✓ edit song from the stage; ready songs locked on the stage until unlocked');
-
-// Learn timing with keys: Space = next bar, → = next row; Esc finishes.
-await page.keyboard.press('r');
-await page.getByRole('button', { name: /^More/ }).click();
-await page.getByRole('button', { name: 'Learn timing' }).click();
-await page.waitForTimeout(1050); // count-in (1 bar)
-const press = async (k) => { await page.keyboard.press(k); await page.waitForTimeout(1000); };
-await press('Space'); await press('Space'); await press('Space'); await press('Space');   // row 1: 4 bars
-await press('ArrowRight'); await press('Space');                                           // row 2: 2 bars
-await press('ArrowRight');                                                                 // row 3: 1 bar
-await page.keyboard.press('Escape');
-await page.getByText(/Learned 3 rows \(7 bars\)/).waitFor();
-const learnedCho = readFileSync(join(data, 'songs/held-test.cho'), 'utf8');
-const rowsBars = learnedCho.split('\n').filter(l => l.startsWith('|')).map(l => l.split('|').length - 2);
-assert.deepEqual(rowsBars, [4, 2, 1]);
-console.log('✓ learn timing from taps:', rowsBars.join(' / '), 'bars');
-await page.getByRole('button', { name: 'Revert' }).click();
-await page.waitForTimeout(300);
-assert.deepEqual(readFileSync(join(data, 'songs/held-test.cho'), 'utf8').split('\n').filter(l => l.startsWith('|')).map(l => l.split('|').length - 2), [3, 4, 2], 'revert restores the song');
-console.log('✓ revert learned timing');
 
 // Click in the words: a new bar at a word, a chord's beat; hover a chord for its diagram.
 await page.getByRole('button', { name: '← Library' }).click();
@@ -656,47 +596,6 @@ await ipad.close();
   console.log('✓ practice: a row loops (and its section, L), row menu skips and restores a row, diagrams close and come back, U hides and shows the tuner, text size per song');
 }
 
-// Listen, step 2: a recording that holds G a bar longer than written → the fix is suggested, applied and saved.
-{
-  writeFileSync(join(data, 'songs/held-test.cho'), '{time: 4/4}\n{x_bars: 1}\n{start_of_verse: Verse}\n| [G]made up | [C]words here |\n| [G]la | [D]la | [Em]la | [C]la |\n| [G]next | [D]here |\n{end_of_verse}\n');
-  const meta = JSON.parse(readFileSync(join(data, 'songs/held-test.json'), 'utf8'));
-  writeFileSync(join(data, 'songs/held-test.json'), JSON.stringify({ ...meta, bpm: 96, status: 'learning' }));
-  const PCS = { G: [7, 11, 2], C: [0, 4, 7], D: [2, 6, 9], Em: [4, 7, 11] };
-  const played = ['G', 'C', 'G', 'G', 'D', 'Em', 'C', 'G', 'D']; // the G of row 2 held one bar longer
-  const sr = 22050; const spb = 60 / 96; const n = Math.ceil((1 + played.length * 4 * spb + 2) * sr); const pcm = new Float32Array(n);
-  let seed = 3; const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32) - 0.5;
-  played.forEach((ch, bar) => { for (let b = 0; b < 4; b++) {
-    const s0 = Math.round((1 + (bar * 4 + b) * spb + rnd() * 0.012) * sr); const len = Math.min(n - s0, Math.round(sr * spb * 1.3));
-    const pcs = PCS[ch]; const notes = [36 + pcs[0], ...pcs.map(p => 48 + p), ...pcs.map(p => 60 + p)];
-    for (const m of notes) { const f = 440 * 2 ** ((m - 69) / 12); for (let i = 0; i < len; i++) { const t = i / sr; pcm[s0 + i] += Math.exp(-t / 0.5) * 0.03 * (b ? 0.75 : 1) * (Math.sin(2 * Math.PI * f * t) + 0.5 * Math.sin(4 * Math.PI * f * t)); } }
-    for (let i = 0; i < 300 && s0 + i < n; i++) pcm[s0 + i] += rnd() * 0.3 * Math.exp(-i / 60);
-  } });
-  const wav = Buffer.alloc(44 + n * 2);
-  wav.write('RIFF', 0); wav.writeUInt32LE(36 + n * 2, 4); wav.write('WAVE', 8); wav.write('fmt ', 12); wav.writeUInt32LE(16, 16);
-  wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(sr, 24); wav.writeUInt32LE(sr * 2, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34);
-  wav.write('data', 36); wav.writeUInt32LE(n * 2, 40); for (let i = 0; i < n; i++) wav.writeInt16LE(Math.max(-32767, Math.min(32767, Math.round(pcm[i] * 9000))), 44 + i * 2);
-  const wavPath = join(data, 'held-g.wav'); writeFileSync(wavPath, wav);
-  await page.locator('.song-card', { hasText: 'Held Test' }).getByRole('button', { name: '▶ Stage' }).click();
-  if (!(await page.getByRole('button', { name: /Listen for tempo/ }).isVisible())) await page.getByRole('button', { name: /^More/ }).click();
-  await page.getByRole('button', { name: /Listen for tempo/ }).click();
-  await page.getByLabel('Audio file').setInputFiles(wavPath);
-  await page.getByTestId('heard-bpm').waitFor({ timeout: 15000 });
-  assert.equal(parseInt(await page.getByTestId('heard-bpm').innerText(), 10), 96);
-  await page.getByRole('button', { name: /Compare with the song/ }).click();
-  await page.getByText(/Chords matched on \d+% of the beats/).waitFor({ timeout: 15000 });
-  await page.screenshot({ path: join(shots, 'amz-listen-chords.png') });
-  const fixes = await page.locator('.fix-list li').allInnerTexts();
-  assert.deepEqual(fixes.map(t => t.replace(/\s+/g, ' ').trim()), ['Verse · row 2 Hold G one more bar before D'], `fixes: ${fixes.join(' | ')}`);
-  await page.getByRole('button', { name: 'Apply 1 fix' }).click();
-  await page.getByText(/Applied 1 fix/).waitFor();
-  await page.waitForTimeout(500);
-  assert.match(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /\| \[G\]la \| - \| \[D\]la \|/, 'held bar saved');
-  await page.getByRole('button', { name: /Compare again/ }).click();
-  await page.getByText('✓ Every chord change came where it is written.').waitFor({ timeout: 15000 });
-  await page.getByRole('button', { name: 'Close listen' }).click();
-  await page.getByRole('button', { name: '← Library' }).click();
-  console.log('✓ listen: chords compared with the bars, "Hold G one more bar" suggested, applied and saved; compared again: all in place');
-}
 await page.getByRole('button', { name: 'Settings' }).click();
 await page.getByLabel(/Serve the songbook on this network/).uncheck();
 await app.close();
