@@ -1,5 +1,7 @@
 import { barChordsUsed, type BarSheet } from '../../shared/bars';
-import { BASS_TUNINGS, bassNote, guitar2Ctx, guitar2Name, newBassPart, newGuitarPart, newKeysPart, soundingChord, type KeysPart, sectionNames, unmatched, type BassPart, type GuitarPart, type SectionPart } from '../../shared/parts';
+import { DrumGrid } from './DrumGrid';
+import { PRESETS, setSub, type Groove, type Sub } from '../../shared/drums';
+import { newDrumsPart, type DrumsPart, BASS_TUNINGS, bassNote, guitar2Ctx, guitar2Name, newBassPart, newGuitarPart, newKeysPart, soundingChord, type KeysPart, sectionNames, unmatched, type BassPart, type GuitarPart, type SectionPart } from '../../shared/parts';
 import { displayChord } from '../../shared/chords';
 import { BassDiagram } from './BassDiagram';
 import { KeysDiagram } from './KeysDiagram';
@@ -172,6 +174,60 @@ export function KeysEditor({ part, sheet, main, onChange }: { part: KeysPart | u
         {chords.map(c => <KeysDiagram key={c} chord={c} size={150} />)}
       </div>}
       <SectionParts label="Keys" sections={part.sections} sheet={sheet} onChange={sections => onChange({ ...part, sections })} />
+    </div>
+  );
+}
+
+/** Pick a preset groove or the step size, for the song or one part of it. */
+function GrooveTools({ groove, bpb, ts, onChange, label }: { groove: Groove; bpb: number; ts?: string; onChange: (g: Groove) => void; label: string }) {
+  return (
+    <div className="row groove-tools">
+      <select value="" onChange={e => { const p = PRESETS.find(x => x.id === e.target.value); if (p) onChange(p.make(bpb, ts)); }} aria-label={`${label} preset`}>
+        <option value="">Start from…</option>{PRESETS.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
+      </select>
+      <select value={groove.sub} onChange={e => onChange(setSub(groove, Number(e.target.value) as Sub, bpb))} aria-label={`${label} steps`}>
+        <option value={2}>Eighths</option><option value={3}>Triplets</option><option value={4}>Sixteenths</option>
+      </select>
+    </div>
+  );
+}
+
+/** Drums: a groove grid for the song, and its own for any part that plays differently; a note per part. */
+export function DrumsEditor({ part, sheet, bpb, ts, onChange }: { part: DrumsPart | undefined; sheet: BarSheet; bpb: number; ts?: string; onChange: (p: DrumsPart | undefined) => void }) {
+  if (!part) return (
+    <div className="part-editor empty">
+      <p className="muted">Drums play along with the same bars: a groove on a grid (hi-hat, snare, kick…) for the song, and a different one for any part that needs it, with a note per part. Bandmates pick “Drums” on their own device and see the groove with the beat moving through it.</p>
+      <button className="primary" onClick={() => onChange(newDrumsPart(bpb, ts))}>+ Add drums</button>
+    </div>
+  );
+  const names = sectionNames(sheet);
+  const lostGrooves = Object.keys(part.grooves).filter(n => !names.includes(n));
+  const setGroove = (name: string, g: Groove | undefined) => { const grooves = { ...part.grooves }; if (g) grooves[name] = g; else delete grooves[name]; onChange({ ...part, grooves }); };
+  return (
+    <div className="part-editor" aria-label="Drums">
+      <div className="row part-head">
+        <strong>Song groove</strong>
+        <GrooveTools groove={part.groove} bpb={bpb} ts={ts} label="Song groove" onChange={groove => onChange({ ...part, groove })} />
+        <button className="small danger" onClick={() => confirm('Remove the drums part?') && onChange(undefined)}>Remove drums</button>
+      </div>
+      <DrumGrid groove={part.groove} bpb={bpb} allLanes onChange={groove => onChange({ ...part, groove })} label="" />
+      {names.length > 0 && <h4>Parts that play differently</h4>}
+      {names.map(n => {
+        const g = part.grooves[n];
+        return (
+          <div key={n} className="part-section drum-section">
+            <div className="row">
+              <strong>{n}</strong>
+              <label className="small own-groove"><input type="checkbox" checked={!!g} onChange={e => setGroove(n, e.target.checked ? { ...part.groove } : undefined)} aria-label={`${n} has its own groove`} /> Own groove</label>
+              {g && <GrooveTools groove={g} bpb={bpb} ts={ts} label={`${n} groove`} onChange={x => setGroove(n, x)} />}
+              {!g && <span className="muted small">Plays the song groove.</span>}
+            </div>
+            {g && <DrumGrid groove={g} bpb={bpb} allLanes onChange={x => setGroove(n, x)} label="" />}
+          </div>
+        );
+      })}
+      {lostGrooves.length > 0 && <p className="muted small">Grooves kept for parts no longer in the sheet: {lostGrooves.join(', ')}.</p>}
+      <SectionParts label="Drums" sections={part.sections} sheet={sheet} onChange={sections => onChange({ ...part, sections })} />
     </div>
   );
 }

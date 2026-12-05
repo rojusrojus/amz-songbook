@@ -575,3 +575,30 @@ details.import[open] > summary { margin-bottom: 8px; }
 .loop-x { position: absolute; top: -.55em; right: -.55em; z-index: 3; width: 1.5em; height: 1.5em; min-width: 26px; min-height: 26px; padding: 0; border-radius: 50%;
   font-size: max(.45em, 13px); line-height: 1; border: 1px solid var(--accent); background: var(--bg); color: var(--accent); cursor: pointer; display: grid; place-items: center; }
 .loop-x:hover { background: var(--accent); color: var(--bg); }
+
+/* Drums: a groove grid (lanes by steps), the step playing now lit */
+.drum-grid { margin: 0; width: 100%; }
+.drum-grid figcaption { font-weight: 700; color: var(--accent); margin-bottom: 6px; text-align: center; }
+.drum-grid .dg { display: grid; gap: 3px; align-items: center; }
+.drum-grid .dg-count { font-size: 11px; color: var(--dim); text-align: center; }
+.drum-grid .dg-count.beat { color: var(--text); font-weight: 700; }
+.drum-grid .dg-count.now { color: var(--accent); }
+.drum-grid .dg-lane { font-size: 12px; color: var(--dim); padding-right: 6px; white-space: nowrap; }
+.drum-grid .dg-cell { aspect-ratio: 1; min-width: 0; padding: 0; border-radius: 4px; border: 1px solid var(--line); background: transparent; }
+.drum-grid .dg-cell.beat { border-color: color-mix(in srgb, var(--text) 28%, var(--line)); }
+.drum-grid .dg-cell.on { background: var(--text); border-color: var(--text); }
+.drum-grid .dg-cell.on.lane-kick { background: var(--accent); border-color: var(--accent); }
+.drum-grid .dg-cell.on.lane-oh { background: transparent; border: 2px solid var(--text); border-radius: 50%; }
+.drum-grid .dg-cell.on.lane-crash, .drum-grid .dg-cell.on.lane-ride { border-radius: 50%; }
+.drum-grid .dg-cell.now { box-shadow: 0 0 0 2px var(--accent); }
+.drum-grid .dg-cell.on.now { transform: scale(1.12); }
+.drum-grid.small .dg-cell { border-radius: 3px; }
+.drum-grid.small .dg-count { font-size: 9px; }
+.drum-grid.small .dg-lane { font-size: 10px; }
+.drum-grid.edit { max-width: 460px; }
+.drum-section label.own-groove { display: inline-flex; align-items: center; gap: 6px; flex-direction: row; margin: 0; }
+.drum-grid.edit .dg-cell { cursor: pointer; min-height: 24px; }
+.drum-grid.edit .dg-cell:hover { border-color: var(--accent); }
+.drum-panel { gap: 22px; padding-top: 40px; }
+.groove-tools { gap: 8px; }
+.drum-section .row { gap: 12px; align-items: center; flex-wrap: wrap; }

@@ -8,7 +8,7 @@ import type { SongMeta } from '../../shared/model';
 import { buildBarTimeline, chordEventsAround, loopFromBars, locateBeat, type BarRef, pickupFill, rowFills, rowStart, stopBeat } from '../../shared/playback';
 import { History, setRowPlay, setRowStart, setRowStop } from '../../shared/rhythmOps';
 import { RowMenu } from '../components/RowMenu';
-import { soundingChord, bassNote, guitar2Ctx, guitar2Name, guitar2Shape, INSTRUMENTS, type Instrument, type SongParts } from '../../shared/parts';
+import { soundingChord, bassNote, guitar2Ctx, guitar2Name, guitar2Shape, grooveFor, hasParts, INSTRUMENTS, type Instrument, type SongParts } from '../../shared/parts';
 import type { ChordEvent } from '../../shared/playback';
 import { localStamp } from '../../shared/takes';
 import { beatsPerBar, tapTempo } from '../../shared/timing';
@@ -21,6 +21,8 @@ import { BarRow } from '../components/BarRow';
 import { ChordDiagram } from '../components/ChordDiagram';
 import { BassDiagram } from '../components/BassDiagram';
 import { KeysDiagram } from '../components/KeysDiagram';
+import { DrumGrid } from '../components/DrumGrid';
+import { presetLabel, stepAt } from '../../shared/drums';
 import { RhythmEditor } from '../components/RhythmEditor';
 import { ChordHover } from '../components/ChordHover';
 import { WordMenu } from '../components/WordMenu';
@@ -103,8 +105,10 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
   const g2 = settings.instrument === 'guitar2' ? parts.guitar2 : undefined;
   const bass = settings.instrument === 'bass' ? parts.bass : undefined;
   const keys = settings.instrument === 'keys' ? parts.keys : undefined;
-  const instrument: Instrument = g2 ? 'guitar2' : bass ? 'bass' : keys ? 'keys' : 'main';
-  const part = g2 ?? bass ?? keys;
+  // …or drums: the groove of the part playing, with the step playing now.
+  const drums = settings.instrument === 'drums' ? parts.drums : undefined;
+  const instrument: Instrument = g2 ? 'guitar2' : bass ? 'bass' : keys ? 'keys' : drums ? 'drums' : 'main';
+  const part = g2 ?? bass ?? keys ?? drums;
   const partLabel = INSTRUMENTS.find(x => x.id === instrument)!.label;
   const g2prefs = g2 ? settings.shapePrefs?.[g2.tuning] : undefined;
   const nameOf = useMemo(() => {
@@ -118,13 +122,13 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
   const shapeFns = useMemo(() => {
     if (!meta || !sheet) return [];
     if (g2 && nameOf) return sheet.sections.map(() => (c: { name: string }) => guitar2Shape(nameOf(c.name), g2, g2prefs));
-    if (bass || keys) return sheet.sections.map(() => () => null);
+    if (bass || keys || drums) return sheet.sections.map(() => () => null);
     const ctx = shapeCtx(meta, sheet, prefs);
     return sheet.sections.map(sec => (c: { name: string; shape?: string }) => {
       const name = displayChord(c.name, meta.transpose, meta.simplify);
       return shapeAt(name, ctx, name === c.name ? { occ: c.shape, section: sec } : {});
     });
-  }, [sheet, meta, prefs, g2, bass, keys, nameOf, g2prefs]);
+  }, [sheet, meta, prefs, g2, bass, keys, drums, nameOf, g2prefs]);
   /** Rows that playback goes through (tabs without chords and skipped rows/sections are shown but not played). */
   const playable = useMemo(() => rows.filter(r => isPlayed(r.ref, sheet?.sections[r.section]) && !(sheet && isBeforeStart(sheet, r.section, r.row))).map(r => r.index), [rows, sheet]);
   const isSkipped = (i: number) => !playable.includes(i);
@@ -564,9 +568,9 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
           <span className="set-pos">♫ {set.name} · {set.at + 1}/{set.songs.length}</span>
           <button disabled={set.at >= set.songs.length - 1} onClick={() => goSong(1)} aria-label="Next song" data-tip={set.songs[set.at + 1] ? `Next: ${set.songs[set.at + 1].title}` : 'Last song'}>⏭</button>
         </span>}
-        {(parts.guitar2 || parts.bass || parts.keys) && <label className="instr-pick" data-tip="What this device plays (each device keeps its own)">
+        {hasParts(parts) && <label className="instr-pick" data-tip="What this device plays (each device keeps its own)">
           <select value={instrument} onChange={e => void update({ instrument: e.target.value as Instrument })} aria-label="Instrument">
-            {INSTRUMENTS.filter(x => x.id === 'main' || parts[x.id as 'guitar2' | 'bass' | 'keys']).map(x => <option key={x.id} value={x.id}>{x.icon} {x.label}</option>)}
+            {INSTRUMENTS.filter(x => x.id === 'main' || parts[x.id as Exclude<Instrument, 'main'>]).map(x => <option key={x.id} value={x.id}>{x.icon} {x.label}</option>)}
           </select>
         </label>}
         <label className={`sync-role ${role}`} data-tip="Several devices on the same Wi-Fi: one leads, the others follow its playback (each keeps its own view)">
@@ -576,7 +580,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
           {following && <small>{leaderName ? `following ${leaderName}` : 'waiting for a leader…'}</small>}
         </label>
         <div className="title"><strong>{meta.title}</strong> <span className="muted">{meta.artist}</span>
-          <span className="muted small"> · {ts} · {keys ? <>Keys</> : bass ? <>Bass · {bass.tuning}</> : g2 ? <>Guitar 2 · {g2.tuning !== 'E A D G B E' ? `${g2.tuning} · ` : ''}{g2.capo ? `capo ${g2.capo}` : 'no capo'}</> : <>{meta.tuning !== 'E A D G B E' ? `${meta.tuning} · ` : ''}{meta.capo ? `capo ${meta.capo}` : 'no capo'}</>}</span></div>
+          <span className="muted small"> · {ts} · {drums ? <>Drums</> : keys ? <>Keys</> : bass ? <>Bass · {bass.tuning}</> : g2 ? <>Guitar 2 · {g2.tuning !== 'E A D G B E' ? `${g2.tuning} · ` : ''}{g2.capo ? `capo ${g2.capo}` : 'no capo'}</> : <>{meta.tuning !== 'E A D G B E' ? `${meta.tuning} · ` : ''}{meta.capo ? `capo ${meta.capo}` : 'no capo'}</>}</span></div>
         {settings.liveTune && liveTune.off && settings.tunerOff && <button className="tune-warn" onClick={() => void update({ tunerOff: false })} role="status">⚠ Guitar ~{Math.abs(Math.round(liveTune.cents))}¢ {liveTune.cents < 0 ? 'flat' : 'sharp'} · tune</button>}
         <nav className="sections" aria-label="Jump to section">
           {sectionStarts.map(s => <button key={s.i} className={currentRow?.section === rows[s.i].section ? 'chip on' : 'chip'} onClick={() => goRow(s.i)}>{s.name}</button>)}
@@ -653,7 +657,22 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
           </div>
         )}
 
-        {settings.showDiagrams && curChord && (
+        {settings.showDiagrams && drums && (() => {
+          // On the beat itself (not ahead like the words): the step playing now, in this part's groove; the next part's if it differs.
+          const at = locateBeat(tl, beat); const row = rows[at.rowIndex];
+          const sec = row ? sheet.sections[row.section]?.name : undefined;
+          const g = grooveFor(drums, sec);
+          const nextRow = at.nextRowIndex !== null ? rows[at.nextRowIndex] : undefined;
+          const ng = nextRow ? grooveFor(drums, sheet.sections[nextRow.section]?.name) : undefined;
+          return (
+            <aside className="chord-panel drum-panel" aria-label="Drum groove" style={{ width: Math.min(460, Math.round(panelW * 1.45)) }}>
+              <button className="small panel-close controls" onClick={() => void update({ showDiagrams: false })} aria-label="Hide chord diagrams" data-tip="Hide the groove (More → Show diagrams brings it back)">✕</button>
+              <DrumGrid groove={g} bpb={bpb} at={phase === 'playing' ? stepAt(g, at.beatInBar, bpb) : null} label={`${sec || 'Song'}${presetLabel(g) ? ` · ${presetLabel(g)}` : ''}`} />
+              {ng && ng !== g && <div className="next-chord"><span className="muted small">next · {sheet.sections[nextRow!.section]?.name}</span><DrumGrid groove={ng} bpb={bpb} size="small" label="" /></div>}
+            </aside>
+          );
+        })()}
+        {settings.showDiagrams && !drums && curChord && (
           <aside className="chord-panel" aria-label="Chord diagrams" style={{ width: panelW }}>
             <button className="small panel-close controls" onClick={() => void update({ showDiagrams: false })} aria-label="Hide chord diagrams" data-tip="Hide the diagrams (More → Show diagrams brings them back)">✕</button>
             {keys ? <>
@@ -690,7 +709,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
             onEdit={() => { setEditRow(a); setPanel('row'); }} onRhythm={() => { goRow(i); setPanel('rhythm'); }}
             onClose={() => setRowMenu(null)} />;
         })()}
-        {!bass && !keys && <ChordHover ctx={g2 ? guitar2Ctx(g2, g2prefs) : vctx} capo={g2 ? g2.capo : meta.capo} hover={phase === 'stopped'} />}
+        {!bass && !keys && !drums && <ChordHover ctx={g2 ? guitar2Ctx(g2, g2prefs) : vctx} capo={g2 ? g2.capo : meta.capo} hover={phase === 'stopped'} />}
         {set && phase === 'stopped' && tl.total > 0 && beat >= Math.min(stopBeat(tl, 0), tl.total) - 0.01 && set.songs[set.at + 1] && (
           <div className="next-song"><button className="primary" onClick={() => goSong(1)}>Next: {set.songs[set.at + 1].title} ⏭</button></div>
         )}

@@ -4,11 +4,12 @@
 import type { BarSheet } from './bars';
 import { chordPitchClasses, displayChord, isNoChord, noteToPc, parseChord, transposeChord } from './chords';
 import type { ChordShape } from './model';
+import { parseGroove, PRESETS, type Groove } from './drums';
 import { shapeFromKey, voicingFor, type VoicingContext } from './voicings';
 
-export type Instrument = 'main' | 'guitar2' | 'bass' | 'keys';
+export type Instrument = 'main' | 'guitar2' | 'bass' | 'keys' | 'drums';
 export const INSTRUMENTS: { id: Instrument; label: string; icon: string }[] = [
-  { id: 'main', label: 'Main', icon: '🎸' }, { id: 'guitar2', label: 'Guitar 2', icon: '🎸' }, { id: 'bass', label: 'Bass', icon: '🎸' }, { id: 'keys', label: 'Keys', icon: '🎹' },
+  { id: 'main', label: 'Main', icon: '🎸' }, { id: 'guitar2', label: 'Guitar 2', icon: '🎸' }, { id: 'bass', label: 'Bass', icon: '🎸' }, { id: 'keys', label: 'Keys', icon: '🎹' }, { id: 'drums', label: 'Drums', icon: '🥁' },
 ];
 
 export interface SectionPart { tab?: string[]; note?: string }
@@ -24,7 +25,12 @@ export interface GuitarPart {
 export interface BassPart { tuning: string; sections: Record<string, SectionPart> }
 /** Keys: the chords as they sound, on a keyboard; a riff or note per part. */
 export interface KeysPart { sections: Record<string, SectionPart> }
-export interface SongParts { guitar2?: GuitarPart; bass?: BassPart; keys?: KeysPart }
+/** Drums: a groove (one bar on a grid) for the song, and its own for any part that plays differently; a note per part. */
+export interface DrumsPart { groove: Groove; grooves: Record<string, Groove>; sections: Record<string, SectionPart> }
+export interface SongParts { guitar2?: GuitarPart; bass?: BassPart; keys?: KeysPart; drums?: DrumsPart }
+export const newDrumsPart = (bpb = 4, ts?: string): DrumsPart => ({ groove: PRESETS[0].make(bpb, ts), grooves: {}, sections: {} });
+/** The groove a part of the song plays: its own, or the song's. */
+export const grooveFor = (d: DrumsPart, section: string | undefined) => (section && d.grooves[section]) || d.groove;
 export const newKeysPart = (): KeysPart => ({ sections: {} });
 
 export const BASS_TUNINGS: [string, string][] = [['E A D G', '4-string standard'], ['B E A D G', '5-string'], ['D A D G', 'Drop D'], ['Eb Ab Db Gb', 'Half step down']];
@@ -67,6 +73,12 @@ export function parseParts(text: string | null | undefined): SongParts {
   }
   const k = (raw as { keys?: Record<string, unknown> }).keys;
   if (k && typeof k === 'object') out.keys = { sections: parseSections(k.sections) };
+  const d = (raw as { drums?: Record<string, unknown> }).drums;
+  if (d && typeof d === 'object') {
+    const grooves: Record<string, Groove> = {};
+    for (const [n, v] of Object.entries((d.grooves as Record<string, unknown>) ?? {}).slice(0, 40)) { const g = parseGroove(v); if (g) grooves[n.slice(0, 80)] = g; }
+    out.drums = { groove: parseGroove(d.groove) ?? PRESETS[0].make(4), grooves, sections: parseSections(d.sections) };
+  }
   return out;
 }
 
@@ -74,7 +86,7 @@ export function serializeParts(p: SongParts): string {
   return JSON.stringify(parseParts(JSON.stringify(p)), null, 2) + '\n';
 }
 
-export const hasParts = (p: SongParts) => !!p.guitar2 || !!p.bass || !!p.keys;
+export const hasParts = (p: SongParts) => !!p.guitar2 || !!p.bass || !!p.keys || !!p.drums;
 
 /** Section names of the sheet. */
 export const sectionNames = (sheet: BarSheet) => [...new Set(sheet.sections.map(s => s.name).filter(Boolean))];
