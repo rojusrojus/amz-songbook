@@ -39,6 +39,7 @@ export function SongEdit({ slug }: { slug: string | null }) {
   const [busy, setBusy] = useState(false);
   const [results, setResults] = useState<Awaited<ReturnType<typeof api.searchChords>> | null>(null);
   const [query, setQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false); // new song: the search again after something was imported
   const [saved, setSaved] = useState(''); // what was last loaded or saved, to spot unsaved changes
   const titleRef = useRef<HTMLInputElement>(null);
   const snapshot = (m: SongMeta, c: string) => JSON.stringify([m.title, m.artist, m.key, m.tuning, m.capo, m.transpose, m.simplify, m.chordsAreShapes, m.bpm, m.timeSignature, m.status, m.language, m.spot, m.notes, c]);
@@ -96,9 +97,11 @@ export function SongEdit({ slug }: { slug: string | null }) {
 
   async function findChords() {
     const q = (query || `${meta.title} ${meta.artist}`).trim();
-    if (!q) { setError('Type a title and artist first.'); return; }
+    if (!q) { setError('Type the song’s title and artist to search.'); return; }
     setBusy(true); setError(''); setResults(null);
-    try { const r = await api.searchChords(q, query ? undefined : { title: meta.title, artist: meta.artist }); setResults(r); if (!r.length) setError(`Nothing found for “${q}”. Try other words, or use the Ultimate Guitar ↗ button in the Library and paste.`); }
+    try {
+      if (!settings.linkImport) await update({ linkImport: true }); // pressing Find is the go-ahead to look online
+      const r = await api.searchChords(q, query ? undefined : { title: meta.title, artist: meta.artist }); setResults(r); if (!r.length) setError(`Nothing found for “${q}”. Try other words, or use the Ultimate Guitar ↗ button in the Library and paste.`); }
     catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setBusy(false); }
   }
@@ -116,7 +119,7 @@ export function SongEdit({ slug }: { slug: string | null }) {
 
   async function fetchLink() {
     setBusy(true); setError('');
-    try { const text = await api.fetchLink(link.trim()); setPaste(text); doImport(text); }
+    try { if (!settings.linkImport) await update({ linkImport: true }); const text = await api.fetchLink(link.trim()); setPaste(text); doImport(text); }
     catch (e) { setError(`${e instanceof Error ? e.message : e} — copy the sheet from the page and paste it instead.`); }
     finally { setBusy(false); }
   }
@@ -170,6 +173,36 @@ export function SongEdit({ slug }: { slug: string | null }) {
     window.setTimeout(() => setMsgUg(''), 4000);
   }
   const ctx = { tuning: meta.tuning, chordsAreShapes: meta.chordsAreShapes, defines: sheet.defines };
+  const findBox = (
+    <div className="find">
+      <div className="row find-row">
+        <input autoFocus={!slug} value={query} onChange={e => setQuery(e.target.value)} placeholder={`${meta.title} ${meta.artist}`.trim() || 'Song title and artist, e.g. Creep Radiohead'} aria-label="Search for chords" onKeyDown={e => e.key === 'Enter' && void findChords()} />
+        <button className="primary" disabled={busy} onClick={() => void findChords()}>{busy && !results ? 'Searching…' : 'Find chords'}</button>
+      </div>
+      {results && results.length > 0 && (
+        <ul className="results">
+          {results.slice(0, 10).map(r => (
+            <li key={r.url}>
+              <span><strong>{r.title}</strong> · {r.artist} <span className="muted small">· {r.type} v{r.version} · ★ {r.rating || '–'} ({r.votes} votes)</span></span>
+              <button className="small" disabled={busy} onClick={() => { void importFrom(r.url, r); setSearchOpen(false); }}>Import</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="muted small">Searches Ultimate Guitar and fetches one song page when you press Import. Pick the version with the most votes, and check the sheet before saving.</p>
+    </div>
+  );
+  const pasteBox = (
+    <div className="paste-box">
+      <p className="muted small">Copied from any chord site (chords above lyrics, [Verse] headers, tabs, Capo/Tuning lines) or ChordPro. It replaces the sheet.</p>
+      <textarea className="mono" rows={7} value={paste} onChange={e => setPaste(e.target.value)} placeholder="Paste here…" aria-label="Paste a chord sheet" />
+      <div className="row">
+        <button className="primary" onClick={() => doImport(paste)}>Convert to ChordPro</button>
+        <input value={link} onChange={e => setLink(e.target.value)} placeholder="…or one song’s page link" aria-label="Song page link" />
+        <button disabled={busy || !link.trim()} onClick={() => void fetchLink()}>Fetch</button>
+      </div>
+    </div>
+  );
 
   return (
     <main className="page edit">
@@ -185,6 +218,18 @@ export function SongEdit({ slug }: { slug: string | null }) {
         {error && <p className="error" role="alert">{error}</p>}
         {msg && <p className="note" role="status">{msg}</p>}
       </div>
+
+      {!slug && (
+        <section className="panel find-first">
+          {cho.trim() && !searchOpen
+            ? <div className="row between"><span>✓ Sheet imported. Check the details and the sheet below, then Save.</span><button className="small" onClick={() => setSearchOpen(true)}>Search again</button></div>
+            : <>
+              <h2>Find the song</h2>
+              {findBox}
+              <details className="paste-instead"><summary>…or paste a chord sheet</summary>{pasteBox}</details>
+            </>}
+        </section>
+      )}
 
       <section className="meta-grid">
         <label>Title<input ref={titleRef} value={meta.title} onChange={e => set('title', e.target.value)} /></label>
@@ -219,37 +264,13 @@ export function SongEdit({ slug }: { slug: string | null }) {
         <label className="wide">Notes<textarea rows={2} value={meta.notes} onChange={e => set('notes', e.target.value)} /></label>
       </section>
 
-      <section className="import panel">
-        <h3>Import a chord sheet</h3>
-        {settings.linkImport ? (
-          <div className="find">
-            <div className="row">
-              <input value={query} onChange={e => setQuery(e.target.value)} placeholder={`${meta.title} ${meta.artist}`.trim() || 'title + artist'} aria-label="Search for chords" onKeyDown={e => e.key === 'Enter' && void findChords()} />
-              <button className="primary" disabled={busy} onClick={() => void findChords()}>{busy && !results ? 'Searching…' : 'Find chords'}</button>
-            </div>
-            {results && results.length > 0 && (
-              <ul className="results">
-                {results.slice(0, 10).map(r => (
-                  <li key={r.url}>
-                    <span><strong>{r.title}</strong> · {r.artist} <span className="muted small">· {r.type} v{r.version} · ★ {r.rating || '–'} ({r.votes} votes)</span></span>
-                    <button className="small" disabled={busy} onClick={() => void importFrom(r.url, r)}>Import</button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <p className="muted small">Fetches one page from Ultimate Guitar when you press Import. Pick the version with the most votes; check the preview before saving.</p>
-          </div>
-        ) : <p className="small">Want the app to search for you? <button className="link" onClick={() => void update({ linkImport: true })}>Turn on link import</button> (fetches one song page when you ask).</p>}
-        <p className="muted small">Paste a sheet copied from any chord site (chords above lyrics, [Verse] headers, tabs, Capo/Tuning lines) or ChordPro. It replaces the sheet below.</p>
-        <textarea className="mono" rows={7} value={paste} onChange={e => setPaste(e.target.value)} placeholder="Paste here…" aria-label="Paste a chord sheet" />
-        <div className="row">
-          <button className="primary" onClick={() => doImport(paste)}>Convert to ChordPro</button>
-          {settings.linkImport && <>
-            <input value={link} onChange={e => setLink(e.target.value)} placeholder="…or one song’s page link" aria-label="Song page link" />
-            <button disabled={busy || !link.trim()} onClick={() => void fetchLink()}>Fetch</button>
-          </>}
-        </div>
-      </section>
+      {slug && (
+        <details className="panel import">
+          <summary>Replace the sheet: search or paste</summary>
+          {findBox}
+          {pasteBox}
+        </details>
+      )}
 
       <section className="split">
         <div>

@@ -87,41 +87,58 @@ export function WordMenu({ sheet, at, click, bpb, songChords, transpose, simplif
 
       <div className="wm-group">
         <span className="wm-label">Bar</span>
-        <button className="small" onClick={() => done(addBar(sheet, at, click.bar, 'before'))}>+ Bar before</button>
-        <button className="small" onClick={() => done(addBar(sheet, at, click.bar, 'after'))}>+ Bar after</button>
-        <button className="small" disabled={row.bars.length < 2} onClick={() => done(removeBar(sheet, at, click.bar, bpb))}>− Remove bar</button>
-        <select className="small-select" value={beats} aria-label="Beats in this bar" onChange={e => onChange(setBarBeats(sheet, at, click.bar, Number(e.target.value), bpb))}>
-          {[1, 2, 3, 4, 5, 6, 7, 8].map(n => <option key={n} value={n}>{n} beat{n > 1 ? 's' : ''}</option>)}
-        </select>
-        {click.at > 0 && <button className="small" onClick={() => done(splitBarAt(sheet, at, click.bar, click.at, bpb))}>| New bar starts here</button>}
-        {click.at === 0 && click.bar > 0 && <button className="small" onClick={() => done(mergeWithPrevious(sheet, at, click.bar, bpb))}>Join with the bar before</button>}
+        <div className="wm-tiles">
+          <Tile icon="+◂" label="Before" tip="Add an empty bar before this one" onClick={() => done(addBar(sheet, at, click.bar, 'before'))} />
+          <Tile icon="▸+" label="After" tip="Add an empty bar after this one" onClick={() => done(addBar(sheet, at, click.bar, 'after'))} />
+          <Tile icon="✕" label="Remove" tip="Remove this bar (its words and chords move to the bar before)" disabled={row.bars.length < 2} onClick={() => done(removeBar(sheet, at, click.bar, bpb))} />
+          {click.at > 0 && <Tile icon="|" label="Split" tip="Start a new bar at this word" onClick={() => done(splitBarAt(sheet, at, click.bar, click.at, bpb))} />}
+          {click.at === 0 && click.bar > 0 && <Tile icon="⌒" label="Join" tip="Join this bar with the bar before" onClick={() => done(mergeWithPrevious(sheet, at, click.bar, bpb))} />}
+          <span className="wm-tile wm-step" data-tip="Beats in this bar (a short or long bar)">
+            <span className="wm-ico"><button onClick={() => onChange(setBarBeats(sheet, at, click.bar, beats - 1, bpb))} disabled={beats <= 1} aria-label="Fewer beats in this bar">−</button><output aria-label="Beats in this bar">{beats}</output><button onClick={() => onChange(setBarBeats(sheet, at, click.bar, beats + 1, bpb))} disabled={beats >= 8} aria-label="More beats in this bar">+</button></span>
+            <span className="wm-tl">Beats</span>
+          </span>
+        </div>
       </div>
 
       <div className="wm-group">
         <span className="wm-label">Row</span>
-        <button className="small" onClick={() => done(insertRow(sheet, at, 'before'))}>+ Row before</button>
-        <button className="small" onClick={() => done(insertRow(sheet, at, 'after'))}>+ Row after</button>
-        <span className="stepper mini" title="Play this row more than once"><button onClick={() => onChange(setRowRepeat(sheet, at, repeat - 1))} aria-label="Fewer row repeats">−</button><output>×{repeat}</output><button onClick={() => onChange(setRowRepeat(sheet, at, repeat + 1))} aria-label="More row repeats">+</button></span>
-        {click.bar > 0 && <button className="small" onClick={() => done(splitRow(sheet, at, click.bar))}>✂ New row from this bar</button>}
-        {at.r < section.rows.length - 1 && <button className="small" onClick={() => done(joinWithNext(sheet, at))}>Join with next row</button>}
-        {isPlayed(row, section)
-          ? <button className="small" onClick={() => onChange(setRowPlay(sheet, at, false))} data-tip="Shown, but playback goes past it">⏭ Don't play this row</button>
-          : <button className="small" onClick={() => onChange(setRowPlay(sheet, at, section.play === false ? undefined : true))}>▶ Play this row</button>}
-        {row.start
-          ? <button className="small on" onClick={() => onChange(setRowStart(sheet, at, false))}>▶ Remove start</button>
-          : <button className="small" onClick={() => onChange(setRowStart(sheet, at, true))} data-tip="The song begins here: rows above are shown but not played">▶ Song starts here</button>}
-        {row.stop
-          ? <button className="small on" onClick={() => onChange(setRowStop(sheet, at, false))}>⏹ Remove stop</button>
-          : <button className="small" onClick={() => onChange(setRowStop(sheet, at, true))} data-tip="Playback ends when this row finishes">⏹ Stop after this row</button>}
-        {section.play === false
-          ? <button className="small" onClick={() => onChange(setSectionPlay(sheet, at.s, true))}>▶ Play {section.name || 'this part'}</button>
-          : <button className="small" onClick={() => onChange(setSectionPlay(sheet, at.s, false))} data-tip="The whole section is shown but not played">⏭ Don't play {section.name || 'this part'}</button>}
+        <div className="wm-tiles">
+          <Tile icon="+▴" label="Before" tip="Add a new row before this one" onClick={() => done(insertRow(sheet, at, 'before'))} />
+          <Tile icon="+▾" label="After" tip="Add a new row after this one" onClick={() => done(insertRow(sheet, at, 'after'))} />
+          {click.bar > 0 && <Tile icon="✂" label="Split" tip="Start a new row from this bar" onClick={() => done(splitRow(sheet, at, click.bar))} />}
+          {at.r < section.rows.length - 1 && <Tile icon="⤓" label="Join" tip="Join this row with the next one" onClick={() => done(joinWithNext(sheet, at))} />}
+          <span className="wm-tile wm-step" data-tip="How many times this row is played">
+            <span className="wm-ico"><button onClick={() => onChange(setRowRepeat(sheet, at, repeat - 1))} disabled={repeat <= 1} aria-label="Fewer row repeats">−</button><output>×{repeat}</output><button onClick={() => onChange(setRowRepeat(sheet, at, repeat + 1))} aria-label="More row repeats">+</button></span>
+            <span className="wm-tl">Repeat</span>
+          </span>
+        </div>
+        <div className="wm-tiles">
+          <Tile icon="⏭" label="Skip" on={!isPlayed(row, section)} tip={isPlayed(row, section) ? "Don't play this row: it stays on the page, playback goes past it" : 'Skipped: click to play this row again'}
+            aria={isPlayed(row, section) ? "Don't play this row" : 'Play this row'}
+            onClick={() => onChange(isPlayed(row, section) ? setRowPlay(sheet, at, false) : setRowPlay(sheet, at, section.play === false ? undefined : true))} />
+          <Tile icon="▶|" label="Start" on={!!row.start} tip={row.start ? 'The song starts here: click to remove' : 'The song starts here: rows above are shown but not played'}
+            aria={row.start ? 'Remove the song start' : 'Song starts here'} onClick={() => onChange(setRowStart(sheet, at, !row.start))} />
+          <Tile icon="⏹" label="Stop" on={!!row.stop} tip={row.stop ? 'Playback stops after this row: click to remove' : 'Stop playback when this row ends'}
+            aria={row.stop ? 'Remove the stop' : 'Stop after this row'} onClick={() => onChange(setRowStop(sheet, at, !row.stop))} />
+          <Tile icon="⏭⏭" label="Skip part" on={section.play === false} tip={section.play === false ? `${section.name || 'This part'} is skipped: click to play it again` : `Don't play ${section.name || 'this part'}: the whole part stays on the page, playback goes past it`}
+            aria={section.play === false ? `Play ${section.name || 'this part'}` : `Don't play ${section.name || 'this part'}`} onClick={() => onChange(setSectionPlay(sheet, at.s, section.play === false))} />
+        </div>
       </div>
 
-      <div className="wm-group">
-        {onEditRow && <button className="small" onClick={() => { onEditRow(); onClose(); }}>✎ Edit row…</button>}
-        <button className="small" onClick={() => { onRhythm(); onClose(); }}>♩ Rhythm editor…</button>
+      <div className="wm-group wm-more">
+        {onEditRow && <Tile icon="✎" label="Edit row" tip="Edit this row's words and chords" onClick={() => { onEditRow(); onClose(); }} />}
+        <Tile icon="♩" label="Rhythm" tip="Open the rhythm editor for this row: drag chords onto beats" onClick={() => { onRhythm(); onClose(); }} />
       </div>
     </div>
+  );
+}
+
+/** A clear button: a symbol, a short name under it, and what it does on hover. */
+export function Tile({ icon, label, tip, onClick, on, disabled, aria }: { icon: string; label: string; tip: string; onClick: () => void; on?: boolean; disabled?: boolean; aria?: string }) {
+  return (
+    <button className={`wm-tile ${on ? 'on' : ''}`} onClick={onClick} disabled={disabled} data-tip={tip} aria-label={aria ?? tip} aria-pressed={on === undefined ? undefined : on}>
+      <span className="wm-ico" aria-hidden="true">{icon}</span>
+      <span className="wm-tl">{label}</span>
+    </button>
   );
 }

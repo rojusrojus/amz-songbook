@@ -40,10 +40,14 @@ writeFileSync(join(data, 'songs/held-test.cho'), '{time: 4/4}\n{x_bars: 1}\n{sta
 
 // Paste import
 await page.getByRole('button', { name: '+ New song' }).click();
+// The search is first, with the cursor in it.
+assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Search for chords', 'search box focused');
+await page.screenshot({ path: join(shots, 'amz-new-song.png') });
 // Save without a title: the message is visible at the top and the title field gets the cursor.
 await page.getByRole('button', { name: 'Save', exact: true }).click();
 await page.getByRole('alert').filter({ hasText: 'Give the song a title' }).waitFor();
 assert.equal(await page.evaluate(() => document.activeElement?.closest('label')?.textContent?.startsWith('Title')), true);
+await page.getByText('…or paste a chord sheet').click();
 await page.getByLabel('Paste a chord sheet').fill(readFileSync(join(root, 'test/fixtures/ug-style.txt'), 'utf8'));
 await page.getByRole('button', { name: 'Convert to ChordPro' }).click();
 await page.getByText(/Imported 4 sections/).waitFor();
@@ -293,7 +297,10 @@ console.log('✓ go-to and rhythm icons; tap a chord for its diagram');
 // The bar menu on the stage: + bar after, and play from a bar.
 await page.locator('.stage-line').nth(0).locator('.chunk', { hasText: 'made' }).locator('.lyr').click();
 await page.getByRole('dialog', { name: 'Edit at this spot' }).waitFor();
-await page.getByRole('button', { name: '+ Bar after' }).click();
+await page.getByRole('button', { name: 'Add an empty bar after this one' }).hover();
+await page.waitForTimeout(300);
+await page.screenshot({ path: join(shots, 'amz-bar-menu.png') });
+await page.getByRole('button', { name: 'Add an empty bar after this one' }).click();
 await page.waitForTimeout(300);
 assert.match(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /\| \[G\]made up words \| - \| \[C\]hold this \| - \|/, 'bar added after on the stage');
 // Undo in the bar menu itself (it stays open after a change)
@@ -317,13 +324,13 @@ assert.equal(await page.getByRole('button', { name: 'Pause' }).count(), 1, 'play
 await page.keyboard.press('Space');
 // remove the added (empty) bar again: click it (bar 2) and Remove bar
 await page.locator('.stage-line').nth(0).locator('.bar.rest').first().locator('.lyr').click();
-await page.getByRole('button', { name: '− Remove bar' }).click();
+await page.getByRole('button', { name: 'Remove this bar (its words and chords move to the bar before)' }).click();
 await page.waitForTimeout(300);
 assert.match(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /\| \[G\]made up words \| \[C\]hold this \| - \|/, 'bar removed again');
 console.log('✓ stage bar menu: bar added after, undo/redo, play from a bar, bar removed');
 // Don't play a row (shown, skipped by playback), then undo
 await page.locator('.stage-line').nth(1).locator('.square').first().click();
-await page.getByRole('button', { name: "⏭ Don't play this row" }).click();
+await page.getByRole('button', { name: "Don't play this row" }).click();
 await page.waitForTimeout(300);
 assert.match(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /\{x_skip\}\n\| \[G\] \| \[D\]/);
 assert.equal(await page.locator('.stage-line').nth(1).locator('.not-played').count(), 1);
@@ -336,7 +343,7 @@ console.log("✓ don't play a row (marked, skipped), undone");
 // Stop marker after row 1; the bar open in the menu is highlighted; ▶ on the current row plays from it.
 await page.locator('.stage-line').nth(0).locator('.chunk', { hasText: 'made' }).locator('.lyr').click();
 assert.equal(await page.locator('.stage-line').nth(0).locator('.bar.editing').count(), 1, 'the clicked bar is highlighted');
-await page.getByRole('button', { name: '⏹ Stop after this row' }).click();
+await page.getByRole('button', { name: 'Stop after this row' }).click();
 await page.keyboard.press('Escape');
 await page.waitForTimeout(300);
 assert.match(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /\{x_stop\}\n\| \[G\]made up words/);
@@ -354,7 +361,7 @@ assert.doesNotMatch(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /x_
 console.log('✓ stop marker ends playback after its row; ▶ on the current row plays; edited bar highlighted');
 // Start marker on row 3: rows 1–2 are shown but not played; the badge removes it.
 await page.locator('.stage-line').nth(2).locator('.chunk', { hasText: 'next' }).locator('.lyr').click();
-await page.getByRole('button', { name: '▶ Song starts here' }).click();
+await page.getByRole('button', { name: 'Song starts here' }).click();
 await page.keyboard.press('Escape');
 await page.waitForTimeout(300);
 assert.match(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /\{x_start\}\n\| \[G\]next line/);
@@ -425,7 +432,7 @@ console.log('✓ revert learned timing');
 await page.getByRole('button', { name: '← Library' }).click();
 await page.locator('.song-card', { hasText: 'Held Test' }).getByRole('button', { name: 'Edit' }).click();
 await page.locator('.preview-row').nth(2).locator('.chunk', { hasText: 'starts' }).locator('.lyr').click();
-await page.getByRole('button', { name: '| New bar starts here' }).click();
+await page.getByRole('button', { name: 'Start a new bar at this word' }).click();
 await page.locator('.preview-row').nth(0).locator('.chunk', { hasText: 'made' }).locator('.lyr').click();
 await page.getByRole('button', { name: 'G on beat 2' }).click();
 await page.keyboard.press('Escape');
@@ -585,7 +592,7 @@ await ipad.close();
   await page.locator('.song-card', { hasText: 'Held Test' }).getByRole('button', { name: '▶ Stage' }).click();
   await page.waitForTimeout(500); await page.screenshot({ path: join(shots, 'amz-before-loop.png') });
   await page.getByRole('button', { name: 'Row 1 menu' }).click();
-  await page.getByRole('button', { name: '🔁 Loop this row' }).click();
+  await page.getByRole('button', { name: 'Loop this row' }).click();
   await page.getByRole('button', { name: 'Stop looping' }).waitFor();
   // Row 1 is 3 bars = 3 s at 240 BPM: after 4.5 s a loop is back in row 1, not on row 2 or 3.
   await page.waitForTimeout(4500);
@@ -601,11 +608,11 @@ await ipad.close();
   // Row menu: don't play row 2, then play it again (saved in the song).
   await page.getByRole('button', { name: 'Row 2 menu' }).click();
   await page.screenshot({ path: join(shots, 'amz-row-menu.png') });
-  await page.getByRole('button', { name: "⏭ Don't play this row" }).click();
+  await page.getByRole('button', { name: "Don't play this row" }).click();
   await page.waitForTimeout(400);
   assert.match(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /\{x_skip\}\n\| \[G\]la/);
   await page.getByRole('button', { name: 'Row 2 menu' }).click();
-  await page.getByRole('button', { name: '▶ Play this row' }).click();
+  await page.getByRole('button', { name: 'Play this row', exact: true }).click();
   await page.waitForTimeout(400);
   assert.doesNotMatch(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /x_skip/);
   // U opens the tuner, Esc closes it.

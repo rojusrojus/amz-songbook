@@ -488,3 +488,36 @@ button.stop-mark:hover { background: color-mix(in srgb, var(--bad) 18%, transpar
 .row-menu .rm-items + .rm-items { border-top: 1px solid var(--line); padding-top: 6px; }
 .row-menu .rm-items button { justify-content: flex-start; text-align: left; }
 .loop-chip { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+
+/* ---- bar menu tiles: a symbol, a short name, the explanation on hover ---- */
+.wm-tiles { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
+.wm-tile { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  min-width: 62px; height: 54px; padding: 4px 6px; border-radius: 10px; min-height: 0; font-weight: 500; }
+.wm-tile .wm-ico { font-size: 18px; line-height: 1; font-weight: 700; display: inline-flex; align-items: center; gap: 4px; }
+.wm-tile .wm-tl { font-size: 11.5px; color: var(--dim); line-height: 1; }
+.wm-tile.on { background: color-mix(in srgb, var(--accent) 18%, transparent); border-color: var(--accent); }
+.wm-tile.on .wm-tl { color: var(--accent); }
+.wm-tile:disabled { opacity: .35; }
+/* the steppers: − n + inside a tile */
+.wm-step { border: 1px solid var(--line); background: color-mix(in srgb, var(--text) 4%, transparent); min-width: 92px; cursor: default; }
+.wm-step .wm-ico button { min-height: 0; width: 24px; height: 24px; padding: 0; border-radius: 6px; font-size: 15px; }
+.wm-step output { min-width: 22px; text-align: center; font-size: 16px; }
+.wm-more { border-top: 1px solid var(--line); padding-top: 8px; }
+
+/* ---- new song: find it first ---- */
+.find-first { display: grid; gap: 10px; border-color: var(--accent); }
+.find-first h2 { margin: 0; font-size: 20px; }
+.find-row { flex-wrap: nowrap; }
+.find-first .find-row input { flex: 1; font-size: 18px; padding: 12px 14px; min-width: 0; }
+.find-first .find-row button { font-size: 16px; padding: 12px 18px; }
+.paste-instead > summary, details.import > summary { cursor: pointer; color: var(--dim); font-size: 14px; padding: 4px 0; }
+details.import[open] > summary { margin-bottom: 8px; }
+.paste-box { display: grid; gap: 8px; margin-top: 8px; }
+.paste-box .row input { flex: 1; min-width: 160px; }
+
+/* Menu tiles: the hover explanation waits a moment, so a passing mouse doesn't cover the headings */
+@keyframes tip-in { from { opacity: 0; } to { opacity: 1; } }
+.word-menu [data-tip]:hover::after { animation: tip-in .12s .45s both; }
+.row-menu .rm-tiles { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.row-menu .rm-tiles + .rm-tiles { border-top: 1px solid var(--line); padding-top: 8px; }
+.row-menu .wm-tile { min-width: 78px; }

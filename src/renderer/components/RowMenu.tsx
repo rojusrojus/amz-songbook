@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { Tile } from './WordMenu';
 
 interface Props {
   x: number; y: number;
@@ -31,19 +32,20 @@ export function RowMenu(p: Props) {
     <div className="word-menu row-menu" ref={ref} role="dialog" aria-label={`Row ${p.rowNo}`}
       style={{ left: Math.max(8, Math.min(p.x, window.innerWidth - 300)), top: Math.max(8, Math.min(p.y + 10, window.innerHeight - 330)) }}>
       <p className="wm-title muted small">{p.rowLabel}</p>
-      <div className="rm-items">
-        <button className="small" disabled={!p.canPlay} onClick={act(p.onPlay)}>▶ Play from here</button>
-        <button className="small" disabled={!p.canPlay} onClick={act(p.onLoopRow)} data-tip="Plays this row over and over until you stop or turn the loop off">🔁 Loop this row</button>
-        <button className="small" disabled={!p.canPlay} onClick={act(p.onLoopSection)}>🔁 Loop {p.sectionName || 'this section'}</button>
+      <div className="rm-tiles">
+        <Tile icon="▶" label="Play" tip="Play from this row" aria="Play from here" disabled={!p.canPlay} onClick={act(p.onPlay)} />
+        <Tile icon="🔁" label="Loop row" tip="Play this row over and over until you stop or turn the loop off" aria="Loop this row" disabled={!p.canPlay} onClick={act(p.onLoopRow)} />
+        <Tile icon="🔁" label={`Loop ${p.sectionName || 'part'}`} tip={`Play ${p.sectionName || 'this section'} over and over`} aria={`Loop ${p.sectionName || 'this section'}`} disabled={!p.canPlay} onClick={act(p.onLoopSection)} />
       </div>
-      <div className="rm-items">
-        {p.played
-          ? <button className="small" disabled={off} onClick={act(() => p.onPlayed(false))} data-tip="Shown, but playback goes past it">⏭ Don't play this row</button>
-          : <button className="small" disabled={off} onClick={act(() => p.onPlayed(true))}>▶ Play this row</button>}
-        <button className={`small ${p.start ? 'on' : ''}`} disabled={off} onClick={act(() => p.onStart(!p.start))}>{p.start ? '▶ Remove start' : '▶ Song starts here'}</button>
-        <button className={`small ${p.stop ? 'on' : ''}`} disabled={off} onClick={act(() => p.onStop(!p.stop))}>{p.stop ? '⏹ Remove stop' : '⏹ Stop after this row'}</button>
-        <button className="small" disabled={off} onClick={act(p.onEdit)} aria-label={`Edit row ${p.rowNo} (menu)`}>✎ Edit row</button>
-        <button className="small" disabled={off} onClick={act(p.onRhythm)} aria-label={`Rhythm editor for row ${p.rowNo}`}>♩ Rhythm</button>
+      <div className="rm-tiles">
+        <Tile icon="⏭" label="Skip" on={!p.played} disabled={off} tip={p.played ? "Don't play this row: it stays on the page, playback goes past it" : 'Skipped: click to play this row again'}
+          aria={p.played ? "Don't play this row" : 'Play this row'} onClick={act(() => p.onPlayed(!p.played))} />
+        <Tile icon="▶|" label="Start" on={p.start} disabled={off} tip={p.start ? 'The song starts here: click to remove' : 'The song starts here: rows above are shown but not played'}
+          aria={p.start ? 'Remove start' : 'Song starts here'} onClick={act(() => p.onStart(!p.start))} />
+        <Tile icon="⏹" label="Stop" on={p.stop} disabled={off} tip={p.stop ? 'Playback stops after this row: click to remove' : 'Stop playback when this row ends'}
+          aria={p.stop ? 'Remove stop' : 'Stop after this row'} onClick={act(() => p.onStop(!p.stop))} />
+        <Tile icon="✎" label="Edit row" disabled={off} tip="Edit this row's words and chords" aria={`Edit row ${p.rowNo} (menu)`} onClick={act(p.onEdit)} />
+        <Tile icon="♩" label="Rhythm" disabled={off} tip="Open the rhythm editor for this row: drag chords onto beats" aria={`Rhythm editor for row ${p.rowNo}`} onClick={act(p.onRhythm)} />
       </div>
       {off && <p className="muted small">{p.editBlock}</p>}
     </div>
