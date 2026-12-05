@@ -602,3 +602,9 @@ details.import[open] > summary { margin-bottom: 8px; }
 .drum-panel { gap: 22px; padding-top: 40px; }
 .groove-tools { gap: 8px; }
 .drum-section .row { gap: 12px; align-items: center; flex-wrap: wrap; }
+
+/* Locked song: tempo and key controls look dimmed; touching one flashes the lock */
+.locked-ctl, .locked-ctl button { opacity: .5; }
+.locked-ctl output { opacity: 1; }
+button.lock.nudge { animation: lock-nudge .7s ease; }
+@keyframes lock-nudge { 0%, 100% { transform: none; } 15%, 45% { transform: translateX(-4px); box-shadow: 0 0 0 3px var(--accent); color: var(--accent); } 30%, 60% { transform: translateX(4px); box-shadow: 0 0 0 3px var(--accent); color: var(--accent); } }

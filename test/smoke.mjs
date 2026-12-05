@@ -138,7 +138,8 @@ await page.getByRole('button', { name: /Metronome/ }).click();
 assert.equal(await page.getByRole('button', { name: /Metronome/ }).getAttribute('aria-pressed'), 'true');
 console.log('✓ metronome mute (M key and button)');
 
-// Transpose on stage (in More)
+// Transpose on stage (in More). River Lights is "ready", so tempo and key are locked until unlocked for this visit.
+await page.getByRole('button', { name: '🔒 Locked' }).click();
 await page.getByRole('button', { name: /^More/ }).click();
 const chordBefore = await page.locator('.stage-line.current .chord').first().innerText();
 await page.getByRole('button', { name: 'Transpose up' }).click();
@@ -376,14 +377,27 @@ await page.locator('.stage-line').nth(1).hover();
 assert.equal(await page.getByRole('button', { name: 'Edit row 2' }).count(), 0, 'locked: no row editing');
 await page.locator('.stage-line').nth(1).locator('.lyr').first().click();
 assert.equal(await page.getByRole('dialog', { name: 'Edit at this spot' }).count(), 0, 'locked: no bar menu');
+// Locked: tempo and key stay as they are (buttons and keys); touching them flashes the lock.
+const bpmNow = async () => (await page.locator('.stage-bottom .stepper output').first().innerText()).replace(/\D/g, '');
+const bpm0 = await bpmNow(); const song0 = readFileSync(join(data, 'songs/river-lights-amz-demo-amz-demo.json'), 'utf8');
+await page.getByRole('button', { name: 'Faster' }).click({ force: true }); // aria-disabled: a real click still lands and flashes the lock
+for (const k of ['ArrowUp', 't', 't', 't', 't', 't', '+', '-']) { await page.keyboard.press(k); await page.waitForTimeout(80); }
+await page.waitForTimeout(500);
+assert.equal(await bpmNow(), bpm0, 'locked: tempo unchanged');
+assert.equal(readFileSync(join(data, 'songs/river-lights-amz-demo-amz-demo.json'), 'utf8'), song0, 'locked: song file unchanged (tempo, key)');
+assert.equal(await page.locator('button.lock.nudge').count(), 1, 'the lock flashes');
+assert.equal(await page.locator('.tap.locked-ctl').count(), 1, 'tap tempo shows locked');
 await page.getByRole('button', { name: '🔒 Locked' }).click();
 await page.locator('.stage-line').nth(1).hover();
 assert.equal(await page.getByRole('button', { name: 'Edit row 2' }).count(), 1, 'unlocked: row editing');
+await page.getByRole('button', { name: 'Faster' }).click();
+assert.equal(await bpmNow(), String(Number(bpm0) + 1), 'unlocked: tempo changes');
+await page.getByRole('button', { name: 'Slower' }).click();
 await page.getByRole('button', { name: '🔓 Editing' }).click();
 await page.getByRole('button', { name: '← Library' }).click();
 await page.locator('.song-card', { hasText: 'Held Test' }).getByRole('button', { name: '▶ Stage' }).click();
 await page.waitForTimeout(400);
-console.log('✓ edit song from the stage; ready songs locked on the stage until unlocked');
+console.log('✓ edit song from the stage; ready songs locked on the stage until unlocked: rows, bar menu, tempo (buttons, ↑, tap), key');
 
 // Click in the words: a new bar at a word, a chord's beat; hover a chord for its diagram.
 await page.getByRole('button', { name: '← Library' }).click();

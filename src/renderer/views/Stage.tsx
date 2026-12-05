@@ -339,16 +339,20 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
     if (phase === 'stopped') { rateRef.current = newRate; return; }
     const b = rawBeat(); rateRef.current = newRate; anchor(b);
   }
+  // Locked songs keep their tempo and key: those controls (buttons and keys) only flash the lock.
+  const lockedNow = !!meta && meta.status !== 'learning' && meta.status !== 'loaded' && !unlocked;
+  const [lockNudge, setLockNudge] = useState(0);
+  const blocked = () => { if (!lockedNow) return false; setLockNudge(n => n + 1); return true; };
   const setBpm = (bpm: number) => {
-    if (roleRef.current === 'follow') return;
+    if (roleRef.current === 'follow' || blocked()) return;
     const v = Math.max(30, Math.min(240, Math.round(bpm)));
     retime((v * trim) / 60); changeMeta({ bpm: v });
   };
   const setSpeed = (t: number) => { if (meta) retime((meta.bpm * t) / 60); setTrim(t); };
-  const transpose = (d: number) => meta && changeMeta({ transpose: meta.transpose + d });
+  const transpose = (d: number) => meta && !blocked() && changeMeta({ transpose: meta.transpose + d });
   const toggleClick = () => void update({ click: !settings.click });
   const tap = () => {
-    if (roleRef.current === 'follow') return;
+    if (roleRef.current === 'follow' || blocked()) return;
     const now = performance.now();
     taps.current = [...taps.current.filter(t => now - t < 4000), now];
     const bpm = tapTempo(taps.current);
@@ -513,6 +517,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
   const live = phase !== 'stopped' && auto;
   const lockable = meta.status !== 'learning' && meta.status !== 'loaded';
   const canEdit = !lockable || unlocked;
+  const lk = lockedNow ? ' locked-ctl' : ''; // tempo and key controls of a locked song
   const editing = phase === 'stopped' && canEdit;
   const stateOf = (i: number) => (i === index ? 'current' : i === pos.nextRowIndex ? 'next' : i < index ? 'past' : 'future');
   const fillsFor = (i: number) => (i === index && live && settings.fill && phase === 'playing' ? rowFills(tl, pos) : undefined);
@@ -568,7 +573,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
       <header className="stage-top controls">
         <button onClick={() => { stop(); go({ name: 'library' }); }}>← Library</button>
         <button onClick={() => { stop(); go({ name: 'edit', slug }); }} data-tip="Open in the song editor">✎ Edit song</button>
-        {lockable && <button className={`lock ${unlocked ? 'open' : ''}`} onClick={() => setUnlocked(u => !u)} aria-pressed={!unlocked}
+        {lockable && <button key={`lock${lockNudge}`} className={`lock ${unlocked ? 'open' : ''} ${lockNudge ? 'nudge' : ''}`} onClick={() => setUnlocked(u => !u)} aria-pressed={!unlocked}
           data-tip={unlocked ? 'Editing on for this visit · click to lock' : `${meta.status[0].toUpperCase()}${meta.status.slice(1)}: locked so nothing moves by accident · click to unlock`}>{unlocked ? '🔓 Editing' : '🔒 Locked'}</button>}
         {set && set.at >= 0 && <span className="set-nav" aria-label={`Playlist ${set.name}`}>
           <button disabled={set.at === 0} onClick={() => goSong(-1)} aria-label="Previous song" data-tip={set.songs[set.at - 1] ? `Previous: ${set.songs[set.at - 1].title}` : 'First song'}>⏮</button>
@@ -749,7 +754,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
               <option value="click">Click</option><option value="groove">Drum groove</option></select></label>}
             {settings.click && <label className="trim" title="Metronome volume">Vol<input type="range" min={0.05} max={1} step={0.05} value={settings.clickVolume ?? 0.6} onChange={e => void update({ clickVolume: Number(e.target.value) })} aria-label="Metronome volume" /></label>}
             <label className="trim">Speed {Math.round(trim * 100)}%<input type="range" min={0.9} max={1.1} step={0.01} value={trim} onChange={e => setSpeed(Number(e.target.value))} aria-label="Speed" /></label>
-            <span className="stepper" title="Transpose (− / +)"><button onClick={() => transpose(-1)} aria-label="Transpose down">♭</button><output>Key {meta.transpose > 0 ? '+' : ''}{meta.transpose}</output><button onClick={() => transpose(1)} aria-label="Transpose up">♯</button></span>
+            <span className={`stepper${lk}`} title={lockedNow ? 'Locked: unlock to change the key' : 'Transpose (− / +)'}><button aria-disabled={lockedNow} onClick={() => transpose(-1)} aria-label="Transpose down">♭</button><output>Key {meta.transpose > 0 ? '+' : ''}{meta.transpose}</output><button aria-disabled={lockedNow} onClick={() => transpose(1)} aria-label="Transpose up">♯</button></span>
             <button onClick={() => void update({ stageMode: settings.stageMode === 'scroll' ? 'page' : 'scroll' })}>{settings.stageMode === 'scroll' ? 'Page mode' : 'Scroll mode'}</button>
             {settings.stageMode === 'page' && <button onClick={() => void update({ pageLines: settings.pageLines === 2 ? 4 : 2 })}>{settings.pageLines} lines</button>}
             <label className="trim" title="Text size for this song (each song keeps its own)">Text {Math.round(scale * 100)}%{songSize !== undefined ? ' · this song' : ''}<input type="range" min={32} max={128} step={4} value={fontSize} onChange={e => void update({ songSizes: { ...settings.songSizes, [slug]: Number(e.target.value) } })} aria-label="Text size" /></label>
@@ -772,8 +777,8 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
             <button onClick={() => goGroup(tl.groups.length - 1)} data-tip="To the last line" aria-label="To the end"><TIcon d="M19 5v14M5 5l7 7-7 7M12 5l7 7-7 7" /></button>
           </span>
           <span className="beats" aria-hidden="true">{Array.from({ length: bpb }, (_, b) => <i key={b} className={(phase === 'counting' ? Math.floor(((rawBeat() % bpb) + bpb) % bpb) === b : phase === 'playing' && Math.floor(((rawBeat() % bpb) + bpb) % bpb) === b) ? 'on' : ''} />)}</span>
-          <span className="stepper" title="Tempo (↑/↓)"><button disabled={following} onClick={() => setBpm(meta.bpm - 1)} aria-label="Slower">−</button><output>{meta.bpm}<small> BPM</small></output><button disabled={following} onClick={() => setBpm(meta.bpm + 1)} aria-label="Faster">+</button></span>
-          <button className="tap" disabled={following} onClick={tap} data-tip="Tap 4 or more times on the beat to set the tempo (T)">👆<span className="label"> Tap tempo</span></button>
+          <span className={`stepper${lk}`} title={lockedNow ? 'Locked: unlock to change the tempo' : 'Tempo (↑/↓)'}><button disabled={following} aria-disabled={lockedNow} onClick={() => setBpm(meta.bpm - 1)} aria-label="Slower">−</button><output>{meta.bpm}<small> BPM</small></output><button disabled={following} aria-disabled={lockedNow} onClick={() => setBpm(meta.bpm + 1)} aria-label="Faster">+</button></span>
+          <button className={`tap${lk}`} disabled={following} aria-disabled={lockedNow} onClick={tap} data-tip={lockedNow ? 'Locked: unlock to set the tempo' : 'Tap 4 or more times on the beat to set the tempo (T)'}>👆<span className="label"> Tap tempo</span></button>
           <button className={settings.tunerOff ? '' : 'on'} onClick={() => void update({ tunerOff: !settings.tunerOff })} aria-pressed={!settings.tunerOff} aria-label="Tuner" data-tip={settings.tunerOff ? 'Show the tuner at the top (U)' : 'Hide the tuner (U)'}>🎸<span className="label"> Tuner</span></button>
           <button className={settings.click ? 'on' : ''} onClick={toggleClick} aria-pressed={settings.click} title={grooveOn ? 'Metronome: drum groove (M)' : 'Metronome (M)'}>{settings.click ? (grooveOn ? '🥁' : '🔊') : '🔇'}<span className="label"> {grooveOn ? 'Groove' : 'Metronome'}</span></button>
           {take ? <>
