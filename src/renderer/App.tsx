@@ -37,6 +37,9 @@ function splitView(p: Partial<Settings>): [Partial<Settings>, Partial<Settings>]
 export function App() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [route, setRoute] = useState<Route>({ name: 'library' });
+  // Each "new song" is a fresh editor; saving it (new → its slug) keeps the same editor and its "Saved" message.
+  const [editSession, setEditSession] = useState(0);
+  const go = (r: Route) => { if (r.name === 'edit' && r.slug === null) setEditSession(n => n + 1); setRoute(r); };
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -65,9 +68,9 @@ export function App() {
   if (error) return <main className="page"><p className="error">{error}</p></main>;
   if (!settings) return <main className="page"><p className="muted">Loading…</p></main>;
   return (
-    <AppCtx.Provider value={{ settings, update, go: setRoute }}>
+    <AppCtx.Provider value={{ settings, update, go }}>
       {route.name === 'library' && <Library />}
-      {route.name === 'edit' && <SongEdit slug={route.slug} />}
+      {route.name === 'edit' && <SongEdit key={editSession} slug={route.slug} />}
       {route.name === 'stage' && <Stage key={route.slug} slug={route.slug} playlist={route.playlist} />}
       {route.name === 'takes' && <TakesView slug={route.slug} />}
       {route.name === 'settings' && <SettingsView />}

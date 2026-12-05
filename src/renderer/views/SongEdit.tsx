@@ -46,6 +46,7 @@ export function SongEdit({ slug }: { slug: string | null }) {
 
   useEffect(() => { if (slug) api.getSong(slug).then(s => { setMeta(s.meta); setCho(s.cho); setSaved(snapshot(s.meta, s.cho)); }).catch(e => setError(String(e))); else setSaved(snapshot(meta, '')); }, [slug]);
   const dirty = saved !== '' && snapshot(meta, cho) !== saved;
+  const newSong = () => { if (!dirty || confirm('This song has unsaved changes. Start a new song without saving?')) go({ name: 'edit', slug: null }); };
   const leave = () => { if (!dirty || confirm('This song has unsaved changes. Leave without saving?')) go({ name: 'library' }); };
 
   const sheet = useMemo(() => loadBarSheet(cho, meta), [cho, meta.timeSignature]);
@@ -211,18 +212,19 @@ export function SongEdit({ slug }: { slug: string | null }) {
           <button onClick={leave}>← Library</button>
           <h1>{slug ? meta.title || 'Song' : meta.title || 'New song'}{dirty && <span className="muted small"> · not saved</span>}</h1>
           <div className="row">
+            {(slug || cho.trim()) && <button onClick={newSong} data-tip="Start another new song">+ New song</button>}
             {slug && <button onClick={() => (!dirty || confirm('Unsaved changes. Open the stage anyway?')) && go({ name: 'stage', slug })}>▶ Stage</button>}
             <button className="primary" disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : 'Save'}</button>
           </div>
         </header>
         {error && <p className="error" role="alert">{error}</p>}
-        {msg && <p className="note" role="status">{msg}</p>}
+        {msg && <p className="note" role="status">{msg}{slug && msg.startsWith('Saved') && <> <button className="small" onClick={newSong}>+ Add another new song</button></>}</p>}
       </div>
 
       {!slug && (
         <section className="panel find-first">
           {cho.trim() && !searchOpen
-            ? <div className="row between"><span>✓ Sheet imported. Check the details and the sheet below, then Save.</span><button className="small" onClick={() => setSearchOpen(true)}>Search again</button></div>
+            ? <div className="row between"><span>✓ Sheet imported. Check the details and the sheet below, then Save.</span><span className="row"><button className="small" onClick={() => setSearchOpen(true)}>Search again</button><button className="small" onClick={newSong}>Start over</button></span></div>
             : <>
               <h2>Find the song</h2>
               {findBox}

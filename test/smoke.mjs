@@ -62,6 +62,12 @@ assert.match(saved, /\{x_bars: 1\}/);
 assert.match(saved, /\| \[Am\]Paper lanterns \| \[G\]over water \|/);
 await page.screenshot({ path: join(shots, 'amz-edit.png') });
 console.log('✓ paste import saved as ChordPro');
+// After saving: straight on to another new song.
+await page.getByRole('button', { name: '+ Add another new song' }).click();
+await page.getByRole('heading', { name: 'Find the song' }).waitFor();
+assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Search for chords');
+assert.equal(await page.getByLabel('Title').inputValue(), '', 'a fresh song');
+console.log('✓ + Add another new song after saving: a fresh, empty new song');
 
 // Stage: pedal keys advance lines
 await page.getByRole('button', { name: '← Library' }).click();
