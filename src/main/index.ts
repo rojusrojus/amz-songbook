@@ -102,6 +102,7 @@ const handlers: Api = {
     if (!playing && blocker !== null) { powerSaveBlocker.stop(blocker); blocker = null; }
   },
   async toggleFullscreen() { if (!win) return false; win.setFullScreen(!win.isFullScreen()); return !win.isFullScreen(); },
+  async isFullscreen() { return !!win?.isFullScreen(); },
   async copyText(text) { clipboard.writeText(text); },
   async now() { return Date.now(); },
   async publishPlay(state) { if (state && typeof state.slug === 'string' && typeof state.anchorMs === 'number') publish({ type: 'play', state }); },

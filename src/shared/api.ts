@@ -39,6 +39,7 @@ export interface Api {
   showDataFolder(): Promise<void>;
   setPlaying(playing: boolean): Promise<void>;
   toggleFullscreen(): Promise<boolean>;
+  isFullscreen(): Promise<boolean>;
   openExternal(url: string): Promise<void>;
   copyText(text: string): Promise<void>;
 }

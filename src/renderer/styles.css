@@ -129,7 +129,7 @@ label.check input, label.toggle input { min-height: 0; width: 20px; height: 20px
 
 /* ---- stage ---- */
 .stage { position: fixed; inset: 0; display: grid; grid-template-rows: auto auto 1fr auto; background: var(--bg); overflow: hidden; }
-.stage-top { display: flex; align-items: center; gap: 14px; padding: 10px 18px 6px 84px; -webkit-app-region: drag; flex-wrap: nowrap; min-width: 0; }
+.stage-top { display: flex; align-items: center; gap: 14px; padding: 18px 18px 6px 84px; -webkit-app-region: drag; flex-wrap: nowrap; min-width: 0; }
 .stage-top .title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
 .stage-top > * { -webkit-app-region: no-drag; }
 .stage-top .title { font-size: 17px; }
@@ -547,3 +547,12 @@ details.import[open] > summary { margin-bottom: 8px; }
 .part-section { display: grid; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; }
 .part-section textarea { min-height: 0; font-size: 13px; }
 .part-lost { border: 1px dashed var(--keeper); border-radius: 10px; padding: 8px 10px; }
+
+/* Window grips (Mac): move the window from the top edge or the pad under the window buttons; above everything */
+.win-grip { position: fixed; z-index: 2147483000; -webkit-app-region: drag; cursor: grab; display: flex; align-items: center; justify-content: center;
+  background: color-mix(in srgb, var(--panel) 88%, transparent); border: 1px solid var(--line); }
+.win-grip.top { top: 0; left: 50%; transform: translateX(-50%); width: 220px; height: 15px; border-top: none; border-radius: 0 0 10px 10px; }
+.win-grip.top i { width: 64px; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--text) 32%, transparent); }
+.win-grip.corner { top: 38px; left: 12px; width: 50px; height: 30px; border-radius: 9px; }
+.win-grip.corner i { width: 22px; height: 14px; opacity: .45;
+  background: radial-gradient(circle, var(--text) 1.6px, transparent 1.9px) 0 0 / 7.33px 7px; }

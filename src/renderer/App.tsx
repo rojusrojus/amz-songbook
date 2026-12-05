@@ -34,6 +34,27 @@ function splitView(p: Partial<Settings>): [Partial<Settings>, Partial<Settings>]
   return [shared, view];
 }
 
+/**
+ * Handles to move the window (the Mac window has no title bar): a grip on the top edge, where a title bar would be,
+ * and a pad under the window buttons. Always in the same place, above everything else; hidden in full screen.
+ */
+function WindowGrips() {
+  const [full, setFull] = useState(false);
+  useEffect(() => {
+    if (!isDesktop) return;
+    // Entering or leaving full screen resizes the window: ask the app then (a little later, once it has settled).
+    let t = 0;
+    const check = () => { window.clearTimeout(t); t = window.setTimeout(() => void api.isFullscreen().then(setFull).catch(() => undefined), 150); };
+    check(); window.addEventListener('resize', check);
+    return () => { window.clearTimeout(t); window.removeEventListener('resize', check); };
+  }, []);
+  if (!isDesktop || window.amz?.platform !== 'darwin' || full) return null;
+  return <>
+    <div className="win-grip top" title="Drag to move the window (double-click to zoom)" aria-hidden="true"><i /></div>
+    <div className="win-grip corner" title="Drag to move the window (double-click to zoom)" aria-hidden="true"><i /></div>
+  </>;
+}
+
 export function App() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [route, setRoute] = useState<Route>({ name: 'library' });
@@ -74,6 +95,7 @@ export function App() {
       {route.name === 'stage' && <Stage key={route.slug} slug={route.slug} playlist={route.playlist} />}
       {route.name === 'takes' && <TakesView slug={route.slug} />}
       {route.name === 'settings' && <SettingsView />}
+      <WindowGrips />
     </AppCtx.Provider>
   );
 }

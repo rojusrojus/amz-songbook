@@ -617,6 +617,13 @@ await ipad.close();
   await page.locator('.stage-line').first().locator('.chunk', { hasText: 'made' }).locator('.lyr').click();
   await page.getByRole('group', { name: 'Shape for' }).waitFor();
   await page.screenshot({ path: join(shots, 'amz-shapes.png') });
+  // The window grips are on top of everything, the bar menu included.
+  const grips = await page.evaluate(() => [...document.querySelectorAll('.win-grip')].map(g => {
+    const r = g.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return { cls: g.className, w: r.width, h: r.height, onTop: !!hit && g.contains(hit), drag: getComputedStyle(g).getPropertyValue('-webkit-app-region') };
+  }));
+  assert.equal(grips.length, 2, 'two window grips');
+  for (const g of grips) { assert.ok(g.onTop, `${g.cls} not covered`); assert.equal(g.drag, 'drag'); assert.ok(g.w >= 40 && g.h >= 14); }
   await page.getByRole('button', { name: /^G shape \d: barre, fret 3$/ }).click();
   await page.waitForTimeout(400);
   assert.match(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /\| \[G~355433\]made up \| \[C\]words here/);
@@ -656,7 +663,7 @@ await ipad.close();
   assert.doesNotMatch(readFileSync(join(user, 'settings.json'), 'utf8'), /"held-test": ?48/);
   await page.getByRole('button', { name: /^More/ }).click();
   await page.getByRole('button', { name: '← Library' }).click();
-  console.log('✓ practice: a row loops (and its section, L), row menu skips and restores a row, a barre G here and for all songs, diagrams close and come back, U hides and shows the tuner, text size per song');
+  console.log('✓ practice: a row loops (and its section, L), row menu skips and restores a row, a barre G here and for all songs, window grips on top, diagrams close and come back, U hides and shows the tuner, text size per song');
 }
 
 await page.getByRole('button', { name: 'Settings' }).click();
