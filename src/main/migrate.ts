@@ -15,7 +15,7 @@ export function migrateSongs(dataDir: string, today = new Date().toLocaleDateStr
   const dir = join(dataDir, 'songs');
   const report: MigrationReport = { converted: [], failed: [], backup: null };
   if (!existsSync(dir)) return report;
-  const todo = readdirSync(dir).filter(f => f.endsWith('.json')).filter(f => {
+  const todo = readdirSync(dir).filter(f => f.endsWith('.json') && !f.endsWith('.parts.json')).filter(f => {
     const cho = join(dir, f.replace(/\.json$/, '.cho'));
     return existsSync(cho) && readFileSync(cho, 'utf8').trim() && !isBarFormat(readFileSync(cho, 'utf8'));
   });

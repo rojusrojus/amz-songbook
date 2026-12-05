@@ -1,4 +1,5 @@
 import type { PlayState } from './sync';
+import type { SongParts } from './parts';
 import type { ArtCandidate, ArtChoice, Playlist, Settings, SongMeta, SongSummary, Take } from './model';
 
 export interface UsageEvent { t: string; kind: 'click' | 'change' | 'key' | 'view' | 'error' | 'session'; what: string; view?: string; song?: string; ms?: number }
@@ -7,7 +8,9 @@ export interface ShareInfo { on: boolean; urls: string[]; qr: string | null; err
 /** Everything the interface asks of the app. In Electron it goes over IPC; on the iPad over HTTP. */
 export interface Api {
   listSongs(): Promise<SongSummary[]>;
-  getSong(slug: string): Promise<{ meta: SongMeta; cho: string }>;
+  getSong(slug: string): Promise<{ meta: SongMeta; cho: string; parts: SongParts }>;
+  /** Other instruments (songs/<slug>.parts.json); the main sheet is not touched. */
+  saveParts(slug: string, parts: SongParts): Promise<void>;
   saveSong(meta: SongMeta, cho: string | null): Promise<SongMeta>; // cho null: metadata only
   deleteSong(slug: string): Promise<void>;
   listTakes(slug: string): Promise<Take[]>;
@@ -41,6 +44,6 @@ export interface Api {
 }
 
 export const REMOTE_METHODS: (keyof Api)[] = [
-  'listSongs', 'getSong', 'saveSong', 'deleteSong', 'listTakes', 'saveTakes', 'allTakesCsv', 'getSettings', 'saveSettings', 'shareInfo',
+  'listSongs', 'getSong', 'saveSong', 'saveParts', 'deleteSong', 'listTakes', 'saveTakes', 'allTakesCsv', 'getSettings', 'saveSettings', 'shareInfo',
   'searchChords', 'fetchLink', 'logEvents', 'now', 'publishPlay', 'getPlay', 'listPlaylists', 'savePlaylists', 'findArtwork', 'chooseArtwork', 'getArtwork', // so the iPad can find and import chords too (public sites only, see linkImport.ts)
 ];

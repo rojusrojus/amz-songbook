@@ -59,6 +59,7 @@ const handlers: Api = {
     publish({ type: 'changed', what: 'song', slug: saved.slug });
     return saved;
   },
+  async saveParts(slug, parts) { store().saveParts(slug, parts); publish({ type: 'changed', what: 'song', slug }); },
   async deleteSong(slug) {
     const st = store(); st.deleteSong(slug); forgetArtwork(settingsFile.read().dataDir, slug);
     const pls = st.listPlaylists(); if (pls.some(p => p.slugs.includes(slug))) st.savePlaylists(pls.map(p => ({ ...p, slugs: p.slugs.filter(x => x !== slug) })));

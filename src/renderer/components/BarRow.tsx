@@ -18,6 +18,8 @@ interface Props {
   now?: { bar: number; beat: number; pass: number; passes: number };
   /** The shape chosen for a chord of this row (its own or its part's), for the diagram on hover. */
   shapeOf?: (c: ChordAt) => ChordShape | null | undefined;
+  /** Another instrument's chord names (e.g. a second guitar with its own capo), instead of transpose/simplify. */
+  nameOf?: (written: string) => string;
   /** Tap a bar (rehearsal / editor). */
   onBar?: (bar: number) => void;
   /** Shown, but playback goes past it (a tab, a comment line, an alternative ending). */
@@ -71,7 +73,7 @@ function Dots({ beats, beat, big }: { beats: number; beat?: number; big?: boolea
 }
 
 /** One row of bars: flowing words with faint bar lines; the bar being played gets a soft box and beat dots. */
-export const BarRow = memo(function BarRow({ row, bpb, transpose, simplify, showChords, state, fills, pickupFill, now, onBar, onWord, skipped, editBar, onStopClick, onStartClick, shapeOf }: Props) {
+export const BarRow = memo(function BarRow({ row, bpb, transpose, simplify, showChords, state, fills, pickupFill, now, onBar, onWord, skipped, editBar, onStopClick, onStartClick, shapeOf, nameOf }: Props) {
   const startMark = !row.start ? null : onStartClick
     ? <button className="start-mark" onClick={e => { e.stopPropagation(); onStartClick(); }} aria-label="Remove the start marker" data-tip="The song starts here · click to remove">▶ start ✕</button>
     : <span className="start-mark" title="The song starts here">▶ start</span>;
@@ -79,7 +81,7 @@ export const BarRow = memo(function BarRow({ row, bpb, transpose, simplify, show
     ? <button className="stop-mark" onClick={e => { e.stopPropagation(); onStopClick(); }} aria-label="Remove the stop marker" data-tip="Playback stops after this row · click to remove">⏹ stop ✕</button>
     : <span className="stop-mark" title="Playback stops after this row">⏹ stop</span>;
   const skip = skipped ? <span className="not-played" title="Shown, but playback goes past it">not played</span> : null;
-  const show = (c: string) => displayChord(c, transpose, simplify);
+  const show = (c: string) => (nameOf ? nameOf(c) : displayChord(c, transpose, simplify));
   const repeat = row.repeat && row.repeat > 1 ? <span className="row-repeat">×{row.repeat}{now && now.passes > 1 ? <small> {now.pass + 1}/{now.passes}</small> : null}</span> : null;
 
   if (isInstrumental(row)) {

@@ -9,6 +9,8 @@ import { download } from './TakesView';
 import { beatsPerBar } from '../../shared/timing';
 import { voicingFor, voicingOptions } from '../../shared/voicings';
 import { chooseShape, shapeAt } from '../../shared/shapes';
+import { serializeParts, type SongParts } from '../../shared/parts';
+import { PartEditor } from '../components/PartEditor';
 import { setShapePref, shapeCtx } from '../stage/shapes';
 import { api, isDesktop } from '../api';
 import { useApp } from '../App';
@@ -43,12 +45,13 @@ export function SongEdit({ slug }: { slug: string | null }) {
   const [results, setResults] = useState<Awaited<ReturnType<typeof api.searchChords>> | null>(null);
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false); // new song: the search again after something was imported
+  const [parts, setParts] = useState<SongParts>({});
   const [saved, setSaved] = useState(''); // what was last loaded or saved, to spot unsaved changes
   const titleRef = useRef<HTMLInputElement>(null);
-  const snapshot = (m: SongMeta, c: string) => JSON.stringify([m.title, m.artist, m.key, m.tuning, m.capo, m.transpose, m.simplify, m.chordsAreShapes, m.bpm, m.timeSignature, m.status, m.language, m.spot, m.notes, c]);
+  const snapshot = (m: SongMeta, c: string, p: SongParts) => JSON.stringify([serializeParts(p), m.title, m.artist, m.key, m.tuning, m.capo, m.transpose, m.simplify, m.chordsAreShapes, m.bpm, m.timeSignature, m.status, m.language, m.spot, m.notes, c]);
 
-  useEffect(() => { if (slug) api.getSong(slug).then(s => { setMeta(s.meta); setCho(s.cho); setSaved(snapshot(s.meta, s.cho)); }).catch(e => setError(String(e))); else setSaved(snapshot(meta, '')); }, [slug]);
-  const dirty = saved !== '' && snapshot(meta, cho) !== saved;
+  useEffect(() => { if (slug) api.getSong(slug).then(s => { setMeta(s.meta); setCho(s.cho); setParts(s.parts ?? {}); setSaved(snapshot(s.meta, s.cho, s.parts ?? {})); }).catch(e => setError(String(e))); else setSaved(snapshot(meta, '', {})); }, [slug]);
+  const dirty = saved !== '' && snapshot(meta, cho, parts) !== saved;
   const newSong = () => { if (!dirty || confirm('This song has unsaved changes. Start a new song without saving?')) go({ name: 'edit', slug: null }); };
   const leave = () => { if (!dirty || confirm('This song has unsaved changes. Leave without saving?')) go({ name: 'library' }); };
 
@@ -60,7 +63,7 @@ export function SongEdit({ slug }: { slug: string | null }) {
   const [wordAt, setWordAt] = useState<{ s: number; r: number; click: WordClick } | null>(null);
   const [rowAt, setRowAt] = useState<{ s: number; r: number } | null>(null);
   // The Ultimate Guitar tab: chords-over-lyrics text kept in sync with the song both ways.
-  const [sheetTab, setSheetTab] = useState<'bars' | 'ug'>('bars');
+  const [sheetTab, setSheetTab] = useState<'bars' | 'ug' | 'guitar2'>('bars');
   const [ugText, setUgText] = useState('');
   const [msgUg, setMsgUg] = useState('');
   const ugFocused = useRef(false); const ugTimer = useRef(0); const ugRef = useRef<HTMLTextAreaElement>(null);
@@ -135,7 +138,9 @@ export function SongEdit({ slug }: { slug: string | null }) {
     try {
       // The .cho carries the metadata as directives too (the .json is the source of truth).
       const saved = await api.saveSong({ ...meta, title: meta.title.trim(), artist: meta.artist.trim() }, writeSheet(sheet));
-      setMeta(saved); setSaved(snapshot(saved, cho)); setMsg(`Saved “${saved.title}”.`);
+      // Other instruments go in their own file, so the main sheet (and its Ultimate Guitar text) never changes for them.
+      await api.saveParts(saved.slug, parts);
+      setMeta(saved); setSaved(snapshot(saved, cho, parts)); setMsg(`Saved “${saved.title}”.`);
       if (!slug) go({ name: 'edit', slug: saved.slug });
     } catch (e) { setError(String(e)); } finally { setBusy(false); }
   }
@@ -288,9 +293,14 @@ export function SongEdit({ slug }: { slug: string | null }) {
             <div className="chips" role="tablist" aria-label="Sheet format">
               <button role="tab" aria-selected={sheetTab === 'bars'} className={`chip ${sheetTab === 'bars' ? 'on' : ''}`} onClick={() => setSheetTab('bars')}>Bar notation</button>
               <button role="tab" aria-selected={sheetTab === 'ug'} className={`chip ${sheetTab === 'ug' ? 'on' : ''}`} onClick={() => setSheetTab('ug')}>Ultimate Guitar</button>
+              <button role="tab" aria-selected={sheetTab === 'guitar2'} className={`chip ${sheetTab === 'guitar2' ? 'on' : ''}`} onClick={() => setSheetTab('guitar2')} data-tip="A second guitar: own capo, shapes and riffs, kept apart from the main sheet">Guitar 2{parts.guitar2 ? '' : ' +'}</button>
             </div>
           </div>
-          {sheetTab === 'bars' ? <>
+          {sheetTab === 'guitar2' ? (
+            <PartEditor part={parts.guitar2} sheet={sheet} main={{ capo: meta.capo, tuning: meta.tuning, transpose: meta.transpose, simplify: meta.simplify }}
+              tunings={TUNINGS} prefs={parts.guitar2 ? settings.shapePrefs?.[parts.guitar2.tuning] : undefined}
+              onChange={g => setParts(p => { const n = { ...p }; if (g) n.guitar2 = g; else delete n.guitar2; return n; })} />
+          ) : sheetTab === 'bars' ? <>
             <textarea className="mono cho" value={cho} onChange={e => setCho(e.target.value)} spellCheck={false} aria-label="ChordPro sheet" />
             <p className="muted small">Saved as songs/{meta.slug || '…'}.cho · <code>|</code> bar line · <code>[D@3]</code> chord on beat 3 · <code>-</code> rest · <code>(2)</code> 2-beat bar · text before the first <code>|</code> = pickup · <code>x2</code> repeat row · <code>~</code> word carries on over the bar line</p>
           </> : <>

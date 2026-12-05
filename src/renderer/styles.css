@@ -535,3 +535,15 @@ details.import[open] > summary { margin-bottom: 8px; }
 .wm-shape-kind { font-size: 11px; color: var(--dim); line-height: 1; }
 .wm-shape.on .wm-shape-kind { color: var(--accent); }
 .wm-shapes [data-tip]:hover::after { white-space: normal; width: max-content; max-width: 220px; }
+
+/* Other instruments on the stage */
+.instr-pick select { min-height: 32px; padding: 2px 8px; font-size: 13px; font-weight: 600; }
+.part-note { font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--dim); }
+.part-tab { margin: 4px 0 10px; font-size: max(15px, .36em); color: var(--text); opacity: .85; }
+.part-editor { display: grid; gap: 12px; }
+.part-head { flex-wrap: wrap; align-items: flex-end; gap: 14px; }
+.part-head .stepper { display: inline-flex; align-items: center; gap: 6px; }
+.part-head output { min-width: 22px; text-align: center; font-weight: 700; }
+.part-section { display: grid; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; }
+.part-section textarea { min-height: 0; font-size: 13px; }
+.part-lost { border: 1px dashed var(--keeper); border-radius: 10px; padding: 8px 10px; }

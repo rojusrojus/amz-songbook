@@ -86,6 +86,8 @@ export interface Settings {
   autoTake: boolean;
   /** Listen while the stage is open and warn when the guitar sounds out of tune. */
   liveTune?: boolean;
+  /** Which instrument this device shows on the stage (each device keeps its own). */
+  instrument?: 'main' | 'guitar2';
   /** My own chord shapes for all songs: tuning → chord name → shape key ("355433"). */
   shapePrefs?: Record<string, Record<string, string>>;
   /** The tuner strip at the top of the stage is hidden (it is shown, and listening, by default). */

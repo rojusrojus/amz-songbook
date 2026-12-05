@@ -1,3 +1,4 @@
+import { hasParts, parseParts, serializeParts, type SongParts } from '../shared/parts';
 // Plain-file storage: <dataDir>/songs/<slug>.cho + <slug>.json, <dataDir>/takes/<slug>.csv.
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -32,7 +33,7 @@ export class Store {
 
   listSongs(): SongSummary[] {
     this.ensure();
-    return readdirSync(this.songsDir).filter(f => f.endsWith('.json')).map(f => {
+    return readdirSync(this.songsDir).filter(f => f.endsWith('.json') && !f.endsWith('.parts.json')).map(f => {
       const meta = this.readMeta(f.slice(0, -5));
       const takes = this.listTakes(meta.slug);
       const cho = join(this.songsDir, `${meta.slug}.cho`);
@@ -49,7 +50,8 @@ export class Store {
   getSong(slug: string) {
     const meta = this.readMeta(slug);
     const p = join(this.songsDir, `${slug}.cho`);
-    return { meta, cho: existsSync(p) ? readFileSync(p, 'utf8') : '' };
+    const pp = join(this.songsDir, `${slug}.parts.json`);
+    return { meta, cho: existsSync(p) ? readFileSync(p, 'utf8') : '', parts: parseParts(existsSync(pp) ? readFileSync(pp, 'utf8') : null) };
   }
 
   uniqueSlug(base: string) {
@@ -67,6 +69,13 @@ export class Store {
     return saved;
   }
 
+  /** Other instruments' parts: songs/<slug>.parts.json (removed when there are none). */
+  saveParts(slug: string, parts: SongParts) {
+    const p = join(this.songsDir, `${checkSlug(slug)}.parts.json`);
+    if (!existsSync(join(this.songsDir, `${checkSlug(slug)}.json`))) throw new Error('No such song');
+    if (hasParts(parseParts(JSON.stringify(parts)))) writeAtomic(p, serializeParts(parts)); else rmSync(p, { force: true });
+  }
+
   /** Playlists live in one file next to the songs: <data>/playlists.json. */
   listPlaylists(): Playlist[] {
     const p = join(this.dir, 'playlists.json');
@@ -82,7 +91,7 @@ export class Store {
   exists(slug: string) { return existsSync(join(this.songsDir, `${checkSlug(slug)}.json`)); }
 
   deleteSong(slug: string) {
-    for (const ext of ['json', 'cho']) rmSync(join(this.songsDir, `${checkSlug(slug)}.${ext}`), { force: true });
+    for (const ext of ['json', 'cho', 'parts.json']) rmSync(join(this.songsDir, `${checkSlug(slug)}.${ext}`), { force: true });
   }
 
   listTakes(slug: string): Take[] {

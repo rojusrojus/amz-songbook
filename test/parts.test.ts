@@ -1,0 +1,69 @@
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { newMeta } from '../src/shared/model';
+import { parseBarSheet } from '../src/shared/bars';
+import { guitar2Chord, guitar2Shape, newGuitarPart, parseParts, serializeParts, unmatched } from '../src/shared/parts';
+import { fromUG, toUG } from '../src/shared/ugText';
+
+const SONG = `{time: 4/4}
+{x_bars: 1}
+{start_of_verse: Verse}
+| [G]one two | [C]three four |
+{end_of_verse}
+{start_of_chorus: Chorus}
+| [Em]la la | [D]la la |
+{end_of_chorus}
+`;
+
+describe('other instruments: parts next to the song', () => {
+  it('reads and writes a part; junk is dropped, not thrown', () => {
+    const p = { guitar2: { ...newGuitarPart(), capo: 5, shapes: { D: 'xx0232', bad: 'zzz' }, sections: { Chorus: { tab: ['e|--3--|'], note: 'let ring' }, Empty: { tab: [''] } } } };
+    const back = parseParts(serializeParts(p));
+    expect(back.guitar2).toEqual({ capo: 5, tuning: 'E A D G B E', shapes: { D: 'xx0232' }, sections: { Chorus: { tab: ['e|--3--|'], note: 'let ring' } } });
+    expect(parseParts('not json')).toEqual({});
+    expect(parseParts('{"guitar2": {"capo": 40}}').guitar2?.capo).toBe(12);
+  });
+
+  it('a second guitar with its own capo plays the same sound with other shapes', () => {
+    expect(guitar2Chord('G', 0, { ...newGuitarPart(), capo: 5 })).toBe('D');
+    expect(guitar2Chord('G', 2, { ...newGuitarPart(), capo: 0 })).toBe('A');
+    expect(guitar2Chord('Em', 3, { ...newGuitarPart(), capo: 3 })).toBe('Em');
+    const part = { ...newGuitarPart(), shapes: { D: 'x.5.4.2.3.2' } };
+    expect(guitar2Shape('D', part)?.frets).toEqual([-1, 5, 4, 2, 3, 2]);
+  });
+
+  it('parts for renamed or removed sections are listed', () => {
+    const sheet = parseBarSheet(SONG);
+    expect(unmatched({ ...newGuitarPart(), sections: { Chorus: { note: 'x' }, Bridge: { note: 'y' } } }, sheet)).toEqual(['Bridge']);
+  });
+
+  it('the Ultimate Guitar text never sees the parts: the same text with or without them, and an edit keeps them', () => {
+    const sheet = parseBarSheet(SONG);
+    const parts = serializeParts({ guitar2: { ...newGuitarPart(), capo: 5, sections: { Chorus: { tab: ['e|--3--|'] } } } });
+    const before = toUG(sheet, '4/4');
+    expect(toUG(parseBarSheet(SONG), '4/4')).toBe(before);
+    expect(before).not.toContain('e|--3--|');
+    const edited = fromUG(before.replace('one two', 'one more'), sheet, '4/4');
+    expect(toUG(edited.sheet, '4/4')).toContain('one more');
+    expect(parseParts(parts).guitar2?.sections.Chorus.tab).toEqual(['e|--3--|']);
+  });
+
+  it('stored as songs/<slug>.parts.json: not a song in the list, the .cho untouched, removed with the song', async () => {
+    const { Store } = await import('../src/main/storage');
+    const st = new Store(mkdtempSync(join(tmpdir(), 'amz-parts-')));
+    const m = st.saveSong({ ...newMeta({ title: 'Paper' }), slug: 'paper' }, SONG, true);
+    st.saveParts(m.slug, { guitar2: { ...newGuitarPart(), capo: 5 } });
+    const songs = join(st.dir, 'songs');
+    expect(existsSync(join(songs, 'paper.parts.json'))).toBe(true);
+    expect(readFileSync(join(songs, 'paper.cho'), 'utf8')).toBe(SONG);
+    expect(st.listSongs().map(x => x.meta.slug)).toEqual(['paper']);
+    expect(st.getSong('paper').parts.guitar2?.capo).toBe(5);
+    st.saveParts('paper', {});
+    expect(existsSync(join(songs, 'paper.parts.json'))).toBe(false);
+    st.saveParts('paper', { guitar2: newGuitarPart() });
+    st.deleteSong('paper');
+    expect(existsSync(join(songs, 'paper.parts.json'))).toBe(false);
+  });
+});

@@ -541,6 +541,47 @@ await page.getByLabel('Status of Held Test').selectOption('recorded');
 await ipad.waitForFunction(() => document.querySelector('[aria-label="Status of Held Test"]')?.value === 'recorded', null, { timeout: 5000 });
 await page.getByLabel('Status of Held Test').selectOption('learning');
 console.log('✓ live update: a change on the Mac shows on the other device');
+// A second guitar (capo 5) for River Lights: written next to the song, never into the main sheet; picked per device.
+{
+  const choPath = join(data, 'songs/river-lights-amz-demo-amz-demo.cho');
+  const choBefore = readFileSync(choPath, 'utf8');
+  await page.locator('.song-card', { hasText: 'River Lights' }).getByRole('button', { name: 'Edit' }).click();
+  await page.getByRole('tab', { name: /^Guitar 2/ }).click();
+  await page.getByRole('button', { name: '+ Add a second guitar' }).click();
+  for (let k = 0; k < 5; k++) await page.getByRole('button', { name: 'Guitar 2 capo up' }).click();
+  await page.getByLabel('Guitar 2 riff for Chorus').fill('e|---3---5---|\nB|-3---3---3-|');
+  await page.getByLabel('Guitar 2 note for Chorus').fill('let ring');
+  await page.screenshot({ path: join(shots, 'amz-guitar2-edit.png') });
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByText('Saved “River Lights (AMZ demo)”.').waitFor();
+  const parts = JSON.parse(readFileSync(join(data, 'songs/river-lights-amz-demo-amz-demo.parts.json'), 'utf8'));
+  assert.equal(parts.guitar2.capo, 5);
+  assert.deepEqual(parts.guitar2.sections.Chorus, { tab: ['e|---3---5---|', 'B|-3---3---3-|'], note: 'let ring' });
+  const choAfter = readFileSync(choPath, 'utf8');
+  assert.doesNotMatch(choAfter, /e\|---3|let ring|guitar ?2|capo: ?5/i, 'nothing of guitar 2 in the main sheet');
+  assert.equal(choAfter.replace(/\s+/g, ' ').length > 0 && (choBefore.match(/\[/g) ?? []).length, (choAfter.match(/\[/g) ?? []).length, 'same chords in the main sheet');
+  // The other device plays guitar 2: G shows as D (capo 5), the chorus riff is on its stage; the Mac stays on the main guitar.
+  await ipad.locator('.song-card', { hasText: 'River Lights' }).getByRole('button', { name: '▶ Stage' }).click();
+  await ipad.getByLabel('Instrument').selectOption('guitar2');
+  await ipad.getByText(/Guitar 2 · no capo|Guitar 2 · capo 5/).waitFor();
+  assert.match(await ipad.locator('.stage-top .title').innerText(), /Guitar 2 · capo 5/);
+  assert.equal(await ipad.locator('[data-chord]').first().getAttribute('data-chord'), 'D');
+  await ipad.getByLabel('Guitar 2 riff for Chorus').waitFor();
+  await ipad.screenshot({ path: join(shots, 'amz-guitar2-stage.png') });
+  await page.getByRole('button', { name: '▶ Stage' }).click();
+  await page.locator('main.stage').waitFor();
+  assert.equal(await page.locator('[data-chord]').first().getAttribute('data-chord'), 'G', 'the Mac stays on the main guitar');
+  assert.equal(await page.getByLabel('Instrument').inputValue(), 'main');
+  // Following the Mac keeps guitar 2 on the other device.
+  await ipad.getByLabel('Sync').selectOption('follow');
+  await page.getByLabel('Sync').selectOption('lead');
+  await page.waitForTimeout(800);
+  assert.equal(await ipad.locator('[data-chord]').first().getAttribute('data-chord'), 'D', 'still guitar 2 while following');
+  await page.getByLabel('Sync').selectOption('off');
+  await ipad.getByLabel('Sync').selectOption('off');
+  await page.getByRole('button', { name: '← Library' }).click();
+  console.log('✓ guitar 2: capo 5 and a chorus riff saved beside the song (nothing added to the main sheet); the other device shows D for G and the riff, the Mac stays on the main guitar');
+}
 await ipad.close();
 
 // Practice tools: loop a row, the row menu, the tuner key, text size per song.
