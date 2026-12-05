@@ -59,6 +59,13 @@ export function stepLabels(sub: Sub, bpb: number): string[] {
 /** The step playing at `beatInBar`. */
 export const stepAt = (g: Groove, beatInBar: number, bpb: number) => Math.max(0, Math.min(stepsOf(g, bpb) - 1, Math.floor(beatInBar * g.sub + 1e-6)));
 
+/** The lanes that hit at tick `k` (of `ticks` per beat) of the beat at `beatInBar`: [] between steps. */
+export function hitsAtTick(g: Groove, bpb: number, beatInBar: number, k: number, ticks = 12): Lane[] {
+  const per = ticks / g.sub; if (k % per) return [];
+  const step = Math.round(beatInBar) * g.sub + k / per;
+  return LANES.filter(l => laneSteps(g, l.id, bpb)[step]).map(l => l.id);
+}
+
 // ---------------------------------------------------------------- presets
 
 const lane = (n: number, on: (i: number) => boolean) => Array.from({ length: n }, (_, i) => (on(i) ? 'x' : '-')).join('');

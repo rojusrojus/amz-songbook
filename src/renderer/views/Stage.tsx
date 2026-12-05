@@ -161,6 +161,13 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
   rateRef.current = meta ? (meta.bpm * trim) / 60 : 1;
   metro.current.muted = !settings.click;
   metro.current.volume = settings.clickVolume ?? 0.6;
+  // The drum groove through the metronome (an option when the song has drums): each beat plays its part's groove.
+  const grooveOn = settings.clickSound === 'groove' && !!parts.drums;
+  metro.current.drums = grooveOn && sheet ? (b: number) => {
+    const p = locateBeat(tl, b + 1e-6); const v = tl.visits[p.visit]; if (!v || b >= tl.total) return null;
+    const row = rows[p.rowIndex]; if (!row) return null;
+    return { groove: grooveFor(parts.drums!, sheet.sections[row.section]?.name), bpb, beatInBar: p.beatInBar };
+  } : null;
 
   const [anchorV, setAnchorV] = useState(0);
   const rawBeat = () => clock.current.beat + ((performance.now() - clock.current.perf) / 1000) * rateRef.current;
@@ -738,6 +745,8 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
             <label className="toggle" title="Karaoke highlight across the active row"><input type="checkbox" checked={settings.fill} onChange={e => void update({ fill: e.target.checked })} /> Lyrics fill</label>
             <label className="trim" title="The lyrics, highlight and chord diagrams run this far ahead of the beat; the click stays on the beat">Lyrics ahead {settings.lyricsLead ?? 200} ms<input type="range" min={0} max={600} step={25} value={settings.lyricsLead ?? 200} onChange={e => void update({ lyricsLead: Number(e.target.value) })} aria-label="Lyrics ahead (ms)" /></label>
             <button className={settings.flash ? 'on' : ''} aria-pressed={settings.flash} onClick={() => void update({ flash: !settings.flash })}>Beat flash</button>
+            {settings.click && parts.drums && <label className="trim" title="Play the song's drum groove instead of the click">Sound<select value={grooveOn ? 'groove' : 'click'} onChange={e => void update({ clickSound: e.target.value as 'click' | 'groove' })} aria-label="Metronome sound">
+              <option value="click">Click</option><option value="groove">Drum groove</option></select></label>}
             {settings.click && <label className="trim" title="Metronome volume">Vol<input type="range" min={0.05} max={1} step={0.05} value={settings.clickVolume ?? 0.6} onChange={e => void update({ clickVolume: Number(e.target.value) })} aria-label="Metronome volume" /></label>}
             <label className="trim">Speed {Math.round(trim * 100)}%<input type="range" min={0.9} max={1.1} step={0.01} value={trim} onChange={e => setSpeed(Number(e.target.value))} aria-label="Speed" /></label>
             <span className="stepper" title="Transpose (− / +)"><button onClick={() => transpose(-1)} aria-label="Transpose down">♭</button><output>Key {meta.transpose > 0 ? '+' : ''}{meta.transpose}</output><button onClick={() => transpose(1)} aria-label="Transpose up">♯</button></span>
@@ -766,7 +775,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
           <span className="stepper" title="Tempo (↑/↓)"><button disabled={following} onClick={() => setBpm(meta.bpm - 1)} aria-label="Slower">−</button><output>{meta.bpm}<small> BPM</small></output><button disabled={following} onClick={() => setBpm(meta.bpm + 1)} aria-label="Faster">+</button></span>
           <button className="tap" disabled={following} onClick={tap} data-tip="Tap 4 or more times on the beat to set the tempo (T)">👆<span className="label"> Tap tempo</span></button>
           <button className={settings.tunerOff ? '' : 'on'} onClick={() => void update({ tunerOff: !settings.tunerOff })} aria-pressed={!settings.tunerOff} aria-label="Tuner" data-tip={settings.tunerOff ? 'Show the tuner at the top (U)' : 'Hide the tuner (U)'}>🎸<span className="label"> Tuner</span></button>
-          <button className={settings.click ? 'on' : ''} onClick={toggleClick} aria-pressed={settings.click} title="Metronome (M)">{settings.click ? '🔊' : '🔇'}<span className="label"> Metronome</span></button>
+          <button className={settings.click ? 'on' : ''} onClick={toggleClick} aria-pressed={settings.click} title={grooveOn ? 'Metronome: drum groove (M)' : 'Metronome (M)'}>{settings.click ? (grooveOn ? '🥁' : '🔊') : '🔇'}<span className="label"> {grooveOn ? 'Groove' : 'Metronome'}</span></button>
           {take ? <>
             <button className="rec on" onClick={endTake} data-tip="End the take and rate it">●<span className="label"> End take</span></button>
             <button onClick={discardTake} aria-label="Discard take" data-tip="Throw this take away (not logged) and start again">✕<span className="label"> Discard</span></button>

@@ -634,15 +634,23 @@ console.log('✓ live update: a change on the Mac shows on the other device');
   await ipad.locator('.drum-panel').waitFor();
   assert.match(await ipad.locator('.stage-top .title').innerText(), /Drums/);
   assert.equal(await ipad.locator('.drum-panel .drum-grid').first().locator('.dg-cell.on.lane-kick').count(), 3, 'the song groove with the extra kick');
+  // The groove through the metronome instead of the click.
+  await ipad.getByRole('button', { name: /^More/ }).click();
+  await ipad.getByLabel('Metronome sound').selectOption('groove');
+  await ipad.getByRole('button', { name: /^More/ }).click();
+  assert.match(await ipad.getByRole('button', { name: /Groove/ }).first().innerText(), /Groove/);
   await ipad.keyboard.press('Space');
   await ipad.locator('.drum-panel .dg-count.now').first().waitFor();
   const s1 = await ipad.locator('.drum-panel .dg-count').evaluateAll(els => els.findIndex(e => e.classList.contains('now')));
   await ipad.waitForTimeout(450); // 72 BPM: an eighth is 417 ms
   const s2 = await ipad.locator('.drum-panel .dg-count').evaluateAll(els => els.findIndex(e => e.classList.contains('now')));
   assert.notEqual(s1, s2, `the step moves while playing (${s1} → ${s2})`);
+  await ipad.waitForTimeout(1500);
+  const hits = await ipad.evaluate(() => globalThis.amzDrumHits ?? {});
+  assert.ok(hits.kick > 0 && hits.hh > 0 && hits.sn > 0, `the groove plays kick, hi-hat and snare (${JSON.stringify(hits)})`);
   await ipad.screenshot({ path: join(shots, 'amz-drums-stage.png') });
   await ipad.keyboard.press('Space');
-  console.log('✓ drums: a groove grid saved beside the song (extra kick, the chorus four on the floor); the other device shows the groove, the step playing moves');
+  console.log('✓ drums: a groove grid saved beside the song (extra kick, the chorus four on the floor); the other device shows the groove, the step playing moves, the metronome plays the groove');
   await page.getByRole('button', { name: '← Library' }).click();
   console.log('✓ bass: added and saved beside the song; the other device shows G and C (from Cadd9), G on the neck (5-string: E string, fret 3), the chorus note');
   console.log('✓ guitar 2: capo 5 and a chorus riff saved beside the song (nothing added to the main sheet); the other device shows D for G and the riff, the Mac stays on the main guitar');

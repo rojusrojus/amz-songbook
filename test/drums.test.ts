@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { laneSteps, parseGroove, PRESETS, setSub, stepAt, stepLabels, toggleHit } from '../src/shared/drums';
+import { hitsAtTick, laneSteps, parseGroove, PRESETS, setSub, stepAt, stepLabels, toggleHit } from '../src/shared/drums';
 import { grooveFor, newDrumsPart, parseParts, serializeParts } from '../src/shared/parts';
 
 const on = (s: boolean[]) => s.map((b, i) => (b ? i : -1)).filter(i => i >= 0);
@@ -42,5 +42,15 @@ describe('drums', () => {
     const back = parseParts(serializeParts({ drums: d })).drums!;
     expect(back.grooves.Chorus.hits).toEqual(d.grooves.Chorus.hits);
     expect(parseGroove({ sub: 7, hits: { kick: 'x<script>x', bogus: 'xxx' } })).toEqual({ sub: 2, hits: { kick: 'x--------x' } });
+  });
+  it('through the metronome: which drums hit on each tick of a beat', () => {
+    const g = PRESETS[0].make(4); // rock, eighths
+    expect(hitsAtTick(g, 4, 0, 0)).toEqual(['hh', 'kick']);
+    expect(hitsAtTick(g, 4, 0, 6)).toEqual(['hh']);
+    expect(hitsAtTick(g, 4, 0, 3)).toEqual([]);
+    expect(hitsAtTick(g, 4, 1, 0)).toEqual(['hh', 'sn']);
+    const sh = PRESETS[3].make(4); // shuffle, triplets: hats on 1 and "let"
+    expect(hitsAtTick(sh, 4, 0, 4)).toEqual([]);
+    expect(hitsAtTick(sh, 4, 0, 8)).toEqual(['hh']);
   });
 });
