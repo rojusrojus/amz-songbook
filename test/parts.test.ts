@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { newMeta } from '../src/shared/model';
 import { parseBarSheet } from '../src/shared/bars';
-import { guitar2Chord, guitar2Shape, newGuitarPart, parseParts, serializeParts, unmatched } from '../src/shared/parts';
+import { bassMidi, bassNote, bassSpots, guitar2Chord, guitar2Shape, newBassPart, newGuitarPart, parseParts, serializeParts, unmatched } from '../src/shared/parts';
 import { fromUG, toUG } from '../src/shared/ugText';
 
 const SONG = `{time: 4/4}
@@ -65,5 +65,29 @@ describe('other instruments: parts next to the song', () => {
     st.saveParts('paper', { guitar2: newGuitarPart() });
     st.deleteSong('paper');
     expect(existsSync(join(songs, 'paper.parts.json'))).toBe(false);
+  });
+
+  it('bass: the root or the slash note, as it sounds (main capo added)', () => {
+    expect(bassNote('G', 0)).toBe('G');
+    expect(bassNote('G/B', 0)).toBe('B');
+    expect(bassNote('Em7', 2)).toBe('F#');
+    expect(bassNote('Cadd9', 5)).toBe('F');
+    expect(bassNote('N.C.', 0)).toBeNull();
+  });
+
+  it('bass: where the note is on the neck, the lowest-sounding spot marked', () => {
+    const g = bassSpots('G', 'E A D G');
+    expect(g.find(x => x.main)).toEqual({ string: 0, fret: 3, main: true });
+    expect(g).toContainEqual({ string: 2, fret: 5, main: false });
+    expect(bassSpots('B', 'E A D G').find(x => x.main)).toEqual({ string: 1, fret: 2, main: true }); // B1: A string 2 (same as E string 7)
+    expect(bassSpots('B', 'B E A D G').find(x => x.main)).toEqual({ string: 0, fret: 0, main: true }); // 5-string: open B
+    expect(bassSpots('D', 'D A D G').find(x => x.main)).toEqual({ string: 0, fret: 0, main: true }); // drop D
+    expect(bassMidi('E A D G B E')).toBeNull();
+  });
+
+  it('bass part: read and written; a bad tuning falls back to standard', () => {
+    const p = parseParts(serializeParts({ bass: { ...newBassPart(), tuning: 'B E A D G', sections: { Verse: { note: 'eighths on the root' } } } }));
+    expect(p.bass).toEqual({ tuning: 'B E A D G', sections: { Verse: { note: 'eighths on the root' } } });
+    expect(parseParts('{"bass": {"tuning": "nonsense"}}').bass?.tuning).toBe('E A D G');
   });
 });

@@ -10,7 +10,7 @@ import { beatsPerBar } from '../../shared/timing';
 import { voicingFor, voicingOptions } from '../../shared/voicings';
 import { chooseShape, shapeAt } from '../../shared/shapes';
 import { serializeParts, type SongParts } from '../../shared/parts';
-import { PartEditor } from '../components/PartEditor';
+import { BassEditor, PartEditor } from '../components/PartEditor';
 import { setShapePref, shapeCtx } from '../stage/shapes';
 import { api, isDesktop } from '../api';
 import { useApp } from '../App';
@@ -63,7 +63,7 @@ export function SongEdit({ slug }: { slug: string | null }) {
   const [wordAt, setWordAt] = useState<{ s: number; r: number; click: WordClick } | null>(null);
   const [rowAt, setRowAt] = useState<{ s: number; r: number } | null>(null);
   // The Ultimate Guitar tab: chords-over-lyrics text kept in sync with the song both ways.
-  const [sheetTab, setSheetTab] = useState<'bars' | 'ug' | 'guitar2'>('bars');
+  const [sheetTab, setSheetTab] = useState<'bars' | 'ug' | 'guitar2' | 'bass'>('bars');
   const [ugText, setUgText] = useState('');
   const [msgUg, setMsgUg] = useState('');
   const ugFocused = useRef(false); const ugTimer = useRef(0); const ugRef = useRef<HTMLTextAreaElement>(null);
@@ -294,9 +294,13 @@ export function SongEdit({ slug }: { slug: string | null }) {
               <button role="tab" aria-selected={sheetTab === 'bars'} className={`chip ${sheetTab === 'bars' ? 'on' : ''}`} onClick={() => setSheetTab('bars')}>Bar notation</button>
               <button role="tab" aria-selected={sheetTab === 'ug'} className={`chip ${sheetTab === 'ug' ? 'on' : ''}`} onClick={() => setSheetTab('ug')}>Ultimate Guitar</button>
               <button role="tab" aria-selected={sheetTab === 'guitar2'} className={`chip ${sheetTab === 'guitar2' ? 'on' : ''}`} onClick={() => setSheetTab('guitar2')} data-tip="A second guitar: own capo, shapes and riffs, kept apart from the main sheet">Guitar 2{parts.guitar2 ? '' : ' +'}</button>
+              <button role="tab" aria-selected={sheetTab === 'bass'} className={`chip ${sheetTab === 'bass' ? 'on' : ''}`} onClick={() => setSheetTab('bass')} data-tip="A bass: the root of each chord and where it is on the neck, a riff per part">Bass{parts.bass ? '' : ' +'}</button>
             </div>
           </div>
-          {sheetTab === 'guitar2' ? (
+          {sheetTab === 'bass' ? (
+            <BassEditor part={parts.bass} sheet={sheet} main={{ capo: meta.capo, tuning: meta.tuning, transpose: meta.transpose, simplify: meta.simplify }}
+              onChange={b => setParts(p => { const n = { ...p }; if (b) n.bass = b; else delete n.bass; return n; })} />
+          ) : sheetTab === 'guitar2' ? (
             <PartEditor part={parts.guitar2} sheet={sheet} main={{ capo: meta.capo, tuning: meta.tuning, transpose: meta.transpose, simplify: meta.simplify }}
               tunings={TUNINGS} prefs={parts.guitar2 ? settings.shapePrefs?.[parts.guitar2.tuning] : undefined}
               onChange={g => setParts(p => { const n = { ...p }; if (g) n.guitar2 = g; else delete n.guitar2; return n; })} />

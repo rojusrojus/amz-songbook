@@ -556,3 +556,8 @@ details.import[open] > summary { margin-bottom: 8px; }
 .win-grip.corner { top: 38px; left: 12px; width: 50px; height: 30px; border-radius: 9px; }
 .win-grip.corner i { width: 22px; height: 14px; opacity: .45;
   background: radial-gradient(circle, var(--text) 1.6px, transparent 1.9px) 0 0 / 7.33px 7px; }
+.bass-diagram svg .dot.main { fill: var(--accent); }
+.bass-diagram svg .dot.other { fill: var(--dim); }
+.bass-diagram svg .open.main { stroke: var(--accent); stroke-width: 2.5; }
+.bass-diagram svg .fret-mark { fill: var(--dim); opacity: .6; }
+.bass-of { font-size: .5em; font-weight: 600; color: var(--dim); margin-left: 4px; }

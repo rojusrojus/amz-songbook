@@ -579,7 +579,28 @@ console.log('✓ live update: a change on the Mac shows on the other device');
   assert.equal(await ipad.locator('[data-chord]').first().getAttribute('data-chord'), 'D', 'still guitar 2 while following');
   await page.getByLabel('Sync').selectOption('off');
   await ipad.getByLabel('Sync').selectOption('off');
+  // A bass too: the root of each chord (Cadd9 → C), where it is on the neck, a riff per part.
+  await page.getByRole('button', { name: '✎ Edit song' }).click();
+  await page.getByRole('tab', { name: /^Bass/ }).click();
+  await page.getByRole('button', { name: '+ Add a bass' }).click();
+  await page.getByLabel('Bass note for Chorus').fill('eighths on the root');
+  await page.getByLabel('Bass tuning').selectOption('B E A D G');
+  await page.screenshot({ path: join(shots, 'amz-bass-edit.png') });
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByText('Saved “River Lights (AMZ demo)”.').waitFor();
+  const parts2 = JSON.parse(readFileSync(join(data, 'songs/river-lights-amz-demo-amz-demo.parts.json'), 'utf8'));
+  assert.deepEqual(parts2.bass, { tuning: 'B E A D G', sections: { Chorus: { note: 'eighths on the root' } } });
+  assert.equal(parts2.guitar2.capo, 5, 'guitar 2 kept');
+  await ipad.getByLabel('Instrument').selectOption('bass');
+  await ipad.getByText(/Bass · B E A D G/).waitFor();
+  assert.equal(await ipad.locator('[data-chord]').first().getAttribute('data-chord'), 'G');
+  assert.ok(await ipad.locator('[data-chord="C"]').count() > 0, 'Cadd9 shows as C');
+  assert.equal(await ipad.locator('[data-chord="Cadd9"]').count(), 0);
+  assert.match(await ipad.locator('.bass-diagram svg').first().getAttribute('aria-label'), /^Bass G: string 4, fret 3$/);
+  await ipad.getByText('eighths on the root').waitFor();
+  await ipad.screenshot({ path: join(shots, 'amz-bass-stage.png') });
   await page.getByRole('button', { name: '← Library' }).click();
+  console.log('✓ bass: added and saved beside the song; the other device shows G and C (from Cadd9), G on the neck (5-string: E string, fret 3), the chorus note');
   console.log('✓ guitar 2: capo 5 and a chorus riff saved beside the song (nothing added to the main sheet); the other device shows D for G and the riff, the Mac stays on the main guitar');
 }
 await ipad.close();

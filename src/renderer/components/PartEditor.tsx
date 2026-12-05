@@ -1,5 +1,7 @@
 import { barChordsUsed, type BarSheet } from '../../shared/bars';
-import { guitar2Ctx, guitar2Name, newGuitarPart, sectionNames, unmatched, type GuitarPart } from '../../shared/parts';
+import { BASS_TUNINGS, bassNote, guitar2Ctx, guitar2Name, newBassPart, newGuitarPart, sectionNames, unmatched, type BassPart, type GuitarPart, type SectionPart } from '../../shared/parts';
+import { displayChord } from '../../shared/chords';
+import { BassDiagram } from './BassDiagram';
 import { shapeKey } from '../../shared/shapes';
 import { voicingFor, voicingOptions } from '../../shared/voicings';
 import { ChordDiagram } from './ChordDiagram';
@@ -26,14 +28,6 @@ export function PartEditor({ part, sheet, main, tunings, prefs, onChange }: Prop
     </div>
   );
   const set = (p: Partial<GuitarPart>) => onChange({ ...part, ...p });
-  const names = sectionNames(sheet);
-  const lost = unmatched(part, sheet);
-  const setSection = (name: string, v: { tab?: string[]; note?: string }) => {
-    const cur = { ...part.sections[name], ...v };
-    const sections = { ...part.sections };
-    if (!cur.tab?.some(l => l.trim()) && !cur.note?.trim()) delete sections[name]; else sections[name] = cur;
-    set({ sections });
-  };
   const ctx = guitar2Ctx(part, prefs);
   const chords = [...new Set(barChordsUsed(sheet).map(c => guitar2Name(c, main.transpose, main.simplify, main.capo, part)))];
   const pick = (name: string, k: number) => {
@@ -83,31 +77,77 @@ export function PartEditor({ part, sheet, main, tunings, prefs, onChange }: Prop
         })}
       </div>}
 
-      <h4>Riffs and notes per part</h4>
-      {!names.length && <p className="muted small">The sheet has no named parts yet (Verse, Chorus…). Name them in the main sheet to add riffs.</p>}
-      {names.map(n => {
-        const sp = part.sections[n] ?? {};
-        return (
-          <div key={n} className="part-section">
-            <strong>{n}</strong>
-            <input value={sp.note ?? ''} placeholder="Note, e.g. arpeggio, let ring" onChange={e => setSection(n, { note: e.target.value })} aria-label={`Guitar 2 note for ${n}`} />
-            <textarea className="mono" rows={Math.max(2, (sp.tab?.length ?? 0) + 1)} value={(sp.tab ?? []).join('\n')} placeholder="Riff or tab: paste or type the tab lines" spellCheck={false}
-              onChange={e => setSection(n, { tab: e.target.value ? e.target.value.split('\n') : [] })} aria-label={`Guitar 2 riff for ${n}`} />
-          </div>
-        );
-      })}
-      {lost.length > 0 && <div className="part-lost" role="status">
-        <p className="small">Kept from parts that are no longer in the sheet (renamed or removed):</p>
-        {lost.map(n => (
-          <div key={n} className="row small">
-            <strong>{n}</strong>
-            <select defaultValue="" onChange={e => { const to = e.target.value; if (!to) return; const sections = { ...part.sections, [to]: part.sections[n] }; delete sections[n]; set({ sections }); }} aria-label={`Give ${n} to`}>
-              <option value="">Give to…</option>{names.filter(x => !part.sections[x]).map(x => <option key={x} value={x}>{x}</option>)}
-            </select>
-            <button className="small danger" onClick={() => { const sections = { ...part.sections }; delete sections[n]; set({ sections }); }}>Delete</button>
-          </div>
-        ))}
+      <SectionParts label="Guitar 2" sections={part.sections} sheet={sheet} onChange={sections => set({ sections })} />
+    </div>
+  );
+}
+
+/** A riff or tab, and a note, for each named part of the song; parts no longer in the sheet are kept and listed. */
+export function SectionParts({ label, sections, sheet, onChange }: { label: string; sections: Record<string, SectionPart>; sheet: BarSheet; onChange: (s: Record<string, SectionPart>) => void }) {
+  const names = sectionNames(sheet);
+  const lost = unmatched({ sections }, sheet);
+  const setSection = (name: string, v: SectionPart) => {
+    const cur = { ...sections[name], ...v };
+    const next = { ...sections };
+    if (!cur.tab?.some(l => l.trim()) && !cur.note?.trim()) delete next[name]; else next[name] = cur;
+    onChange(next);
+  };
+  return <>
+    <h4>Riffs and notes per part</h4>
+    {!names.length && <p className="muted small">The sheet has no named parts yet (Verse, Chorus…). Name them in the main sheet to add riffs.</p>}
+    {names.map(n => {
+      const sp = sections[n] ?? {};
+      return (
+        <div key={n} className="part-section">
+          <strong>{n}</strong>
+          <input value={sp.note ?? ''} placeholder="Note, e.g. let ring, eighths on the root" onChange={e => setSection(n, { note: e.target.value })} aria-label={`${label} note for ${n}`} />
+          <textarea className="mono" rows={Math.max(2, (sp.tab?.length ?? 0) + 1)} value={(sp.tab ?? []).join('\n')} placeholder="Riff or tab: paste or type the tab lines" spellCheck={false}
+            onChange={e => setSection(n, { tab: e.target.value ? e.target.value.split('\n') : [] })} aria-label={`${label} riff for ${n}`} />
+        </div>
+      );
+    })}
+    {lost.length > 0 && <div className="part-lost" role="status">
+      <p className="small">Kept from parts that are no longer in the sheet (renamed or removed):</p>
+      {lost.map(n => (
+        <div key={n} className="row small">
+          <strong>{n}</strong>
+          <select defaultValue="" onChange={e => { const to = e.target.value; if (!to) return; const next = { ...sections, [to]: sections[n] }; delete next[n]; onChange(next); }} aria-label={`Give ${n} to`}>
+            <option value="">Give to…</option>{names.filter(x => !sections[x]).map(x => <option key={x} value={x}>{x}</option>)}
+          </select>
+          <button className="small danger" onClick={() => { const next = { ...sections }; delete next[n]; onChange(next); }}>Delete</button>
+        </div>
+      ))}
+    </div>}
+  </>;
+}
+
+/** A bass: plays the root (or slash note) of each chord as it sounds; its tuning, and a riff or note per part. */
+export function BassEditor({ part, sheet, main, onChange }: { part: BassPart | undefined; sheet: BarSheet; main: Props['main']; onChange: (p: BassPart | undefined) => void }) {
+  if (!part) return (
+    <div className="part-editor empty">
+      <p className="muted">A bass plays along with the same bars: the root of each chord (or its slash note, G/B → B), where it is on the neck, and a riff per part. Bandmates pick “Bass” on their own device.</p>
+      <button className="primary" onClick={() => onChange(newBassPart())}>+ Add a bass</button>
+    </div>
+  );
+  const notes = [...new Map(barChordsUsed(sheet).map(c => {
+    const shown = displayChord(c, main.transpose, main.simplify);
+    return [bassNote(shown, main.capo) ?? '', shown] as const;
+  }).filter(([n]) => n)).entries()];
+  return (
+    <div className="part-editor" aria-label="Bass">
+      <div className="row part-head">
+        <label className="field small-field">Tuning
+          <select value={BASS_TUNINGS.some(t => t[0] === part.tuning) ? part.tuning : BASS_TUNINGS[0][0]} onChange={e => onChange({ ...part, tuning: e.target.value })} aria-label="Bass tuning">
+            {BASS_TUNINGS.map(([v, l]) => <option key={v} value={v}>{l} ({v})</option>)}
+          </select>
+        </label>
+        <span className="muted small">{main.capo ? `Notes as they sound: the main guitar's capo ${main.capo} is added.` : 'Notes as they sound.'}</span>
+        <button className="small danger" onClick={() => confirm('Remove the bass part?') && onChange(undefined)}>Remove bass</button>
+      </div>
+      {notes.length > 0 && <div className="diagram-row" aria-label="Bass notes">
+        {notes.map(([n]) => <BassDiagram key={n} note={n} tuning={part.tuning} size={84} />)}
       </div>}
+      <SectionParts label="Bass" sections={part.sections} sheet={sheet} onChange={sections => onChange({ ...part, sections })} />
     </div>
   );
 }

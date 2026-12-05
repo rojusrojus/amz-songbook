@@ -2,12 +2,14 @@
 // Ultimate Guitar text made from it are never touched. Every instrument follows the main sheet's bars; a part only adds
 // what that instrument needs, per section (by its name): a second guitar's capo, tuning, shapes and riffs.
 import type { BarSheet } from './bars';
-import { displayChord, transposeChord } from './chords';
+import { displayChord, isNoChord, noteToPc, parseChord, transposeChord } from './chords';
 import type { ChordShape } from './model';
 import { shapeFromKey, voicingFor, type VoicingContext } from './voicings';
 
-export type Instrument = 'main' | 'guitar2';
-export const INSTRUMENTS: { id: Instrument; label: string }[] = [{ id: 'main', label: 'Main' }, { id: 'guitar2', label: 'Guitar 2' }];
+export type Instrument = 'main' | 'guitar2' | 'bass';
+export const INSTRUMENTS: { id: Instrument; label: string; icon: string }[] = [
+  { id: 'main', label: 'Main', icon: '🎸' }, { id: 'guitar2', label: 'Guitar 2', icon: '🎸' }, { id: 'bass', label: 'Bass', icon: '🎸' },
+];
 
 export interface SectionPart { tab?: string[]; note?: string }
 export interface GuitarPart {
@@ -18,44 +20,62 @@ export interface GuitarPart {
   /** By section name: a riff or tab, and a note. */
   sections: Record<string, SectionPart>;
 }
-export interface SongParts { guitar2?: GuitarPart }
+/** A bass: plays the root (or the slash note) of each chord, in concert pitch; a riff or note per part. */
+export interface BassPart { tuning: string; sections: Record<string, SectionPart> }
+export interface SongParts { guitar2?: GuitarPart; bass?: BassPart }
+
+export const BASS_TUNINGS: [string, string][] = [['E A D G', '4-string standard'], ['B E A D G', '5-string'], ['D A D G', 'Drop D'], ['Eb Ab Db Gb', 'Half step down']];
+export const newBassPart = (): BassPart => ({ tuning: 'E A D G', sections: {} });
 
 export const newGuitarPart = (tuning = 'E A D G B E'): GuitarPart => ({ capo: 0, tuning, shapes: {}, sections: {} });
 
 const str = (v: unknown, max = 4000) => (typeof v === 'string' ? v.slice(0, max) : undefined);
+
+function parseSections(v: unknown): Record<string, SectionPart> {
+  const sections: Record<string, SectionPart> = {};
+  for (const [k, x] of Object.entries((v as Record<string, unknown>) ?? {})) {
+    const p = x as { tab?: unknown; note?: unknown } | null;
+    if (!p || typeof p !== 'object') continue;
+    const tab = Array.isArray(p.tab) ? p.tab.map(l => str(l, 400) ?? '').slice(0, 60) : undefined;
+    const note = str(p.note, 400);
+    if (tab?.some(l => l.trim()) || note?.trim()) sections[k.slice(0, 80)] = { ...(tab?.some(l => l.trim()) ? { tab } : {}), ...(note?.trim() ? { note } : {}) };
+  }
+  return sections;
+}
 
 /** Read a parts file; anything unexpected is dropped, never thrown. */
 export function parseParts(text: string | null | undefined): SongParts {
   if (!text) return {};
   let raw: unknown;
   try { raw = JSON.parse(text); } catch { return {}; }
-  const g = (raw as { guitar2?: Record<string, unknown> } | null)?.guitar2;
-  if (!g || typeof g !== 'object') return {};
-  const shapes: Record<string, string> = {};
-  for (const [k, v] of Object.entries((g.shapes as Record<string, unknown>) ?? {})) if (typeof v === 'string' && shapeFromKey(v)) shapes[k.slice(0, 40)] = v;
-  const sections: Record<string, SectionPart> = {};
-  for (const [k, v] of Object.entries((g.sections as Record<string, unknown>) ?? {})) {
-    const p = v as { tab?: unknown; note?: unknown } | null;
-    if (!p || typeof p !== 'object') continue;
-    const tab = Array.isArray(p.tab) ? p.tab.map(l => str(l, 400) ?? '').slice(0, 60) : undefined;
-    const note = str(p.note, 400);
-    if (tab?.some(l => l.trim()) || note?.trim()) sections[k.slice(0, 80)] = { ...(tab?.some(l => l.trim()) ? { tab } : {}), ...(note?.trim() ? { note } : {}) };
+  if (!raw || typeof raw !== 'object') return {};
+  const out: SongParts = {};
+  const g = (raw as { guitar2?: Record<string, unknown> }).guitar2;
+  if (g && typeof g === 'object') {
+    const shapes: Record<string, string> = {};
+    for (const [k, v] of Object.entries((g.shapes as Record<string, unknown>) ?? {})) if (typeof v === 'string' && shapeFromKey(v)) shapes[k.slice(0, 40)] = v;
+    const capo = Math.max(0, Math.min(12, Math.round(Number(g.capo) || 0)));
+    out.guitar2 = { capo, tuning: str(g.tuning, 40)?.trim() || 'E A D G B E', shapes, sections: parseSections(g.sections) };
   }
-  const capo = Math.max(0, Math.min(12, Math.round(Number(g.capo) || 0)));
-  return { guitar2: { capo, tuning: str(g.tuning, 40)?.trim() || 'E A D G B E', shapes, sections } };
+  const b = (raw as { bass?: Record<string, unknown> }).bass;
+  if (b && typeof b === 'object') {
+    const t = str(b.tuning, 40)?.trim();
+    out.bass = { tuning: t && bassMidi(t) ? t : 'E A D G', sections: parseSections(b.sections) };
+  }
+  return out;
 }
 
 export function serializeParts(p: SongParts): string {
   return JSON.stringify(parseParts(JSON.stringify(p)), null, 2) + '\n';
 }
 
-export const hasParts = (p: SongParts) => !!p.guitar2;
+export const hasParts = (p: SongParts) => !!p.guitar2 || !!p.bass;
 
 /** Section names of the sheet. */
 export const sectionNames = (sheet: BarSheet) => [...new Set(sheet.sections.map(s => s.name).filter(Boolean))];
 
 /** Parts for sections the sheet no longer has (renamed or removed): kept, listed, never lost. */
-export function unmatched(part: GuitarPart | undefined, sheet: BarSheet): string[] {
+export function unmatched(part: { sections: Record<string, SectionPart> } | undefined, sheet: BarSheet): string[] {
   if (!part) return [];
   const names = new Set(sectionNames(sheet));
   return Object.keys(part.sections).filter(n => !names.has(n));
@@ -82,3 +102,45 @@ export function guitar2Ctx(part: GuitarPart, prefs?: Record<string, string>): Vo
 }
 
 export const guitar2Shape = (name: string, part: GuitarPart, prefs?: Record<string, string>) => voicingFor(name, guitar2Ctx(part, prefs));
+
+// ---------------------------------------------------------------- bass
+
+const BASS4 = [28, 33, 38, 43]; // E1 A1 D2 G2
+const BASS5 = [23, 28, 33, 38, 43]; // B0 E1 A1 D2 G2
+
+/** "E A D G" / "B E A D G" → MIDI notes of the open strings (low → high), each nearest its standard pitch; null if not a bass tuning. */
+export function bassMidi(tuning: string): number[] | null {
+  const notes = tuning.trim().split(/\s+/);
+  const std = notes.length === 4 ? BASS4 : notes.length === 5 ? BASS5 : null;
+  if (!std) return null;
+  const out: number[] = [];
+  for (let i = 0; i < notes.length; i++) {
+    const pc = noteToPc(notes[i]); if (pc === null) return null;
+    let d = (pc - (std[i] % 12) + 12) % 12; if (d > 6) d -= 12;
+    out.push(std[i] + d);
+  }
+  return out;
+}
+
+/**
+ * The note a bass plays for a chord: its slash note (G/B → B) or its root, as it sounds (the main guitar's capo
+ * added). `shown` is the chord as the main guitar shows it (with its transpose). Null for no chord.
+ */
+export function bassNote(shown: string, mainCapo: number): string | null {
+  if (!shown || isNoChord(shown)) return null;
+  const c = parseChord(transposeChord(shown, mainCapo || 0));
+  return c ? c.bass ?? c.root : null;
+}
+
+export interface BassSpot { string: number; fret: number; main: boolean } // string: 0 = lowest
+
+/** Where a note is on the bass up to `maxFret`; `main` = the lowest-sounding spot (on the lower fret when two sound the same). */
+export function bassSpots(note: string, tuning: string, maxFret = 7): BassSpot[] {
+  const pc = noteToPc(note); const open = bassMidi(tuning) ?? BASS4;
+  if (pc === null) return [];
+  const spots: (BassSpot & { midi: number })[] = [];
+  open.forEach((m, s) => { for (let f = 0; f <= maxFret; f++) if ((m + f) % 12 === pc) spots.push({ string: s, fret: f, main: false, midi: m + f }); });
+  if (!spots.length) return [];
+  const best = spots.reduce((a, b) => (b.midi < a.midi || (b.midi === a.midi && b.fret < a.fret) ? b : a));
+  return spots.map(({ midi: _, ...x }) => ({ ...x, main: x === best || (x.string === best.string && x.fret === best.fret) }));
+}
