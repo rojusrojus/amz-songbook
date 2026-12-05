@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { newMeta } from '../src/shared/model';
 import { parseBarSheet } from '../src/shared/bars';
-import { bassMidi, bassNote, bassSpots, guitar2Chord, guitar2Shape, newBassPart, newGuitarPart, parseParts, serializeParts, unmatched } from '../src/shared/parts';
+import { keysVoicing, newKeysPart, soundingChord, bassMidi, bassNote, bassSpots, guitar2Chord, guitar2Shape, newBassPart, newGuitarPart, parseParts, serializeParts, unmatched } from '../src/shared/parts';
 import { fromUG, toUG } from '../src/shared/ugText';
 
 const SONG = `{time: 4/4}
@@ -89,5 +89,26 @@ describe('other instruments: parts next to the song', () => {
     const p = parseParts(serializeParts({ bass: { ...newBassPart(), tuning: 'B E A D G', sections: { Verse: { note: 'eighths on the root' } } } }));
     expect(p.bass).toEqual({ tuning: 'B E A D G', sections: { Verse: { note: 'eighths on the root' } } });
     expect(parseParts('{"bass": {"tuning": "nonsense"}}').bass?.tuning).toBe('E A D G');
+  });
+
+  it('keys: the chord as it sounds, bass note in the left hand, the chord close around middle C', () => {
+    expect(soundingChord('G', 2)).toBe('A');
+    expect(soundingChord('Cadd9', 0)).toBe('Cadd9');
+    const c = keysVoicing('C')!;
+    expect(c.left).toBe(48); // C3
+    expect(c.right.map(n => n % 12).sort()).toEqual([0, 4, 7]);
+    expect(Math.max(...c.right) - Math.min(...c.right)).toBeLessThanOrEqual(12);
+    expect(c.right.every(n => n >= 57 && n <= 76)).toBe(true);
+    expect(keysVoicing('G/B')!.left).toBe(59); // B3
+    const g7 = keysVoicing('G7')!;
+    expect(g7.right.map(n => n % 12).sort((a, b) => a - b)).toEqual([2, 5, 7, 11]);
+    for (const ch of ['C', 'Am', 'F#m7', 'Bbmaj7', 'Dsus4', 'Eadd9']) {
+      const v = keysVoicing(ch)!;
+      expect(v.right.every((n, i) => i === 0 || n > v.right[i - 1])).toBe(true);
+      expect(Math.min(...v.right)).toBeGreaterThanOrEqual(57);
+      expect(Math.max(...v.right)).toBeLessThanOrEqual(76);
+    }
+    expect(keysVoicing('N.C.')).toBeNull();
+    expect(parseParts(serializeParts({ keys: { ...newKeysPart(), sections: { Verse: { note: 'pad, soft' } } } })).keys).toEqual({ sections: { Verse: { note: 'pad, soft' } } });
   });
 });

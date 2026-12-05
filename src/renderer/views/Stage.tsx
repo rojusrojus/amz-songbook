@@ -8,7 +8,7 @@ import type { SongMeta } from '../../shared/model';
 import { buildBarTimeline, chordEventsAround, locateBeat, pickupFill, rowFills, rowStart, stopBeat } from '../../shared/playback';
 import { History, setRowPlay, setRowStart, setRowStop } from '../../shared/rhythmOps';
 import { RowMenu } from '../components/RowMenu';
-import { bassNote, guitar2Ctx, guitar2Name, guitar2Shape, INSTRUMENTS, type Instrument, type SongParts } from '../../shared/parts';
+import { soundingChord, bassNote, guitar2Ctx, guitar2Name, guitar2Shape, INSTRUMENTS, type Instrument, type SongParts } from '../../shared/parts';
 import type { ChordEvent } from '../../shared/playback';
 import { localStamp } from '../../shared/takes';
 import { beatsPerBar, tapTempo } from '../../shared/timing';
@@ -20,6 +20,7 @@ import { useApp } from '../App';
 import { BarRow } from '../components/BarRow';
 import { ChordDiagram } from '../components/ChordDiagram';
 import { BassDiagram } from '../components/BassDiagram';
+import { KeysDiagram } from '../components/KeysDiagram';
 import { RhythmEditor } from '../components/RhythmEditor';
 import { ChordHover } from '../components/ChordHover';
 import { WordMenu } from '../components/WordMenu';
@@ -99,27 +100,29 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
   // …or a bass: the root (or slash note) of each chord, as it sounds, and where it is on the neck.
   const g2 = settings.instrument === 'guitar2' ? parts.guitar2 : undefined;
   const bass = settings.instrument === 'bass' ? parts.bass : undefined;
-  const instrument: Instrument = g2 ? 'guitar2' : bass ? 'bass' : 'main';
-  const part = g2 ?? bass;
+  const keys = settings.instrument === 'keys' ? parts.keys : undefined;
+  const instrument: Instrument = g2 ? 'guitar2' : bass ? 'bass' : keys ? 'keys' : 'main';
+  const part = g2 ?? bass ?? keys;
   const partLabel = INSTRUMENTS.find(x => x.id === instrument)!.label;
   const g2prefs = g2 ? settings.shapePrefs?.[g2.tuning] : undefined;
   const nameOf = useMemo(() => {
     if (!meta) return undefined;
     if (g2) return (w: string) => guitar2Name(w, meta.transpose, meta.simplify, meta.capo, g2);
     if (bass) return (w: string) => bassNote(displayChord(w, meta.transpose, meta.simplify), meta.capo) ?? w;
+    if (keys) return (w: string) => soundingChord(displayChord(w, meta.transpose, meta.simplify), meta.capo);
     return undefined;
-  }, [g2, bass, meta]);
+  }, [g2, bass, keys, meta]);
   const prefs = settings.shapePrefs?.[meta?.tuning ?? ''];
   const shapeFns = useMemo(() => {
     if (!meta || !sheet) return [];
     if (g2 && nameOf) return sheet.sections.map(() => (c: { name: string }) => guitar2Shape(nameOf(c.name), g2, g2prefs));
-    if (bass) return sheet.sections.map(() => () => null);
+    if (bass || keys) return sheet.sections.map(() => () => null);
     const ctx = shapeCtx(meta, sheet, prefs);
     return sheet.sections.map(sec => (c: { name: string; shape?: string }) => {
       const name = displayChord(c.name, meta.transpose, meta.simplify);
       return shapeAt(name, ctx, name === c.name ? { occ: c.shape, section: sec } : {});
     });
-  }, [sheet, meta, prefs, g2, bass, nameOf, g2prefs]);
+  }, [sheet, meta, prefs, g2, bass, keys, nameOf, g2prefs]);
   /** Rows that playback goes through (tabs without chords and skipped rows/sections are shown but not played). */
   const playable = useMemo(() => rows.filter(r => isPlayed(r.ref, sheet?.sections[r.section]) && !(sheet && isBeforeStart(sheet, r.section, r.row))).map(r => r.index), [rows, sheet]);
   const isSkipped = (i: number) => !playable.includes(i);
@@ -564,9 +567,9 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
           <span className="set-pos">♫ {set.name} · {set.at + 1}/{set.songs.length}</span>
           <button disabled={set.at >= set.songs.length - 1} onClick={() => goSong(1)} aria-label="Next song" data-tip={set.songs[set.at + 1] ? `Next: ${set.songs[set.at + 1].title}` : 'Last song'}>⏭</button>
         </span>}
-        {(parts.guitar2 || parts.bass) && <label className="instr-pick" data-tip="What this device plays (each device keeps its own)">
+        {(parts.guitar2 || parts.bass || parts.keys) && <label className="instr-pick" data-tip="What this device plays (each device keeps its own)">
           <select value={instrument} onChange={e => void update({ instrument: e.target.value as Instrument })} aria-label="Instrument">
-            {INSTRUMENTS.filter(x => x.id === 'main' || parts[x.id as 'guitar2' | 'bass']).map(x => <option key={x.id} value={x.id}>{x.icon} {x.label}</option>)}
+            {INSTRUMENTS.filter(x => x.id === 'main' || parts[x.id as 'guitar2' | 'bass' | 'keys']).map(x => <option key={x.id} value={x.id}>{x.icon} {x.label}</option>)}
           </select>
         </label>}
         <label className={`sync-role ${role}`} data-tip="Several devices on the same Wi-Fi: one leads, the others follow its playback (each keeps its own view)">
@@ -576,7 +579,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
           {following && <small>{leaderName ? `following ${leaderName}` : 'waiting for a leader…'}</small>}
         </label>
         <div className="title"><strong>{meta.title}</strong> <span className="muted">{meta.artist}</span>
-          <span className="muted small"> · {ts} · {bass ? <>Bass · {bass.tuning}</> : g2 ? <>Guitar 2 · {g2.tuning !== 'E A D G B E' ? `${g2.tuning} · ` : ''}{g2.capo ? `capo ${g2.capo}` : 'no capo'}</> : <>{meta.tuning !== 'E A D G B E' ? `${meta.tuning} · ` : ''}{meta.capo ? `capo ${meta.capo}` : 'no capo'}</>}</span></div>
+          <span className="muted small"> · {ts} · {keys ? <>Keys</> : bass ? <>Bass · {bass.tuning}</> : g2 ? <>Guitar 2 · {g2.tuning !== 'E A D G B E' ? `${g2.tuning} · ` : ''}{g2.capo ? `capo ${g2.capo}` : 'no capo'}</> : <>{meta.tuning !== 'E A D G B E' ? `${meta.tuning} · ` : ''}{meta.capo ? `capo ${meta.capo}` : 'no capo'}</>}</span></div>
         {loop && <button className="loop-chip" onClick={() => setLoop(null)} aria-label="Stop looping" data-tip="Looping · click or L to stop">🔁 {loop.label} ✕</button>}
         {settings.liveTune && liveTune.off && settings.tunerOff && <button className="tune-warn" onClick={() => void update({ tunerOff: false })} role="status">⚠ Guitar ~{Math.abs(Math.round(liveTune.cents))}¢ {liveTune.cents < 0 ? 'flat' : 'sharp'} · tune</button>}
         <nav className="sections" aria-label="Jump to section">
@@ -657,7 +660,10 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
         {settings.showDiagrams && curChord && (
           <aside className="chord-panel" aria-label="Chord diagrams" style={{ width: panelW }}>
             <button className="small panel-close controls" onClick={() => void update({ showDiagrams: false })} aria-label="Hide chord diagrams" data-tip="Hide the diagrams (More → Show diagrams brings them back)">✕</button>
-            {bass ? <>
+            {keys ? <>
+              <KeysDiagram chord={show(curChord)} size={Math.round(panelW * 0.92)} />
+              {nextChord && <div className="next-chord"><span className="muted small">next</span><KeysDiagram chord={show(nextChord)} size={Math.round(panelW * 0.7)} /></div>}
+            </> : bass ? <>
               <BassDiagram note={show(curChord)} chord={sounding(curChord)} tuning={bass.tuning} size={Math.round(panelW * 0.8)} />
               {nextChord && <div className="next-chord"><span className="muted small">next</span><BassDiagram note={show(nextChord)} chord={sounding(nextChord)} tuning={bass.tuning} size={Math.round(panelW * 0.5)} /></div>}
             </> : <>
@@ -689,7 +695,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
             onEdit={() => { setEditRow(a); setPanel('row'); }} onRhythm={() => { goRow(i); setPanel('rhythm'); }}
             onClose={() => setRowMenu(null)} />;
         })()}
-        {!bass && <ChordHover ctx={g2 ? guitar2Ctx(g2, g2prefs) : vctx} capo={g2 ? g2.capo : meta.capo} hover={phase === 'stopped'} />}
+        {!bass && !keys && <ChordHover ctx={g2 ? guitar2Ctx(g2, g2prefs) : vctx} capo={g2 ? g2.capo : meta.capo} hover={phase === 'stopped'} />}
         {set && phase === 'stopped' && tl.total > 0 && beat >= Math.min(stopBeat(tl, 0), tl.total) - 0.01 && set.songs[set.at + 1] && (
           <div className="next-song"><button className="primary" onClick={() => goSong(1)}>Next: {set.songs[set.at + 1].title} ⏭</button></div>
         )}

@@ -1,7 +1,8 @@
 import { barChordsUsed, type BarSheet } from '../../shared/bars';
-import { BASS_TUNINGS, bassNote, guitar2Ctx, guitar2Name, newBassPart, newGuitarPart, sectionNames, unmatched, type BassPart, type GuitarPart, type SectionPart } from '../../shared/parts';
+import { BASS_TUNINGS, bassNote, guitar2Ctx, guitar2Name, newBassPart, newGuitarPart, newKeysPart, soundingChord, type KeysPart, sectionNames, unmatched, type BassPart, type GuitarPart, type SectionPart } from '../../shared/parts';
 import { displayChord } from '../../shared/chords';
 import { BassDiagram } from './BassDiagram';
+import { KeysDiagram } from './KeysDiagram';
 import { shapeKey } from '../../shared/shapes';
 import { voicingFor, voicingOptions } from '../../shared/voicings';
 import { ChordDiagram } from './ChordDiagram';
@@ -148,6 +149,29 @@ export function BassEditor({ part, sheet, main, onChange }: { part: BassPart | u
         {notes.map(([n]) => <BassDiagram key={n} note={n} tuning={part.tuning} size={84} />)}
       </div>}
       <SectionParts label="Bass" sections={part.sections} sheet={sheet} onChange={sections => onChange({ ...part, sections })} />
+    </div>
+  );
+}
+
+/** Keys: the chords as they sound, on a keyboard (bass note left hand, chord right hand); a riff or note per part. */
+export function KeysEditor({ part, sheet, main, onChange }: { part: KeysPart | undefined; sheet: BarSheet; main: Props['main']; onChange: (p: KeysPart | undefined) => void }) {
+  if (!part) return (
+    <div className="part-editor empty">
+      <p className="muted">Keys play along with the same bars: each chord as it sounds, on a keyboard (the bass note in the left hand, the chord around middle C), and a note or riff per part. Bandmates pick “Keys” on their own device.</p>
+      <button className="primary" onClick={() => onChange(newKeysPart())}>+ Add keys</button>
+    </div>
+  );
+  const chords = [...new Set(barChordsUsed(sheet).map(c => soundingChord(displayChord(c, main.transpose, main.simplify), main.capo)))];
+  return (
+    <div className="part-editor" aria-label="Keys">
+      <div className="row part-head">
+        <span className="muted small">{main.capo ? `Chords as they sound: the main guitar's capo ${main.capo} is added.` : 'Chords as they sound.'}</span>
+        <button className="small danger" onClick={() => confirm('Remove the keys part?') && onChange(undefined)}>Remove keys</button>
+      </div>
+      {chords.length > 0 && <div className="diagram-row keys-row" aria-label="Keys chords">
+        {chords.map(c => <KeysDiagram key={c} chord={c} size={150} />)}
+      </div>}
+      <SectionParts label="Keys" sections={part.sections} sheet={sheet} onChange={sections => onChange({ ...part, sections })} />
     </div>
   );
 }

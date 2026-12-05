@@ -561,3 +561,10 @@ details.import[open] > summary { margin-bottom: 8px; }
 .bass-diagram svg .open.main { stroke: var(--accent); stroke-width: 2.5; }
 .bass-diagram svg .fret-mark { fill: var(--dim); opacity: .6; }
 .bass-of { font-size: .5em; font-weight: 600; color: var(--dim); margin-left: 4px; }
+.keys-diagram svg .wkey { fill: #f2efe8; stroke: #3a3d44; stroke-width: .8; }
+.keys-diagram svg .bkey { fill: #1a1b1f; stroke: #1a1b1f; }
+.keys-diagram svg .right { fill: var(--accent); }
+.keys-diagram svg .left { fill: var(--river); }
+.keys-diagram svg .middle-c { fill: #9a9aa0; }
+.keys-notes { font-size: 12px; color: var(--dim); margin-top: 2px; }
+.keys-notes .l { color: var(--river); font-weight: 700; }

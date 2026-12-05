@@ -2,13 +2,13 @@
 // Ultimate Guitar text made from it are never touched. Every instrument follows the main sheet's bars; a part only adds
 // what that instrument needs, per section (by its name): a second guitar's capo, tuning, shapes and riffs.
 import type { BarSheet } from './bars';
-import { displayChord, isNoChord, noteToPc, parseChord, transposeChord } from './chords';
+import { chordPitchClasses, displayChord, isNoChord, noteToPc, parseChord, transposeChord } from './chords';
 import type { ChordShape } from './model';
 import { shapeFromKey, voicingFor, type VoicingContext } from './voicings';
 
-export type Instrument = 'main' | 'guitar2' | 'bass';
+export type Instrument = 'main' | 'guitar2' | 'bass' | 'keys';
 export const INSTRUMENTS: { id: Instrument; label: string; icon: string }[] = [
-  { id: 'main', label: 'Main', icon: '🎸' }, { id: 'guitar2', label: 'Guitar 2', icon: '🎸' }, { id: 'bass', label: 'Bass', icon: '🎸' },
+  { id: 'main', label: 'Main', icon: '🎸' }, { id: 'guitar2', label: 'Guitar 2', icon: '🎸' }, { id: 'bass', label: 'Bass', icon: '🎸' }, { id: 'keys', label: 'Keys', icon: '🎹' },
 ];
 
 export interface SectionPart { tab?: string[]; note?: string }
@@ -22,7 +22,10 @@ export interface GuitarPart {
 }
 /** A bass: plays the root (or the slash note) of each chord, in concert pitch; a riff or note per part. */
 export interface BassPart { tuning: string; sections: Record<string, SectionPart> }
-export interface SongParts { guitar2?: GuitarPart; bass?: BassPart }
+/** Keys: the chords as they sound, on a keyboard; a riff or note per part. */
+export interface KeysPart { sections: Record<string, SectionPart> }
+export interface SongParts { guitar2?: GuitarPart; bass?: BassPart; keys?: KeysPart }
+export const newKeysPart = (): KeysPart => ({ sections: {} });
 
 export const BASS_TUNINGS: [string, string][] = [['E A D G', '4-string standard'], ['B E A D G', '5-string'], ['D A D G', 'Drop D'], ['Eb Ab Db Gb', 'Half step down']];
 export const newBassPart = (): BassPart => ({ tuning: 'E A D G', sections: {} });
@@ -62,6 +65,8 @@ export function parseParts(text: string | null | undefined): SongParts {
     const t = str(b.tuning, 40)?.trim();
     out.bass = { tuning: t && bassMidi(t) ? t : 'E A D G', sections: parseSections(b.sections) };
   }
+  const k = (raw as { keys?: Record<string, unknown> }).keys;
+  if (k && typeof k === 'object') out.keys = { sections: parseSections(k.sections) };
   return out;
 }
 
@@ -69,7 +74,7 @@ export function serializeParts(p: SongParts): string {
   return JSON.stringify(parseParts(JSON.stringify(p)), null, 2) + '\n';
 }
 
-export const hasParts = (p: SongParts) => !!p.guitar2 || !!p.bass;
+export const hasParts = (p: SongParts) => !!p.guitar2 || !!p.bass || !!p.keys;
 
 /** Section names of the sheet. */
 export const sectionNames = (sheet: BarSheet) => [...new Set(sheet.sections.map(s => s.name).filter(Boolean))];
@@ -143,4 +148,37 @@ export function bassSpots(note: string, tuning: string, maxFret = 7): BassSpot[]
   if (!spots.length) return [];
   const best = spots.reduce((a, b) => (b.midi < a.midi || (b.midi === a.midi && b.fret < a.fret) ? b : a));
   return spots.map(({ midi: _, ...x }) => ({ ...x, main: x === best || (x.string === best.string && x.fret === best.fret) }));
+}
+
+// ---------------------------------------------------------------- keys
+
+/** The chord as it sounds (the main guitar's capo added), for keys: `shown` is the main guitar's chord with its transpose. */
+export const soundingChord = (shown: string, mainCapo: number) => (shown && !isNoChord(shown) ? transposeChord(shown, mainCapo || 0) : shown);
+
+export interface KeysVoicing { left: number | null; right: number[] } // MIDI notes
+
+/**
+ * A plain keyboard voicing: the bass note (root, or the slash note) in the left hand between C3 and B3, and the chord
+ * in the right hand, close together around middle C (the inversion whose notes sit nearest E4).
+ */
+export function keysVoicing(name: string): KeysVoicing | null {
+  if (!name || isNoChord(name)) return null;
+  const c = chordPitchClasses(name);
+  if (!c) return null;
+  const left = 48 + c.bass;
+  const pcs = [...c.pcs].sort((a, b) => ((a - c.root + 12) % 12) - ((b - c.root + 12) % 12)); // root, then upwards: its rotations are the inversions
+  let best: number[] = []; let score = Infinity;
+  for (let k = 0; k < pcs.length; k++) {
+    const order = [...pcs.slice(k), ...pcs.slice(0, k)];
+    const notes: number[] = [];
+    for (const pc of order) {
+      const prev = notes[notes.length - 1];
+      // The first note at or above A3; each next one the nearest above the one before.
+      notes.push(prev === undefined ? 57 + (((pc - 57) % 12) + 12) % 12 : prev + ((((pc - prev) % 12) + 12) % 12 || 12));
+    }
+    const mean = notes.reduce((a, b) => a + b, 0) / notes.length;
+    const sc = Math.abs(mean - 64) + (notes[notes.length - 1] - notes[0]) * 0.1 + (notes[notes.length - 1] > 76 ? 100 : 0);
+    if (sc < score) { score = sc; best = notes; }
+  }
+  return { left, right: best };
 }
