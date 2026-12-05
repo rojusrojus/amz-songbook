@@ -12,7 +12,7 @@ export interface Visit {
   startBeat: number; beats: number;
 }
 export interface Group { rowIndex: number; first: number; last: number; start: number; end: number; stop?: boolean } // one play-through of a row (all its repeat passes)
-export interface ChordEvent { beat: number; name: string }
+export interface ChordEvent { beat: number; name: string; section: number; shape?: string } // shape: this chord's own shape key
 export interface BarTimeline { bpb: number; rows: RowRef[]; visits: Visit[]; groups: Group[]; events: ChordEvent[]; total: number }
 
 export function buildBarTimeline(sheet: BarSheet, ts: TimeSignature): BarTimeline {
@@ -21,17 +21,17 @@ export function buildBarTimeline(sheet: BarSheet, ts: TimeSignature): BarTimelin
   sheet.sections.forEach((s, si) => s.rows.forEach((r, ri) => rows.push({ index: rows.length, section: si, row: ri, ref: r })));
   const visits: Visit[] = []; const groups: Group[] = []; const events: ChordEvent[] = [];
   let beat = 0; let base = 0;
-  sheet.sections.forEach(s => {
+  sheet.sections.forEach((s, si) => {
     const sectionRows = rows.slice(base, base + s.rows.length); base += s.rows.length;
     for (let sp = 0; sp < Math.max(1, s.repeat ?? 1); sp++) for (const rr of sectionRows) {
       const r = rr.ref; const passes = Math.max(1, r.repeat ?? 1);
       if (!r.bars.length || !isPlayed(r, s) || isBeforeStart(sheet, rr.section, rr.row)) continue; // shown, but playback goes straight past it
       const g: Group = { rowIndex: rr.index, first: visits.length, last: visits.length, start: beat, end: beat };
-      if (r.pickup) for (const c of r.pickup.chords) events.push({ beat: beat - r.pickup.beats + c.beat, name: c.name });
+      if (r.pickup) for (const c of r.pickup.chords) events.push({ beat: beat - r.pickup.beats + c.beat, name: c.name, section: si });
       for (let pass = 0; pass < passes; pass++) r.bars.forEach((bar, bi) => {
         const beats = barBeats(bar, bpb);
         visits.push({ rowIndex: rr.index, bar: bi, pass, passes, startBeat: beat, beats });
-        for (const c of [...bar.chords].sort((a, b) => a.beat - b.beat)) events.push({ beat: beat + Math.min(c.beat, beats - 1e-6), name: c.name });
+        for (const c of [...bar.chords].sort((a, b) => a.beat - b.beat)) events.push({ beat: beat + Math.min(c.beat, beats - 1e-6), name: c.name, section: si, ...(c.shape ? { shape: c.shape } : {}) });
         beat += beats;
       });
       g.last = visits.length - 1; g.end = beat;
@@ -71,10 +71,16 @@ export function locateBeat(tl: BarTimeline, beat: number): Position {
 
 /** The chord sounding at `beat` (held through rests) and the next one. */
 export function chordsAround(tl: BarTimeline, beat: number): { current?: string; next?: string } {
+  const { current, next } = chordEventsAround(tl, beat);
+  return { current: current?.name, next: next?.name };
+}
+
+/** The chord sounding at `beat` and the next one, with where they are (for their shapes). */
+export function chordEventsAround(tl: BarTimeline, beat: number): { current?: ChordEvent; next?: ChordEvent } {
   const e = tl.events;
   let i = -1;
   for (let lo = 0, hi = e.length - 1; lo <= hi;) { const mid = (lo + hi) >> 1; if (e[mid].beat <= beat + 1e-9) { i = mid; lo = mid + 1; } else hi = mid - 1; }
-  return { current: e[Math.max(0, i)]?.name, next: e[i + 1]?.name };
+  return { current: e[Math.max(0, i)], next: e[i + 1] };
 }
 
 /**

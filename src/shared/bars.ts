@@ -8,17 +8,18 @@
 //   | (2) [D] | ← (2) at the start of a bar = a 2-beat bar; "-" or nothing = a rest; "x2" = play the row twice
 //   {repeat: 2} right after a section start repeats the whole section.
 //   [D@3] puts a chord on beat 3; without @ the chords of a bar are spread evenly (4/4: beats 1 and 3).
+//   [G~355433] = this G with its own shape (frets low → high); {x_define: G …} inside a section = the shape for that part.
 //   A bar line is a word break; a word that carries on over a bar line ends with ~ ("wa~ | ter").
 import { parseChord } from './chords';
 import { parseChordPro, parseDefine, parseInline, SECTION_RE, sectionType } from './chordpro';
 import type { ChordShape, Sheet, SheetMeta, SongMeta, TimeSignature } from './model';
 import { beatsPerBar, buildTimeline, chordCount, type TimedLine } from './timing';
 
-export interface ChordAt { name: string; beat: number; at: number } // beat: 0-based within the bar; at: character in the bar's lyric
+export interface ChordAt { name: string; beat: number; at: number; shape?: string } // beat: 0-based within the bar; at: character in the bar's lyric; shape: this chord's own shape (key, e.g. "355433")
 export interface Bar { beats?: number; chords: ChordAt[]; lyric: string } // beats: only for a bar of unusual length
 export interface Pickup { text: string; beats: number; chords: ChordAt[] }
 export interface Row { id: string; pickup?: Pickup; bars: Bar[]; repeat?: number; tab?: string[]; notesBefore?: string[]; play?: boolean; stop?: boolean; start?: boolean } // play: false = shown but skipped; stop: playback ends after this row; start: the song begins here (rows above are not played)
-export interface SongSection { name: string; type: string; repeat?: number; rows: Row[]; play?: boolean }
+export interface SongSection { name: string; type: string; repeat?: number; rows: Row[]; play?: boolean; defines?: Record<string, ChordShape> } // defines: chord shapes for this part only
 export interface BarSheet { meta: SheetMeta; defines: Record<string, ChordShape>; sections: SongSection[]; notesAfter: string[] }
 
 export const isBarFormat = (src: string) => /^\s*\{\s*x_bars\s*:\s*1\s*\}\s*$/m.test(src);
@@ -63,18 +64,18 @@ export function parseBarText(raw: string, bpb: number): Bar {
   if (/^\s*-\s*$/.test(t)) t = '';
   const segs = parseInline(t);
   let lyric = '';
-  const chords: { name: string; at: number; explicit?: number }[] = [];
+  const chords: { name: string; at: number; explicit?: number; shape?: string }[] = [];
   for (const s of segs) {
     if (s.chord !== undefined) {
-      const m = /^(.*?)@(\d+(?:\.\d+)?)$/.exec(s.chord);
-      chords.push({ name: m ? m[1] : s.chord, at: lyric.length, explicit: m ? Number(m[2]) - 1 : undefined });
+      const m = /^(.*?)(?:@(\d+(?:\.\d+)?))?(?:~([xX\d.]+))?$/.exec(s.chord)!;
+      chords.push({ name: m[1], at: lyric.length, explicit: m[2] ? Number(m[2]) - 1 : undefined, shape: m[3] });
     }
     lyric += s.text;
   }
   if (!lyric.trim()) lyric = '';
   else if (!joined && !/\s$/.test(lyric)) lyric += ' ';
   const b = beats ?? bpb;
-  return { ...(beats ? { beats } : {}), lyric, chords: chords.map((c, k) => ({ name: c.name, at: Math.min(c.at, lyric.length), beat: c.explicit ?? spreadBeat(k, chords.length, b) })) };
+  return { ...(beats ? { beats } : {}), lyric, chords: chords.map((c, k) => ({ name: c.name, at: Math.min(c.at, lyric.length), beat: c.explicit ?? spreadBeat(k, chords.length, b), ...(c.shape ? { shape: c.shape } : {}) })) };
 }
 
 /** A row line: "pickup | bar | bar | x2". Returns null if the line has no bar lines. */
@@ -137,6 +138,7 @@ export function parseBarSheet(src: string, ts: TimeSignature = '4/4'): BarSheet 
       else if (key === 'time') { if (['4/4', '3/4', '6/8'].includes(val)) meta.timeSignature = val as TimeSignature; }
       else if (key === 'tuning') meta.tuning = val;
       else if (key === 'define') { const def = parseDefine(val); if (def) defines[def[0]] = def[1]; }
+      else if (key === 'x_define') { const def = parseDefine(val); const c = cur as SongSection | null; if (def && c) c.defines = { ...c.defines, [def[0]]: def[1] }; }
       else if (key === 'start_of_tab' || key === 'sot') tab = [];
       else if (key === 'x_stop') pendingStop = true;
       else if (key === 'x_start' || key === 'start_of_song') pendingStart = true;
@@ -177,8 +179,11 @@ export function parseBarSheet(src: string, ts: TimeSignature = '4/4'): BarSheet 
 // ---------------------------------------------------------------- write
 
 function chordToken(c: ChordAt, k: number, n: number, beats: number): string {
-  return Math.abs(c.beat - spreadBeat(k, n, beats)) < 1e-6 ? `[${c.name}]` : `[${c.name}@${+(c.beat + 1).toFixed(2)}]`;
+  const at = Math.abs(c.beat - spreadBeat(k, n, beats)) < 1e-6 ? '' : `@${+(c.beat + 1).toFixed(2)}`;
+  return `[${c.name}${at}${c.shape ? `~${c.shape}` : ''}]`;
 }
+const defineLine = (key: string, name: string, s: ChordShape) =>
+  `{${key}: ${name} base-fret ${s.baseFret} frets ${s.frets.map(f => (f < 0 ? 'x' : f === 0 ? '0' : String(f - s.baseFret + 1))).join(' ')}}`;
 
 /** A bar's text. `joinNext`: the last word carries on into the next bar (written with ~). */
 export function barText(bar: Bar, bpb: number, joinNext = false): string {
@@ -222,16 +227,14 @@ export function serializeBarSheet(sheet: BarSheet, ts: TimeSignature = '4/4'): s
   if (m.bpm) out.push(`{tempo: ${m.bpm}}`);
   out.push(`{time: ${time}}`, '{x_bars: 1}');
   const bpb = beatsPerBar(time);
-  for (const [name, s] of Object.entries(sheet.defines)) {
-    const rel = s.frets.map(f => (f < 0 ? 'x' : f === 0 ? '0' : String(f - s.baseFret + 1)));
-    out.push(`{define: ${name} base-fret ${s.baseFret} frets ${rel.join(' ')}}`);
-  }
+  for (const [name, s] of Object.entries(sheet.defines)) out.push(defineLine('define', name, s));
   for (const s of sheet.sections) {
     out.push('');
     const env = s.name ? (/^[a-z]+$/.test(s.type) ? s.type : 'part') : '';
     if (env) out.push(`{start_of_${env}: ${s.name}}`);
     if (s.repeat && s.repeat > 1) out.push(`{repeat: ${s.repeat}}`);
     if (s.play === false) out.push('{x_skip_section}');
+    for (const [name, d] of Object.entries(s.defines ?? {})) out.push(defineLine('x_define', name, d));
     for (const r of s.rows) {
       for (const n of r.notesBefore ?? []) out.push(`{comment: ${n}}`);
       if (r.start) out.push('{x_start}');

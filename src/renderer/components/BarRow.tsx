@@ -1,6 +1,7 @@
 import { Fragment, memo } from 'react';
 import { barBeats, isInstrumental, type Bar, type ChordAt, type Row } from '../../shared/bars';
 import { displayChord } from '../../shared/chords';
+import type { ChordShape } from '../../shared/model';
 import { chordTipProps } from './chordTip';
 
 interface Props {
@@ -15,6 +16,8 @@ interface Props {
   pickupFill?: number;
   /** The bar being played (current row only), its beat, and the repeat pass. */
   now?: { bar: number; beat: number; pass: number; passes: number };
+  /** The shape chosen for a chord of this row (its own or its part's), for the diagram on hover. */
+  shapeOf?: (c: ChordAt) => ChordShape | null | undefined;
   /** Tap a bar (rehearsal / editor). */
   onBar?: (bar: number) => void;
   /** Shown, but playback goes past it (a tab, a comment line, an alternative ending). */
@@ -38,7 +41,7 @@ function pieces(text: string, cuts: number[]): { from: number; text: string }[] 
   return starts.map((s, i) => ({ from: s, text: text.slice(s, starts[i + 1] ?? text.length) })).filter(p => p.text.length);
 }
 
-function Words({ text, chords, fill, show, hasChords, onPick }: { text: string; chords: ChordAt[]; fill?: number; show: (c: string) => string; hasChords: boolean; onPick?: (at: number, e: React.MouseEvent) => void }) {
+function Words({ text, chords, fill, show, hasChords, onPick, shapeOf }: { text: string; chords: ChordAt[]; fill?: number; show: (c: string) => string; hasChords: boolean; onPick?: (at: number, e: React.MouseEvent) => void; shapeOf?: (c: ChordAt) => ChordShape | null | undefined }) {
   const ps = pieces(text, chords.map(c => c.at));
   const filled = fill === undefined ? undefined : fill * text.length;
   if (!ps.length) ps.push({ from: 0, text: '' });
@@ -50,7 +53,7 @@ function Words({ text, chords, fill, show, hasChords, onPick }: { text: string; 
     const visible = p.text || ' ';
     return (
       <span className={`chunk ${onPick ? 'pickable' : ''}`} key={p.from} onClick={onPick ? e => { e.stopPropagation(); onPick(p.from, e); } : undefined}>
-        {hasChords && <span className="chord">{here.length ? here.map((c, k) => <Fragment key={k}>{k > 0 && ' '}<span className="chord-name" {...chordTipProps(show(c.name))}>{show(c.name)}</span></Fragment>) : ' '}</span>}
+        {hasChords && <span className="chord">{here.length ? here.map((c, k) => <Fragment key={k}>{k > 0 && ' '}<span className="chord-name" {...chordTipProps(show(c.name), shapeOf?.(c))}>{show(c.name)}</span></Fragment>) : ' '}</span>}
         <span className="lyr">
           <span className="lyr-base">{visible}</span>
           {f !== undefined && f > 0 && <span className="lyr-fill" style={{ width: `${f * 100}%` }}>{visible}</span>}
@@ -68,7 +71,7 @@ function Dots({ beats, beat, big }: { beats: number; beat?: number; big?: boolea
 }
 
 /** One row of bars: flowing words with faint bar lines; the bar being played gets a soft box and beat dots. */
-export const BarRow = memo(function BarRow({ row, bpb, transpose, simplify, showChords, state, fills, pickupFill, now, onBar, onWord, skipped, editBar, onStopClick, onStartClick }: Props) {
+export const BarRow = memo(function BarRow({ row, bpb, transpose, simplify, showChords, state, fills, pickupFill, now, onBar, onWord, skipped, editBar, onStopClick, onStartClick, shapeOf }: Props) {
   const startMark = !row.start ? null : onStartClick
     ? <button className="start-mark" onClick={e => { e.stopPropagation(); onStartClick(); }} aria-label="Remove the start marker" data-tip="The song starts here · click to remove">▶ start ✕</button>
     : <span className="start-mark" title="The song starts here">▶ start</span>;
@@ -91,7 +94,7 @@ export const BarRow = memo(function BarRow({ row, bpb, transpose, simplify, show
             return (
               <span key={i} className={`square ${editBar === i ? 'editing' : ''} ${now?.bar === i ? 'now' : ''} ${b.beats ? 'odd' : ''} ${onWord ? 'pickable' : ''}`} style={{ flexGrow: beats }}
                 onClick={onWord ? e => { e.stopPropagation(); onWord({ bar: i, at: 0, x: e.clientX, y: e.clientY }); } : onBar ? () => onBar(i) : undefined}>
-                {showChords && b.chords.map((c, k) => <span key={k} className="sq-chord" {...chordTipProps(show(c.name))} style={{ left: `${(c.beat / beats) * 100}%` }}>{show(c.name)}</span>)}
+                {showChords && b.chords.map((c, k) => <span key={k} className="sq-chord" {...chordTipProps(show(c.name), shapeOf?.(c))} style={{ left: `${(c.beat / beats) * 100}%` }}>{show(c.name)}</span>)}
                 <Dots big beats={beats} beat={now?.bar === i ? now.beat : undefined} />
               </span>
             );
@@ -108,15 +111,15 @@ export const BarRow = memo(function BarRow({ row, bpb, transpose, simplify, show
     <div className={`bar-row sheet-line ${state ?? ''} ${hasChords ? 'with-chords' : ''} ${skipped ? 'skipped' : ''}`}>
       {skip}
       {startMark}
-      {row.pickup && <span className="pickup"><Words text={row.pickup.text} chords={row.pickup.chords} fill={pickupFill} show={show} hasChords={hasChords} /></span>}
+      {row.pickup && <span className="pickup"><Words text={row.pickup.text} chords={row.pickup.chords} fill={pickupFill} show={show} hasChords={hasChords} shapeOf={shapeOf} /></span>}
       {row.bars.map((b: Bar, i) => {
         const rest = !b.lyric;
         return (
           <span key={i} className={`bar ${rest ? 'rest' : ''} ${editBar === i ? 'editing' : ''} ${now?.bar === i ? 'now' : ''}`} onClick={onBar ? () => onBar(i) : undefined}>
             {i > 0 && <span className="barline" aria-hidden="true" />}
             {rest
-              ? <span className={`chunk ${onWord ? 'pickable' : ''}`} onClick={onWord ? e => { e.stopPropagation(); onWord({ bar: i, at: 0, x: e.clientX, y: e.clientY }); } : undefined}>{hasChords && <span className="chord">{b.chords.length ? b.chords.map((c, k) => <Fragment key={k}>{k > 0 && ' '}<span className="chord-name" {...chordTipProps(show(c.name))}>{show(c.name)}</span></Fragment>) : ' '}</span>}<span className="lyr rest-lyr"><Dots big beats={barBeats(b, bpb)} beat={now?.bar === i ? now.beat : undefined} /></span></span>
-              : <Words text={b.lyric} chords={b.chords} fill={fills?.[i]} show={show} hasChords={hasChords} onPick={onWord ? (at, e) => onWord({ bar: i, at, x: e.clientX, y: e.clientY }) : undefined} />}
+              ? <span className={`chunk ${onWord ? 'pickable' : ''}`} onClick={onWord ? e => { e.stopPropagation(); onWord({ bar: i, at: 0, x: e.clientX, y: e.clientY }); } : undefined}>{hasChords && <span className="chord">{b.chords.length ? b.chords.map((c, k) => <Fragment key={k}>{k > 0 && ' '}<span className="chord-name" {...chordTipProps(show(c.name), shapeOf?.(c))}>{show(c.name)}</span></Fragment>) : ' '}</span>}<span className="lyr rest-lyr"><Dots big beats={barBeats(b, bpb)} beat={now?.bar === i ? now.beat : undefined} /></span></span>
+              : <Words text={b.lyric} chords={b.chords} fill={fills?.[i]} show={show} hasChords={hasChords} shapeOf={shapeOf} onPick={onWord ? (at, e) => onWord({ bar: i, at, x: e.clientX, y: e.clientY }) : undefined} />}
             {!rest && now?.bar === i && <Dots beats={barBeats(b, bpb)} beat={now.beat} />}
           </span>
         );

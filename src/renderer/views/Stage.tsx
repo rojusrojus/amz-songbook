@@ -5,12 +5,12 @@ import { useLiveTune } from '../tuner/useLiveTune';
 import { isBeforeStart, isPlayed, loadBarSheet, serializeBarSheet, type BarSheet } from '../../shared/bars';
 import { displayChord } from '../../shared/chords';
 import type { SongMeta } from '../../shared/model';
-import { buildBarTimeline, chordsAround, locateBeat, pickupFill, rowFills, rowStart, stopBeat } from '../../shared/playback';
+import { buildBarTimeline, chordEventsAround, locateBeat, pickupFill, rowFills, rowStart, stopBeat } from '../../shared/playback';
 import { History, setRowPlay, setRowStart, setRowStop } from '../../shared/rhythmOps';
 import { RowMenu } from '../components/RowMenu';
 import { localStamp } from '../../shared/takes';
 import { beatsPerBar, tapTempo } from '../../shared/timing';
-import { voicingFor } from '../../shared/voicings';
+import { shapeAt, shapeForEvent, setShapePref, shapeCtx } from '../stage/shapes';
 import { api, isDesktop } from '../api';
 import { macNow, macTimeOf, subscribe, thisDevice, useSyncRole } from '../sync';
 import { beatAt, type PlayState } from '../../shared/sync';
@@ -90,6 +90,16 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
   const sheet = useMemo(() => (meta ? loadBarSheet(cho, meta) : null), [cho, meta?.timeSignature]);
   const tl = useMemo(() => buildBarTimeline(sheet ?? { meta: {}, defines: {}, sections: [], notesAfter: [] }, ts), [sheet, ts]);
   const rows = tl.rows;
+  // The shape shown for each chord: its own, its part's, the song's, mine for all songs, or the usual one.
+  const prefs = settings.shapePrefs?.[meta?.tuning ?? ''];
+  const shapeFns = useMemo(() => {
+    if (!meta || !sheet) return [];
+    const ctx = shapeCtx(meta, sheet, prefs);
+    return sheet.sections.map(sec => (c: { name: string; shape?: string }) => {
+      const name = displayChord(c.name, meta.transpose, meta.simplify);
+      return shapeAt(name, ctx, name === c.name ? { occ: c.shape, section: sec } : {});
+    });
+  }, [sheet, meta, prefs]);
   /** Rows that playback goes through (tabs without chords and skipped rows/sections are shown but not played). */
   const playable = useMemo(() => rows.filter(r => isPlayed(r.ref, sheet?.sections[r.section]) && !(sheet && isBeforeStart(sheet, r.section, r.row))).map(r => r.index), [rows, sheet]);
   const isSkipped = (i: number) => !playable.includes(i);
@@ -491,7 +501,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
   const rowView = (i: number, size?: number) => {
     const r = rows[i]; if (!r) return null;
     const editable = editing;
-    return <BarRow row={r.ref} bpb={bpb} transpose={meta.transpose} simplify={meta.simplify} showChords={settings.showChords} state={stateOf(i)} skipped={isSkipped(i)}
+    return <BarRow shapeOf={shapeFns[r.section]} row={r.ref} bpb={bpb} transpose={meta.transpose} simplify={meta.simplify} showChords={settings.showChords} state={stateOf(i)} skipped={isSkipped(i)}
       editBar={wordAt && wordAt.s === r.section && wordAt.r === r.row ? wordAt.click.bar : undefined}
       onStopClick={() => applyRhythm(setRowStop(sheet, { s: r.section, r: r.row }, false))}
       onStartClick={() => applyRhythm(setRowStart(sheet, { s: r.section, r: r.row }, false))}
@@ -506,9 +516,10 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
   };
 
   const at = live ? visBeat : (tl.groups[pos.group]?.start ?? 0) + 0.0001;
-  const { current: curChord, next: nextChord } = chordsAround(tl, at);
+  const { current: curEv, next: nextEv } = chordEventsAround(tl, at);
+  const curChord = curEv?.name; const nextChord = nextEv?.name;
   const show = (c?: string) => (c ? displayChord(c, meta.transpose, meta.simplify) : '');
-  const vctx = { tuning: meta.tuning, chordsAreShapes: meta.chordsAreShapes, defines: sheet.defines };
+  const vctx = shapeCtx(meta, sheet, prefs);
   const sectionStarts = sheet.sections.map((s, si) => ({ name: s.name || `Part ${si + 1}`, i: rows.findIndex(r => r.section === si) })).filter(s => s.i >= 0);
   const rhythmAddr = currentRow ? { s: currentRow.section, r: currentRow.row } : null;
 
@@ -612,8 +623,8 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
         {settings.showDiagrams && curChord && (
           <aside className="chord-panel" aria-label="Chord diagrams" style={{ width: panelW }}>
             <button className="small panel-close controls" onClick={() => void update({ showDiagrams: false })} aria-label="Hide chord diagrams" data-tip="Hide the diagrams (More → Show diagrams brings them back)">✕</button>
-            <ChordDiagram name={show(curChord)} shape={voicingFor(show(curChord), vctx)} size={Math.round(panelW * 0.8)} capo={meta.capo} />
-            {nextChord && <div className="next-chord"><span className="muted small">next</span><ChordDiagram name={show(nextChord)} shape={voicingFor(show(nextChord), vctx)} size={Math.round(panelW * 0.5)} /></div>}
+            <ChordDiagram name={show(curChord)} shape={shapeForEvent(curEv!, meta, sheet, vctx)} size={Math.round(panelW * 0.8)} capo={meta.capo} />
+            {nextChord && <div className="next-chord"><span className="muted small">next</span><ChordDiagram name={show(nextChord)} shape={shapeForEvent(nextEv!, meta, sheet, vctx)} size={Math.round(panelW * 0.5)} /></div>}
           </aside>
         )}
 
@@ -621,6 +632,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
         {wordAt && editing && (
           <WordMenu sheet={sheet} at={wordAt} click={wordAt.click} bpb={bpb} songChords={barChordsUsed(sheet)} transpose={meta.transpose} simplify={meta.simplify}
             onChange={applyRhythm} onClose={() => setWordAt(null)}
+            shapes={{ ctx: vctx, capo: meta.capo, onPref: (name, key) => void update({ shapePrefs: setShapePref(settings.shapePrefs, meta.tuning, name, key) }) }}
             onRhythm={() => { const i = rows.findIndex(x => x.section === wordAt.s && x.row === wordAt.r); if (i >= 0) goRow(i); setPanel('rhythm'); }}
             onEditRow={() => { setEditRow({ s: wordAt.s, r: wordAt.r }); setPanel('row'); }}
             onUndo={undo} onRedo={redo} canUndo={hist.current.canUndo} canRedo={hist.current.canRedo}

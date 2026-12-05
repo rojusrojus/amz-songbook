@@ -572,6 +572,28 @@ await ipad.close();
   await page.getByRole('button', { name: 'Play this row', exact: true }).click();
   await page.waitForTimeout(400);
   assert.doesNotMatch(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /x_skip/);
+  // Chord shapes: a barre G for this chord only; then for all songs (clears the song's own), then back to the usual.
+  await page.locator('.stage-line').first().locator('.chunk', { hasText: 'made' }).locator('.lyr').click();
+  await page.getByRole('group', { name: 'Shape for' }).waitFor();
+  await page.screenshot({ path: join(shots, 'amz-shapes.png') });
+  await page.getByRole('button', { name: /^G shape \d: barre, fret 3$/ }).click();
+  await page.waitForTimeout(400);
+  assert.match(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /\| \[G~355433\]made up \| \[C\]words here/);
+  assert.equal((readFileSync(join(data, 'songs/held-test.cho'), 'utf8').match(/~355433/g) ?? []).length, 1, 'only this chord');
+  await page.keyboard.press('Escape');
+  await page.locator('.stage-line').first().locator('[data-chord="G"]').hover();
+  await page.locator('.chord-hover svg[aria-label="G: 3 5 5 4 3 3"]').waitFor();
+  await page.mouse.move(5, 400);
+  await page.locator('.stage-line').nth(2).locator('.chunk', { hasText: 'next' }).locator('.lyr').click();
+  await page.getByRole('button', { name: 'All songs' }).click();
+  await page.getByRole('button', { name: /^G shape \d: barre, fret 3$/ }).click();
+  await page.waitForTimeout(400);
+  assert.match(readFileSync(join(user, 'settings.json'), 'utf8'), /"shapePrefs": ?\{\s*"E A D G B E": ?\{\s*"G": ?"355433"/);
+  assert.doesNotMatch(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /~355433/, 'the song’s own choice gives way');
+  await page.getByRole('button', { name: /^G shape 1: open$/ }).click();
+  await page.waitForTimeout(400);
+  assert.doesNotMatch(readFileSync(join(user, 'settings.json'), 'utf8'), /"G": ?"355433"/, 'back to the usual shape');
+  await page.keyboard.press('Escape');
   // The chord diagrams have their own close button; More → Show diagrams brings them back.
   await page.getByRole('button', { name: 'Hide chord diagrams' }).click();
   await page.getByRole('complementary', { name: 'Chord diagrams' }).waitFor({ state: 'detached' });
@@ -593,7 +615,7 @@ await ipad.close();
   assert.doesNotMatch(readFileSync(join(user, 'settings.json'), 'utf8'), /"held-test": ?48/);
   await page.getByRole('button', { name: /^More/ }).click();
   await page.getByRole('button', { name: '← Library' }).click();
-  console.log('✓ practice: a row loops (and its section, L), row menu skips and restores a row, diagrams close and come back, U hides and shows the tuner, text size per song');
+  console.log('✓ practice: a row loops (and its section, L), row menu skips and restores a row, a barre G here and for all songs, diagrams close and come back, U hides and shows the tuner, text size per song');
 }
 
 await page.getByRole('button', { name: 'Settings' }).click();

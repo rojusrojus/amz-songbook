@@ -1,0 +1,89 @@
+import { describe, expect, it } from 'vitest';
+import { parseBarSheet, serializeBarSheet } from '../src/shared/bars';
+import { buildBarTimeline, chordEventsAround } from '../src/shared/playback';
+import { chooseShape, isBarre, shapeAt, shapeChoices, shapeFromKey, shapeKey, shapeScope } from '../src/shared/shapes';
+import type { VoicingContext } from '../src/shared/voicings';
+
+const SONG = `{time: 4/4}
+{x_bars: 1}
+{start_of_verse: Verse}
+| [G]one | [C]two | [G]three |
+{end_of_verse}
+{start_of_chorus: Chorus}
+| [G]la | [D]la |
+{end_of_chorus}
+`;
+const ctx = (over: Partial<VoicingContext> = {}): VoicingContext => ({ tuning: 'E A D G B E', chordsAreShapes: false, defines: {}, ...over });
+const BARRE_G = shapeFromKey('355433')!;
+const OPEN_G = shapeAt('G', ctx())!;
+const where = (s: number, bar: number) => ({ s, r: 0, bar, chord: 0 });
+const keyAt = (src: string, s: number, bar: number, c = ctx()) => {
+  const sh = parseBarSheet(src); const ch = sh.sections[s].rows[0].bars[bar].chords[0];
+  return shapeKey(shapeAt(ch.name, { ...c, defines: sh.defines }, { occ: ch.shape, section: sh.sections[s] })!);
+};
+
+describe('chord shapes: here, this part, this song, all my songs', () => {
+  it('keys round-trip, frets 10 and up with dots; barre vs open', () => {
+    expect(shapeKey(BARRE_G)).toBe('355433');
+    expect(shapeKey(shapeFromKey('x.10.12.12.12.10')!)).toBe('x.10.12.12.12.10');
+    expect(shapeFromKey('x.10.12.12.12.10')!.baseFret).toBe(10);
+    expect(isBarre(BARRE_G)).toBe(true);
+    expect(isBarre(OPEN_G)).toBe(false);
+    expect(isBarre(shapeFromKey('x24432'))).toBe(true); // Bm
+    expect(shapeChoices('G', ctx()).map(shapeKey)).toContain('355433');
+  });
+
+  it('this chord only: written as [G~355433], only that G changes', () => {
+    const sh = parseBarSheet(SONG);
+    const r = chooseShape(sh, ctx(), 'G', BARRE_G, 'here', where(0, 2));
+    const text = serializeBarSheet(r.sheet);
+    expect(text).toContain('| [G]one | [C]two | [G~355433]three |');
+    expect(keyAt(text, 0, 2)).toBe('355433');
+    expect(keyAt(text, 0, 0)).toBe(shapeKey(OPEN_G));
+    expect(shapeScope('G', ctx(), { occ: '355433' })).toBe('here');
+    // Its beat and shape together
+    expect(parseBarSheet('{x_bars: 1}\n| [C]a [G@3~355433]b |\n').sections[0].rows[0].bars[0].chords[1]).toMatchObject({ name: 'G', beat: 2, shape: '355433' });
+  });
+
+  it('this part: {x_define} in the section; the other part keeps the usual shape; picking the usual removes it', () => {
+    const sh = parseBarSheet(SONG);
+    const r = chooseShape(sh, ctx(), 'G', BARRE_G, 'part', where(1, 0));
+    const text = serializeBarSheet(r.sheet);
+    expect(text).toMatch(/\{start_of_chorus: Chorus\}\n\{x_define: G base-fret 1 frets 3 5 5 4 3 3\}/);
+    expect(keyAt(text, 1, 0)).toBe('355433');
+    expect(keyAt(text, 0, 0)).toBe(shapeKey(OPEN_G));
+    const back = chooseShape(parseBarSheet(text), ctx(), 'G', OPEN_G, 'part', where(1, 0));
+    expect(serializeBarSheet(back.sheet)).not.toContain('x_define');
+  });
+
+  it('a wider choice clears narrower ones for that chord, so you see what you picked', () => {
+    let sh = chooseShape(parseBarSheet(SONG), ctx(), 'G', BARRE_G, 'here', where(0, 0)).sheet;
+    sh = chooseShape(sh, ctx(), 'G', BARRE_G, 'part', where(1, 0)).sheet;
+    const r = chooseShape(sh, ctx(), 'G', OPEN_G, 'song', where(0, 0));
+    const text = serializeBarSheet(r.sheet);
+    expect(text).not.toContain('~355433');
+    expect(text).not.toContain('x_define');
+  });
+
+  it('all my songs: a preference per tuning, used where the song has no choice of its own', () => {
+    const sh = parseBarSheet(SONG);
+    const r = chooseShape(sh, ctx(), 'G', BARRE_G, 'all', where(0, 0));
+    expect(r.pref).toBe('355433');
+    const withPref = ctx({ prefs: { G: '355433' } });
+    expect(keyAt(serializeBarSheet(r.sheet), 0, 0, withPref)).toBe('355433');
+    expect(shapeScope('G', withPref, {})).toBe('all');
+    // A song's own choice wins over the preference
+    const own = chooseShape(sh, withPref, 'G', OPEN_G, 'song', where(0, 0)).sheet;
+    expect(keyAt(serializeBarSheet(own), 0, 0, withPref)).toBe(shapeKey(OPEN_G));
+    // Picking the usual shape for all songs removes the preference
+    expect(chooseShape(sh, withPref, 'G', OPEN_G, 'all', where(0, 0)).pref).toBeNull();
+  });
+
+  it('playback events carry each chord’s own shape and its part', () => {
+    const text = serializeBarSheet(chooseShape(parseBarSheet(SONG), ctx(), 'G', BARRE_G, 'here', where(0, 2)).sheet);
+    const tl = buildBarTimeline(parseBarSheet(text), '4/4');
+    expect(chordEventsAround(tl, 8.5).current).toMatchObject({ name: 'G', section: 0, shape: '355433' });
+    expect(chordEventsAround(tl, 12.5).current).toMatchObject({ name: 'G', section: 1 });
+    expect(chordEventsAround(tl, 4.5).next).toMatchObject({ shape: '355433' });
+  });
+});

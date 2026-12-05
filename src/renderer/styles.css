@@ -523,3 +523,15 @@ details.import[open] > summary { margin-bottom: 8px; }
 .chord-panel { position: relative; }
 .chord-panel .panel-close { position: absolute; top: 8px; right: 8px; min-height: 26px; padding: 0 8px; color: var(--dim); }
 .chord-panel .panel-close[data-tip]:hover::after { left: auto; right: 0; transform: none; }
+
+/* Chord shapes in the bar menu: where the choice applies, then the shapes as small diagrams */
+.word-menu { max-height: calc(100vh - 16px); overflow-y: auto; }
+.wm-shapes { width: 100%; display: grid; gap: 6px; margin-top: 4px; }
+.wm-scope { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.wm-shape-list { display: flex; gap: 4px; overflow-x: auto; padding-bottom: 2px; }
+.wm-shape { flex: none; display: flex; flex-direction: column; align-items: center; padding: 2px 2px 4px; min-height: 0; border-radius: 8px; border: 1px solid transparent; background: transparent; }
+.wm-shape:hover { border-color: var(--line); background: var(--panel-2); }
+.wm-shape.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.wm-shape-kind { font-size: 11px; color: var(--dim); line-height: 1; }
+.wm-shape.on .wm-shape-kind { color: var(--accent); }
+.wm-shapes [data-tip]:hover::after { white-space: normal; width: max-content; max-width: 220px; }

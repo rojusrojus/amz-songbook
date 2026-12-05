@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { barBeats, isPlayed, type BarSheet } from '../../shared/bars';
 import { displayChord } from '../../shared/chords';
 import {
@@ -7,6 +7,9 @@ import {
 } from '../../shared/rhythmOps';
 import type { WordClick } from './BarRow';
 import { ChordInput } from './ChordInput';
+import { ChordDiagram } from './ChordDiagram';
+import { chooseShape, isBarre, shapeAt, shapeChoices, shapeKey, shapeScope, type ShapeScope } from '../../shared/shapes';
+import type { VoicingContext } from '../../shared/voicings';
 
 interface Props {
   sheet: BarSheet; at: Addr; click: WordClick; bpb: number;
@@ -19,14 +22,24 @@ interface Props {
   /** Open the row editor for this row (words, chord palette, add rows). */
   onEditRow?: () => void;
   onUndo?: () => void; onRedo?: () => void; canUndo?: boolean; canRedo?: boolean;
+  /** Pick this chord's shape: here, for this part, the song, or all my songs (onPref saves that one). */
+  shapes?: { ctx: VoicingContext; capo: number; onPref: (name: string, key: string | null) => void };
 }
 
 /**
  * Everything you can do where you clicked: the chord on this word (and its beat), this bar (add before/after, remove,
  * length, a bar line here) and this row (add before/after, repeat, split, join), and on the stage: play from here.
  */
-export function WordMenu({ sheet, at, click, bpb, songChords, transpose, simplify, onChange, onRhythm, onClose, onPlayFrom, onEditRow, onUndo, onRedo, canUndo, canRedo }: Props) {
+export function WordMenu({ sheet, at, click, bpb, songChords, transpose, simplify, onChange, onRhythm, onClose, onPlayFrom, onEditRow, onUndo, onRedo, canUndo, canRedo, shapes }: Props) {
   const ref = useRef<HTMLDivElement>(null);
+  // Keep the whole menu on screen: after it is drawn, move it up if its bottom would be cut off.
+  const [lift, setLift] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current; if (!el) return;
+    const r = el.getBoundingClientRect(); const over = r.bottom + lift - (window.innerHeight - 8);
+    const want = Math.max(0, Math.min(over, r.top + lift - 8));
+    if (Math.abs(want - lift) > 1) setLift(want);
+  });
   useEffect(() => {
     const away = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) onClose(); };
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
@@ -59,7 +72,7 @@ export function WordMenu({ sheet, at, click, bpb, songChords, transpose, simplif
   // With undo in the menu, it stays open after a change (Esc or a click outside closes it).
   const done = (next: BarSheet) => { onChange(next); if (!onUndo) onClose(); };
   const left = Math.min(click.x, window.innerWidth - 380);
-  const top = Math.min(click.y + 14, window.innerHeight - 470);
+  const top = click.y + 14 - lift;
   const repeat = row.repeat ?? 1;
 
   return (
@@ -77,6 +90,8 @@ export function WordMenu({ sheet, at, click, bpb, songChords, transpose, simplif
             <button key={b} className={`small ${Math.floor(chord.beat) === b ? 'on' : ''}`} onClick={() => onChange(setChordBeat(sheet, at, click.bar, ci, b, bpb))} aria-label={`${chord.name} on beat ${b + 1}`}>{b + 1}</button>
           ))}</span>
           <button className="small danger" onClick={() => onChange(removeChord(sheet, at, click.bar, ci))}>Remove chord</button>
+          {shapes && <ShapePicker key={`${at.s}.${at.r}.${click.bar}.${ci}.${chord.name}`} sheet={sheet} where={{ s: at.s, r: at.r, bar: click.bar, chord: ci }} name={show(chord.name)}
+            own={show(chord.name) === chord.name} occ={chord.shape} sectionName={section.name || 'this part'} shapes={shapes} onChange={onChange} />}
         </> : (
           <span className="wm-chips">
             {songChords.map(c => <button key={c} className="small chip" onClick={() => put(c)}>{show(c)}</button>)}
@@ -140,5 +155,55 @@ export function Tile({ icon, label, tip, onClick, on, disabled, aria }: { icon: 
       <span className="wm-ico" aria-hidden="true">{icon}</span>
       <span className="wm-tl">{label}</span>
     </button>
+  );
+}
+
+const SCOPES: { id: ShapeScope; label: (part: string) => string; tip: string }[] = [
+  { id: 'here', label: () => 'This chord', tip: 'Only this chord here' },
+  { id: 'part', label: p => p, tip: 'Every time this chord comes in this part' },
+  { id: 'song', label: () => 'Song', tip: 'Every time this chord comes in this song' },
+  { id: 'all', label: () => 'All songs', tip: 'My shape for this chord in every song (same tuning), unless a song has its own' },
+];
+
+/** The shapes of one chord as small diagrams; pick where the choice applies, then click a shape. */
+function ShapePicker({ sheet, where, name, own, occ, sectionName, shapes, onChange }: {
+  sheet: BarSheet; where: { s: number; r: number; bar: number; chord: number }; name: string; own: boolean; occ?: string; sectionName: string;
+  shapes: NonNullable<Props['shapes']>; onChange: (next: BarSheet) => void;
+}) {
+  const { ctx } = shapes;
+  const section = sheet.sections[where.s];
+  const src = own ? { occ, section } : {};
+  const from = shapeScope(name, ctx, src);
+  const [scope, setScope] = useState<ShapeScope>(from === 'default' ? 'here' : from);
+  const cur = shapeAt(name, ctx, src);
+  const opts = shapeChoices(name, ctx);
+  if (cur && !opts.some(o => shapeKey(o) === shapeKey(cur))) opts.unshift(cur); // a shape typed into the sheet
+  if (opts.length < 2) return null;
+  // A transposed view: the chord's own and its part's choices belong to the written chord, so only song or all songs.
+  const scopes = own ? SCOPES : SCOPES.filter(x => x.id === 'song' || x.id === 'all');
+  const pick = (o: (typeof opts)[number]) => {
+    const r = chooseShape(sheet, ctx, name, o, scope, where);
+    if (r.sheet !== sheet) onChange(r.sheet);
+    if (scope === 'all') shapes.onPref(name, r.pref ?? null);
+  };
+  return (
+    <div className="wm-shapes">
+      <span className="wm-scope" role="group" aria-label="Shape for">
+        <span className="muted small">Shape for</span>
+        {scopes.map(x => <button key={x.id} className={`small chip ${scope === x.id ? 'on' : ''}`} aria-pressed={scope === x.id} onClick={() => setScope(x.id)} data-tip={x.tip}>{x.label(sectionName)}</button>)}
+      </span>
+      <div className="wm-shape-list">
+        {opts.map((o, k) => {
+          const on = !!cur && shapeKey(o) === shapeKey(cur);
+          const kind = isBarre(o) ? `barre, fret ${Math.min(...o.frets.filter(f => f > 0))}` : o.frets.some(f => f === 0) ? 'open' : `fret ${Math.min(...o.frets.filter(f => f > 0))}`;
+          return (
+            <button key={shapeKey(o)} className={`wm-shape ${on ? 'on' : ''}`} onClick={() => pick(o)} aria-pressed={on} aria-label={`${name} shape ${k + 1}: ${kind}`} data-tip={`${kind}${on ? ` · shown now (${from === 'default' ? 'usual' : from === 'here' ? 'this chord' : from === 'part' ? sectionName : from === 'song' ? 'song' : 'all songs'})` : ''}`}>
+              <ChordDiagram name="" shape={o} size={64} capo={shapes.capo} />
+              <span className="wm-shape-kind">{kind.replace(/, fret \d+/, '')}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }

@@ -128,11 +128,13 @@ export interface VoicingContext {
   tuning: string;
   chordsAreShapes: boolean;
   defines: Record<string, ChordShape>;
+  /** The player's own shapes for this tuning, for all songs: chord name → shape key ("x32010"). */
+  prefs?: Record<string, string>;
 }
 
 /**
  * The shape to show for a (displayed) chord name, relative to the capo:
- * 1. a custom {define} for that name;
+ * 1. a custom {define} for that name, then the player's own shape for all songs;
  * 2. standard tuning, or a uniformly shifted tuning whose chord names are shapes: library → barre generator;
  * 3. a uniformly shifted tuning in concert pitch: transpose to the shape name, then as 2;
  * 4. any other tuning (e.g. D A D F# B E): search voicings on the real strings.
@@ -140,6 +142,8 @@ export interface VoicingContext {
 export function voicingFor(chord: string, ctx: VoicingContext): ChordShape | null {
   if (!chord || isNoChord(chord)) return null;
   if (ctx.defines[chord]) return ctx.defines[chord];
+  const pref = ctx.prefs?.[chord] && shapeFromKey(ctx.prefs[chord]);
+  if (pref) return pref;
   const shift = uniformShift(ctx.tuning);
   if (shift !== null) {
     const name = ctx.chordsAreShapes || shift === 0 ? chord : transposeChord(chord, -shift);
@@ -170,7 +174,7 @@ function barreShapes(name: string): ChordShape[] {
  */
 export function voicingOptions(chord: string, ctx: VoicingContext, max = 6): ChordShape[] {
   if (!chord || isNoChord(chord)) return [];
-  const noDefine = { ...ctx, defines: {} };
+  const noDefine = { ...ctx, defines: {}, prefs: {} };
   const shift = uniformShift(ctx.tuning);
   const name = shift !== null && !(ctx.chordsAreShapes || shift === 0) ? transposeChord(chord, -shift) : chord;
   const strings = shift !== null ? STANDARD_MIDI : tuningMidi(ctx.tuning);
@@ -180,4 +184,15 @@ export function voicingOptions(chord: string, ctx: VoicingContext, max = 6): Cho
   const seen = new Set<string>(); const out: ChordShape[] = [];
   for (const v of all) { if (!v) continue; const k = v.frets.join(','); if (seen.has(k)) continue; seen.add(k); out.push(v); if (out.length >= max) break; }
   return out;
+}
+
+/** A shape from its short key: "x32010", or with dots when a fret is 10 or higher ("x.10.12.12.11.10"). */
+export function shapeFromKey(key: string | undefined): ChordShape | null {
+  if (!key) return null;
+  const parts = key.includes('.') ? key.split('.') : key.split('');
+  if (parts.length !== 6 || parts.some(p => !/^(x|\d{1,2})$/i.test(p))) return null;
+  const frets = parts.map(p => (/x/i.test(p) ? -1 : Number(p)));
+  const pressed = frets.filter(f => f > 0);
+  const max = pressed.length ? Math.max(...pressed) : 0;
+  return { frets, baseFret: max <= 5 ? 1 : Math.min(...pressed) };
 }

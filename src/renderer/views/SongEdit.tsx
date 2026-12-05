@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { barChordsUsed, isBeforeStart, isPlayed, legacyToBars, loadBarSheet, serializeBarSheet, type BarSheet } from '../../shared/bars';
-import { simplifyChord, transposeChord } from '../../shared/chords';
+import { displayChord, simplifyChord, transposeChord } from '../../shared/chords';
 import { importSheet } from '../../shared/importer';
 import { LANGUAGES, newMeta, SPOTS, STATUSES, TIME_SIGNATURES, type SongMeta } from '../../shared/model';
 import { History, setRowStart, setRowStop } from '../../shared/rhythmOps';
@@ -8,6 +8,8 @@ import { fromUG, toUG, ugWarnings } from '../../shared/ugText';
 import { download } from './TakesView';
 import { beatsPerBar } from '../../shared/timing';
 import { voicingFor, voicingOptions } from '../../shared/voicings';
+import { chooseShape, shapeAt } from '../../shared/shapes';
+import { setShapePref, shapeCtx } from '../stage/shapes';
 import { api, isDesktop } from '../api';
 import { useApp } from '../App';
 import { ChordDiagram } from '../components/ChordDiagram';
@@ -25,8 +27,9 @@ export const TUNINGS: [string, string][] = [
 
 /** Rewrite every chord in a sheet. */
 function mapChords(sheet: BarSheet, f: (c: string) => string): BarSheet {
-  const m = <T extends { name: string }>(c: T): T => (c.name === 'N.C.' ? c : { ...c, name: f(c.name) });
-  return { ...sheet, sections: sheet.sections.map(s => ({ ...s, rows: s.rows.map(r => ({ ...r, ...(r.pickup ? { pickup: { ...r.pickup, chords: r.pickup.chords.map(m) } } : {}), bars: r.bars.map(b => ({ ...b, chords: b.chords.map(m) })) })) })) };
+  // A chord's own shape (and a part's shapes) belong to the old name: a renamed chord goes back to its usual shape.
+  const m = <T extends { name: string; shape?: string }>(c: T): T => { if (c.name === 'N.C.') return c; const name = f(c.name); if (name === c.name) return c; const { shape: _, ...rest } = c; return { ...rest, name } as T; };
+  return { ...sheet, sections: sheet.sections.map(({ defines: _d, ...s }) => ({ ...s, rows: s.rows.map(r => ({ ...r, ...(r.pickup ? { pickup: { ...r.pickup, chords: r.pickup.chords.map(m) } } : {}), bars: r.bars.map(b => ({ ...b, chords: b.chords.map(m) })) })) })) };
 }
 
 export function SongEdit({ slug }: { slug: string | null }) {
@@ -173,7 +176,11 @@ export function SongEdit({ slug }: { slug: string | null }) {
     setMsgUg('Copied. Paste it into Ultimate Guitar (or anywhere).');
     window.setTimeout(() => setMsgUg(''), 4000);
   }
-  const ctx = { tuning: meta.tuning, chordsAreShapes: meta.chordsAreShapes, defines: sheet.defines };
+  const ctx = shapeCtx(meta, sheet, settings.shapePrefs?.[meta.tuning]);
+  const shapeOfSection = (si: number) => (c: { name: string; shape?: string }) => {
+    const name = displayChord(c.name, meta.transpose, meta.simplify);
+    return shapeAt(name, ctx, name === c.name ? { occ: c.shape, section: sheet.sections[si] } : {});
+  };
   const findBox = (
     <div className="find">
       <div className="row find-row">
@@ -310,7 +317,7 @@ export function SongEdit({ slug }: { slug: string | null }) {
                 {s.rows.map((r, ri) => (
                   <div key={r.id} className={`preview-row ${(rhythmAt?.s === si && rhythmAt.r === ri) || (rowAt?.s === si && rowAt.r === ri) ? 'editing' : ''}`}>
                     {r.notesBefore?.map((n, k) => <div key={k} className="sheet-comment">{n}</div>)}
-                    <BarRow row={r} bpb={bpb} transpose={meta.transpose} simplify={meta.simplify} showChords skipped={!isPlayed(r, s) || isBeforeStart(sheet, si, ri)} editBar={wordAt && wordAt.s === si && wordAt.r === ri ? wordAt.click.bar : undefined} onStopClick={() => applyRhythm(setRowStop(sheet, { s: si, r: ri }, false))} onStartClick={() => applyRhythm(setRowStart(sheet, { s: si, r: ri }, false))} onWord={click => setWordAt({ s: si, r: ri, click })} />
+                    <BarRow shapeOf={shapeOfSection(si)} row={r} bpb={bpb} transpose={meta.transpose} simplify={meta.simplify} showChords skipped={!isPlayed(r, s) || isBeforeStart(sheet, si, ri)} editBar={wordAt && wordAt.s === si && wordAt.r === ri ? wordAt.click.bar : undefined} onStopClick={() => applyRhythm(setRowStop(sheet, { s: si, r: ri }, false))} onStartClick={() => applyRhythm(setRowStart(sheet, { s: si, r: ri }, false))} onWord={click => setWordAt({ s: si, r: ri, click })} />
                     <span className="row-tools">
                       <button className="small" onClick={() => { setRhythmAt(null); setRowAt(rowAt?.s === si && rowAt.r === ri ? null : { s: si, r: ri }); }} aria-label={`Edit row ${ri + 1}`} data-panel-toggle data-tip="Edit row: words, chords, add a row">✎</button>
                       <button className="small" onClick={() => { setRowAt(null); setRhythmAt(rhythmAt?.s === si && rhythmAt.r === ri ? null : { s: si, r: ri }); }} aria-expanded={rhythmAt?.s === si && rhythmAt.r === ri} data-panel-toggle data-tip="Rhythm: bars and beats">Rhythm</button>
@@ -333,6 +340,7 @@ export function SongEdit({ slug }: { slug: string | null }) {
       {wordAt && (
         <WordMenu sheet={sheet} at={wordAt} click={wordAt.click} bpb={bpb} songChords={chords} transpose={meta.transpose} simplify={meta.simplify}
           onChange={applyRhythm} onRhythm={() => setRhythmAt({ s: wordAt.s, r: wordAt.r })} onClose={() => setWordAt(null)}
+          shapes={{ ctx, capo: meta.capo, onPref: (name, key) => void update({ shapePrefs: setShapePref(settings.shapePrefs, meta.tuning, name, key) }) }}
           onEditRow={() => setRowAt({ s: wordAt.s, r: wordAt.r })}
           onUndo={undoRhythm} onRedo={redoRhythm} canUndo={hist.current.canUndo} canRedo={hist.current.canRedo} />
       )}
@@ -355,9 +363,7 @@ export function SongEdit({ slug }: { slug: string | null }) {
               // Pick a shape: saved in the song as {define: …}; the first option (the default) removes the define.
               const pick = (k: number) => {
                 const o = opts[(k + opts.length) % opts.length]; if (!o) return;
-                const defines = { ...sheet.defines };
-                if ((k + opts.length) % opts.length === 0) delete defines[d]; else defines[d] = o;
-                applyRhythm({ ...sheet, defines });
+                applyRhythm(chooseShape(sheet, ctx, d, o, 'song', { s: 0, r: 0, bar: 0, chord: 0 }).sheet);
               };
               return (
                 <div key={c} className="diagram-pick">
