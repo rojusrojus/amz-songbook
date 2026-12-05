@@ -457,7 +457,6 @@ button.stop-mark:hover { background: color-mix(in srgb, var(--bad) 18%, transpar
 
 /* ---- row menu (⋯) and looping ---- */
 .row-menu { width: 280px; }
-.loop-chip { border-color: var(--accent); color: var(--accent); font-weight: 600; }
 
 /* ---- bar menu tiles: a symbol, a short name, the explanation on hover ---- */
 .wm-tiles { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
@@ -568,3 +567,11 @@ details.import[open] > summary { margin-bottom: 8px; }
 .keys-diagram svg .middle-c { fill: #9a9aa0; }
 .keys-notes { font-size: 12px; color: var(--dim); margin-top: 2px; }
 .keys-notes .l { color: var(--river); font-weight: 700; }
+
+/* Loop what you select: the selected bars, and the ✕ that stops the loop */
+.stage-body .bar-row { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.bar-row .bar.sel, .square.sel { background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: 0 0 0 .14em color-mix(in srgb, var(--accent) 16%, transparent); }
+.square { position: relative; }
+.loop-x { position: absolute; top: -.55em; right: -.55em; z-index: 3; width: 1.5em; height: 1.5em; min-width: 26px; min-height: 26px; padding: 0; border-radius: 50%;
+  font-size: max(.45em, 13px); line-height: 1; border: 1px solid var(--accent); background: var(--bg); color: var(--accent); cursor: pointer; display: grid; place-items: center; }
+.loop-x:hover { background: var(--accent); color: var(--bg); }

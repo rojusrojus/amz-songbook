@@ -9,13 +9,13 @@ interface Props {
   /** Why editing items are off: locked, or playing. Empty: editing allowed. */
   editBlock: string;
   canPlay: boolean;
-  onPlay: () => void; onLoopRow: () => void; onLoopSection: () => void;
+  onPlay: () => void;
   onPlayed: (on: boolean) => void; onStart: (on: boolean) => void; onStop: (on: boolean) => void;
   onEdit: () => void; onRhythm: () => void;
   onClose: () => void;
 }
 
-/** Everything for one row, from its ⋯ button: play, loop, and (when editing is allowed) play/skip, start, stop, edit. */
+/** Everything for one row, from its ⋯ button: play, and (when editing is allowed) play/skip, start, stop, edit. */
 export function RowMenu(p: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const close = useRef(p.onClose); close.current = p.onClose;
@@ -34,8 +34,6 @@ export function RowMenu(p: Props) {
       <p className="wm-title muted small">{p.rowLabel}</p>
       <div className="rm-tiles">
         <Tile icon="▶" label="Play" tip="Play from this row" aria="Play from here" disabled={!p.canPlay} onClick={act(p.onPlay)} />
-        <Tile icon="🔁" label="Loop row" tip="Play this row over and over until you stop or turn the loop off" aria="Loop this row" disabled={!p.canPlay} onClick={act(p.onLoopRow)} />
-        <Tile icon="🔁" label={`Loop ${p.sectionName || 'part'}`} tip={`Play ${p.sectionName || 'this section'} over and over`} aria={`Loop ${p.sectionName || 'this section'}`} disabled={!p.canPlay} onClick={act(p.onLoopSection)} />
       </div>
       <div className="rm-tiles">
         <Tile icon="⏭" label="Skip" on={!p.played} disabled={off} tip={p.played ? "Don't play this row: it stays on the page, playback goes past it" : 'Skipped: click to play this row again'}

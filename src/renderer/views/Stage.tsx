@@ -5,7 +5,7 @@ import { useLiveTune } from '../tuner/useLiveTune';
 import { isBeforeStart, isPlayed, loadBarSheet, serializeBarSheet, type BarSheet } from '../../shared/bars';
 import { displayChord, transposeChord } from '../../shared/chords';
 import type { SongMeta } from '../../shared/model';
-import { buildBarTimeline, chordEventsAround, locateBeat, pickupFill, rowFills, rowStart, stopBeat } from '../../shared/playback';
+import { buildBarTimeline, chordEventsAround, loopFromBars, locateBeat, type BarRef, pickupFill, rowFills, rowStart, stopBeat } from '../../shared/playback';
 import { History, setRowPlay, setRowStart, setRowStop } from '../../shared/rhythmOps';
 import { RowMenu } from '../components/RowMenu';
 import { soundingChord, bassNote, guitar2Ctx, guitar2Name, guitar2Shape, INSTRUMENTS, type Instrument, type SongParts } from '../../shared/parts';
@@ -29,6 +29,7 @@ import type { WordClick } from '../components/BarRow';
 import { barChordsUsed } from '../../shared/bars';
 import { audio, Metronome } from '../stage/metronome';
 import { useTicker, useWakeLock } from '../stage/useTicker';
+import { useBarSelect } from '../stage/barSelect';
 import { Checklist } from './Checklist';
 import { TakeDialog } from './TakeDialog';
 
@@ -61,8 +62,9 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
   const [auto, setAuto] = useState(true); // auto-advance with the tempo, or manual (pedal) mode
   const [trim, setTrim] = useState(1);
   const [controls, setControls] = useState(true);
-  // Loop while practising: one row, or its section, plays over and over (L, the transport's 🔁, a row's ⋯ menu).
-  const [loop, setLoop] = useState<{ kind: 'row' | 'section'; from: number; to: number; label: string } | null>(null);
+  // Loop while practising: the bars you select (press and drag, or touch and hold then drag) play over and over.
+  const [loop, setLoop] = useState<{ from: number; to: number; a: BarRef; b: BarRef } | null>(null);
+  const [dragSel, setDragSel] = useState<{ a: BarRef; b: BarRef } | null>(null);
   const loopRef = useRef(loop); loopRef.current = loop;
   const [rowMenu, setRowMenu] = useState<{ i: number; x: number; y: number } | null>(null);
   const [panel, setPanel] = useState<'none' | 'checklist' | 'rhythm' | 'row'>('none');
@@ -251,29 +253,6 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
   const goGroup = (g: number) => { const t = tl.groups[Math.max(0, Math.min(tl.groups.length - 1, g))]; if (t) jump(t.start); };
   const goRow = (i: number) => { const b = rowStart(tl, i, beat); if (b !== null) jump(b); };
   const restart = () => { if (roleRef.current === 'follow') return; stop(); setBeat(0); setLoop(null); };
-  /** One play of row i (all its passes), or the run of its section's rows around it, nearest the playhead. */
-  function loopRange(kind: 'row' | 'section', i: number): { kind: 'row' | 'section'; from: number; to: number; label: string } | null {
-    if (!sheet) return null;
-    const gs = tl.groups.map((g, gi) => ({ g, gi })).filter(x => x.g.rowIndex === i);
-    if (!gs.length) return null;
-    const pick = gs.find(x => x.g.start <= beat && beat < x.g.end) ?? gs.find(x => x.g.start >= beat) ?? gs[0];
-    const r = rows[i]; const sec = sheet.sections[r.section];
-    if (kind === 'row') return { kind, from: pick.g.start, to: pick.g.end, label: `${sec.name || 'Row'} · row ${r.row + 1}` };
-    const G = tl.groups; const inSec = (k: number) => tl.rows[G[k].rowIndex].section === r.section;
-    let a = pick.gi; let z = pick.gi;
-    while (a > 0 && inSec(a - 1) && Math.abs(G[a - 1].end - G[a].start) < 1e-6 && G[a - 1].rowIndex < G[a].rowIndex) a--;
-    while (z + 1 < G.length && inSec(z + 1) && Math.abs(G[z].end - G[z + 1].start) < 1e-6 && G[z + 1].rowIndex > G[z].rowIndex) z++;
-    return { kind, from: G[a].start, to: G[z].end, label: sec.name || 'Section' };
-  }
-  function startLoop(kind: 'row' | 'section', i: number, andPlay: boolean) {
-    if (roleRef.current === 'follow') return;
-    const lp = loopRange(kind, i); if (!lp) return;
-    setLoop(lp); loopRef.current = lp;
-    if (phase !== 'stopped') jump(lp.from);
-    else { setBeat(lp.from); if (andPlay) play(lp.from, true); }
-  }
-  /** 🔁 / L: off → this row → its section → off. */
-  const cycleLoop = () => { if (!loop) startLoop('row', index, false); else if (loop.kind === 'row') startLoop('section', index, false); else setLoop(null); };
 
   // ---- sync: lead ----
   const seq = useRef(0);
@@ -375,7 +354,6 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
       if (k === 'Escape' && (panel !== 'none' || rowMenu)) { setPanel('none'); setRowMenu(null); e.preventDefault(); return; }
       if (k === ' ' || k === 'Spacebar') toggle();
       else if ((k === 'u' || k === 'U') && !e.metaKey && !e.ctrlKey) void update({ tunerOff: !settings.tunerOff });
-      else if ((k === 'l' || k === 'L') && !e.metaKey && !e.ctrlKey) cycleLoop();
       else if (k === 'ArrowRight' || k === 'PageDown') goGroup(pos.group + 1);
       else if (k === 'ArrowLeft' || k === 'PageUp') goGroup(beat - (tl.groups[pos.group]?.start ?? 0) > bpb && phase === 'playing' && auto ? pos.group : pos.group - 1);
       else if (k === 'ArrowUp') meta && setBpm(meta.bpm + 1);
@@ -385,6 +363,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
       else if (k === 'm' || k === 'M') toggleClick();
       else if (k === '+' || k === '=') transpose(1);
       else if (k === '-' || k === '_') transpose(-1);
+      else if (k === 'Escape' && loopRef.current) { setLoop(null); loopRef.current = null; e.preventDefault(); return; }
       else if (k === 'Escape') { stop(); setControls(true); return; }
       else if ((k === 't' || k === 'T') && !e.metaKey && !e.ctrlKey) tap();
       else return;
@@ -413,6 +392,15 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const pageRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  // Select bars to loop: the selection plays at once, over and over; ✕ on it (or Esc) stops the loop.
+  const selectingRef = useBarSelect(bodyRef, !!meta && tl.visits.length > 0 && role !== 'follow', setDragSel, (a, b) => {
+    setDragSel(null);
+    if (roleRef.current === 'follow') return;
+    const lp = loopFromBars(tl, a, b, beat); if (!lp) return;
+    const next = { ...lp, a, b };
+    setLoop(next); loopRef.current = next;
+    if (phaseRef.current !== 'stopped') jump(lp.from); else { setBeat(lp.from); play(lp.from, true); }
+  });
   const [area, setArea] = useState({ w: 1000, h: 600 });
   useEffect(() => {
     const el = bodyRef.current; if (!el) return;
@@ -455,7 +443,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
     const onWheel = (e: WheelEvent) => { e.preventDefault(); nudge(e.deltaMode === 1 ? e.deltaY * 32 : e.deltaY); };
     let touchY: number | null = null;
     const onTouchStart = (e: TouchEvent) => { touchY = e.touches.length === 1 ? e.touches[0].clientY : null; };
-    const onTouchMove = (e: TouchEvent) => { if (touchY === null || e.touches.length !== 1) return; const t = e.touches[0].clientY; nudge(touchY - t); touchY = t; e.preventDefault(); };
+    const onTouchMove = (e: TouchEvent) => { if (selectingRef.current) { e.preventDefault(); return; } if (touchY === null || e.touches.length !== 1) return; const t = e.touches[0].clientY; nudge(touchY - t); touchY = t; e.preventDefault(); };
     const onTouchEnd = () => { touchY = null; };
     vpEl?.addEventListener('wheel', onWheel, { passive: false });
     vpEl?.addEventListener('touchstart', onTouchStart, { passive: true });
@@ -525,12 +513,21 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
   const rowView = (i: number, size?: number) => {
     const r = rows[i]; if (!r) return null;
     const editable = editing;
-    return <BarRow shapeOf={shapeFns[r.section]} nameOf={nameOf} row={r.ref} bpb={bpb} transpose={meta.transpose} simplify={meta.simplify} showChords={settings.showChords} state={stateOf(i)} skipped={isSkipped(i)}
+    return <BarRow shapeOf={shapeFns[r.section]} nameOf={nameOf} {...selFor(i)} row={r.ref} bpb={bpb} transpose={meta.transpose} simplify={meta.simplify} showChords={settings.showChords} state={stateOf(i)} skipped={isSkipped(i)}
       editBar={wordAt && wordAt.s === r.section && wordAt.r === r.row ? wordAt.click.bar : undefined}
       onStopClick={() => applyRhythm(setRowStop(sheet, { s: r.section, r: r.row }, false))}
       onStartClick={() => applyRhythm(setRowStart(sheet, { s: r.section, r: r.row }, false))}
       fills={fillsFor(i)} pickupFill={pickupFor(i)} now={nowFor(i)} key={`${r.ref.id}-${size ?? ''}`}
       onWord={editable ? click => setWordAt({ s: r.section, r: r.row, click }) : undefined} />;
+  };
+  /** The selected bars of row i (while dragging, or the loop), and the ✕ on the loop's first row. */
+  const selFor = (i: number) => {
+    const s = dragSel ?? loop; if (!s) return {};
+    const [lo, hi] = [s.a, s.b].sort((x, y) => x.row - y.row || x.bar - y.bar);
+    if (i < lo.row || i > hi.row) return {};
+    const n = rows[i]?.ref.bars.length ?? 0;
+    const sel: [number, number] = [i === lo.row ? lo.bar : 0, i === hi.row ? hi.bar : n - 1];
+    return { sel, ...(!dragSel && loop && i === lo.row ? { loopX: { bar: sel[1], onClick: () => { setLoop(null); loopRef.current = null; } } } : {}) };
   };
   const Notes = ({ i }: { i: number }) => (rows[i]?.ref.notesBefore?.length ? <div className="stage-notes">{rows[i].ref.notesBefore!.map((n, k) => <p key={k}>{n}</p>)}</div> : null);
   const sectionLabel = (i: number) => {
@@ -580,7 +577,6 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
         </label>
         <div className="title"><strong>{meta.title}</strong> <span className="muted">{meta.artist}</span>
           <span className="muted small"> · {ts} · {keys ? <>Keys</> : bass ? <>Bass · {bass.tuning}</> : g2 ? <>Guitar 2 · {g2.tuning !== 'E A D G B E' ? `${g2.tuning} · ` : ''}{g2.capo ? `capo ${g2.capo}` : 'no capo'}</> : <>{meta.tuning !== 'E A D G B E' ? `${meta.tuning} · ` : ''}{meta.capo ? `capo ${meta.capo}` : 'no capo'}</>}</span></div>
-        {loop && <button className="loop-chip" onClick={() => setLoop(null)} aria-label="Stop looping" data-tip="Looping · click or L to stop">🔁 {loop.label} ✕</button>}
         {settings.liveTune && liveTune.off && settings.tunerOff && <button className="tune-warn" onClick={() => void update({ tunerOff: false })} role="status">⚠ Guitar ~{Math.abs(Math.round(liveTune.cents))}¢ {liveTune.cents < 0 ? 'flat' : 'sharp'} · tune</button>}
         <nav className="sections" aria-label="Jump to section">
           {sectionStarts.map(s => <button key={s.i} className={currentRow?.section === rows[s.i].section ? 'chip on' : 'chip'} onClick={() => goRow(s.i)}>{s.name}</button>)}
@@ -603,9 +599,9 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
                 <Notes i={i} />
                 <div ref={el => { rowRefs.current[i] = el; }} className={`stage-line ${stateOf(i)}`}>
                   {sectionLabel(i)}
-                  <div className="row-wrap">
+                  <div className="row-wrap" data-row={i}>
                     {!isSkipped(i) && <button className={`row-go ${i === index ? 'here' : ''}`} onClick={() => goOrPlay(i)} aria-label={i === index ? `Play from row ${i + 1}` : `Go to row ${i + 1}`} data-tip={i === index ? 'Play from here' : 'Go to row'}>▶</button>}
-                    {<button className="row-more" onClick={e => setRowMenu(m => (m?.i === i ? null : { i, x: e.clientX, y: e.clientY }))} aria-label={`Row ${i + 1} menu`} title="Play, loop, edit this row">⋯</button>}
+                    {<button className="row-more" onClick={e => setRowMenu(m => (m?.i === i ? null : { i, x: e.clientX, y: e.clientY }))} aria-label={`Row ${i + 1} menu`} title="Play, edit this row">⋯</button>}
                     {rowView(i)}
                     {editing && <button className="row-edit" onClick={() => { setEditRow({ s: r.section, r: r.row }); setPanel('row'); }} aria-label={`Edit row ${i + 1}`} data-tip="Edit row">✎</button>}
                   </div>
@@ -629,9 +625,9 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
                   <div key={r.ref.id} className={`page-slot ${stateOf(i)}`} style={{ fontSize: size }}>
                     <Notes i={i} />
                     {sectionLabel(i)}
-                    <div className="row-wrap">
+                    <div className="row-wrap" data-row={i}>
                       {!isSkipped(i) && <button className={`row-go ${i === index ? 'here' : ''}`} onClick={() => goOrPlay(i)} aria-label={i === index ? `Play from row ${i + 1}` : `Go to row ${i + 1}`} data-tip={i === index ? 'Play from here' : 'Go to row'}>▶</button>}
-                      {<button className="row-more" onClick={e => setRowMenu(m => (m?.i === i ? null : { i, x: e.clientX, y: e.clientY }))} aria-label={`Row ${i + 1} menu`} title="Play, loop, edit this row">⋯</button>}
+                      {<button className="row-more" onClick={e => setRowMenu(m => (m?.i === i ? null : { i, x: e.clientX, y: e.clientY }))} aria-label={`Row ${i + 1} menu`} title="Play, edit this row">⋯</button>}
                       {rowView(i, size)}
                       {editing && <button className="row-edit" onClick={() => { setEditRow({ s: r.section, r: r.row }); setPanel('row'); }} aria-label={`Edit row ${i + 1}`} data-tip="Edit row">✎</button>}
                     </div>
@@ -689,7 +685,6 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
             played={isPlayed(r.ref, sec)} start={!!r.ref.start} stop={!!r.ref.stop} canPlay={!following && !isSkipped(i)}
             editBlock={!canEdit ? 'Locked: unlock editing to change the row.' : phase !== 'stopped' ? 'Pause to change the row.' : ''}
             onPlay={() => { setLoop(null); loopRef.current = null; goOrPlayFrom(i); }}
-            onLoopRow={() => startLoop('row', i, true)} onLoopSection={() => startLoop('section', i, true)}
             onPlayed={on => applyRhythm(setRowPlay(sheet, a, on ? (sec.play === false ? undefined : true) : false))}
             onStart={on => applyRhythm(setRowStart(sheet, a, on))} onStop={on => applyRhythm(setRowStop(sheet, a, on))}
             onEdit={() => { setEditRow(a); setPanel('row'); }} onRhythm={() => { goRow(i); setPanel('rhythm'); }}
@@ -751,7 +746,6 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
           <span className="beats" aria-hidden="true">{Array.from({ length: bpb }, (_, b) => <i key={b} className={(phase === 'counting' ? Math.floor(((rawBeat() % bpb) + bpb) % bpb) === b : phase === 'playing' && Math.floor(((rawBeat() % bpb) + bpb) % bpb) === b) ? 'on' : ''} />)}</span>
           <span className="stepper" title="Tempo (↑/↓)"><button disabled={following} onClick={() => setBpm(meta.bpm - 1)} aria-label="Slower">−</button><output>{meta.bpm}<small> BPM</small></output><button disabled={following} onClick={() => setBpm(meta.bpm + 1)} aria-label="Faster">+</button></span>
           <button className="tap" disabled={following} onClick={tap} data-tip="Tap 4 or more times on the beat to set the tempo (T)">👆<span className="label"> Tap tempo</span></button>
-          <button className={loop ? 'on' : ''} disabled={following} onClick={cycleLoop} aria-label="Loop" data-tip="Loop: this row → its section → off (L)">🔁<span className="label"> {loop ? (loop.kind === 'row' ? 'Loop row' : 'Loop section') : 'Loop'}</span></button>
           <button className={settings.tunerOff ? '' : 'on'} onClick={() => void update({ tunerOff: !settings.tunerOff })} aria-pressed={!settings.tunerOff} aria-label="Tuner" data-tip={settings.tunerOff ? 'Show the tuner at the top (U)' : 'Hide the tuner (U)'}>🎸<span className="label"> Tuner</span></button>
           <button className={settings.click ? 'on' : ''} onClick={toggleClick} aria-pressed={settings.click} title="Metronome (M)">{settings.click ? '🔊' : '🔇'}<span className="label"> Metronome</span></button>
           {take ? <>

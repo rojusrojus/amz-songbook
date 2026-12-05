@@ -623,28 +623,50 @@ console.log('✓ live update: a change on the Mac shows on the other device');
 }
 await ipad.close();
 
-// Practice tools: loop a row, the row menu, the tuner key, text size per song.
+// Practice tools: loop what you select, the row menu, the tuner key, text size per song.
 {
   writeFileSync(join(data, 'songs/held-test.cho'), '{time: 4/4}\n{x_bars: 1}\n{start_of_verse: Verse}\n| [G]made up | [C]words here | - |\n| [G]la | [D]la |\n| [G]next | [D]here |\n{end_of_verse}\n');
   await page.locator('.song-card', { hasText: 'Held Test' }).getByRole('button', { name: '▶ Stage' }).click();
   await page.waitForTimeout(500); await page.screenshot({ path: join(shots, 'amz-before-loop.png') });
-  await page.getByRole('button', { name: 'Row 1 menu' }).click();
-  await page.getByRole('button', { name: 'Loop this row' }).click();
+  // Loop what you select: drag from row 1 bar 2 to row 2 bar 1. It loops and plays at once.
+  const barBox = async (r, i) => { const bb = await page.locator(`[data-row="${r}"] [data-bar="${i}"]`).first().boundingBox(); return { x: bb.x + bb.width / 2, y: bb.y + bb.height / 2 }; };
+  assert.equal(await page.getByRole('button', { name: /^(🔁 )?Loop/ }).count(), 0, 'no Loop button');
+  { const p1 = await barBox(0, 1), p2 = await barBox(1, 0);
+    await page.mouse.move(p1.x, p1.y); await page.mouse.down();
+    await page.mouse.move((p1.x + p2.x) / 2, (p1.y + p2.y) / 2, { steps: 4 }); await page.mouse.move(p2.x, p2.y, { steps: 4 });
+    assert.equal(await page.locator('.sel').count(), 3, 'three bars highlighted while dragging');
+    await page.mouse.up(); }
   await page.getByRole('button', { name: 'Stop looping' }).waitFor();
-  // Row 1 is 3 bars = 3 s at 240 BPM: after 4.5 s a loop is back in row 1, not on row 2 or 3.
+  await page.locator('main.stage[data-phase="playing"], main.stage[data-phase="counting"]').first().waitFor();
+  await page.screenshot({ path: join(shots, 'amz-loop-select.png') });
+  // The loop is beats 4–16 (3 s at 240 BPM): after 4.5 s it has wrapped and is still inside.
   await page.waitForTimeout(4500);
-  const b = Number(await page.locator('main.stage').getAttribute('data-beat'));
-  assert.ok(b >= 0 && b < 12, `looping row 1 (beat ${b})`);
-  await page.keyboard.press('l'); // row → section
-  await page.waitForTimeout(200);
-  assert.match(await page.getByRole('button', { name: 'Stop looping' }).innerText(), /Verse/);
-  await page.keyboard.press('l'); // off
-  assert.equal(await page.getByRole('button', { name: 'Stop looping' }).count(), 0);
+  { const b = Number(await page.locator('main.stage').getAttribute('data-beat'));
+    assert.ok(b >= 4 && b < 16, `looping the selection (beat ${b})`); }
+  assert.equal(await page.locator('.sel').count(), 3, 'looped bars stay highlighted');
+  // L does nothing now; ✕ ends the loop and playback carries on.
+  await page.keyboard.press('l'); await page.waitForTimeout(150);
+  assert.equal(await page.getByRole('button', { name: 'Stop looping' }).count(), 1);
+  await page.getByRole('button', { name: 'Stop looping' }).click({ force: true }); // the page scrolls while playing
+  assert.equal(await page.locator('.sel').count(), 0);
+  assert.notEqual(await page.locator('main.stage').getAttribute('data-phase'), 'stopped', 'still playing after ✕');
+  // iPad: touch and hold a bar, then drag, selects too (row 2 bar 1 → row 3 bar 2); Esc ends the loop.
+  { const p1 = await barBox(1, 0), p2 = await barBox(2, 1);
+    await page.evaluate(([p1, p2]) => {
+      const at = (p, type) => { const t = document.elementFromPoint(p.x, p.y); (type === 'pointerdown' ? t : window).dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'touch', isPrimary: true, button: 0, clientX: p.x, clientY: p.y })); };
+      at(p1, 'pointerdown');
+      return new Promise(res => setTimeout(() => { at(p1, 'pointermove'); at(p2, 'pointermove'); at(p2, 'pointerup'); res(); }, 550));
+    }, [p1, p2]); }
+  await page.getByRole('button', { name: 'Stop looping' }).waitFor();
+  assert.equal(await page.locator('.sel').count(), 4, 'touch selection: 2 + 2 bars');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.getByRole('button', { name: 'Stop looping' }).count(), 0, 'Esc ends the loop');
   await page.keyboard.press('Space'); // pause
   await page.locator('main.stage[data-phase="stopped"]').waitFor();
   // Row menu: don't play row 2, then play it again (saved in the song).
   await page.getByRole('button', { name: 'Row 2 menu' }).click();
   await page.screenshot({ path: join(shots, 'amz-row-menu.png') });
+  assert.equal(await page.locator('.row-menu').getByRole('button', { name: /Loop/ }).count(), 0, 'no loop tiles in the row menu');
   await page.getByRole('button', { name: "Don't play this row" }).click();
   await page.waitForTimeout(400);
   assert.match(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /\{x_skip\}\n\| \[G\]la/);
@@ -702,7 +724,7 @@ await ipad.close();
   assert.doesNotMatch(readFileSync(join(user, 'settings.json'), 'utf8'), /"held-test": ?48/);
   await page.getByRole('button', { name: /^More/ }).click();
   await page.getByRole('button', { name: '← Library' }).click();
-  console.log('✓ practice: a row loops (and its section, L), row menu skips and restores a row, a barre G here and for all songs, window grips on top, diagrams close and come back, U hides and shows the tuner, text size per song');
+  console.log('✓ practice: dragged bars loop at once (mouse and touch hold), ✕ and Esc stop the loop, no Loop button or L, row menu skips and restores a row, a barre G here and for all songs, window grips on top, diagrams close and come back, U hides and shows the tuner, text size per song');
 }
 
 await page.getByRole('button', { name: 'Settings' }).click();

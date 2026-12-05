@@ -18,6 +18,9 @@ interface Props {
   now?: { bar: number; beat: number; pass: number; passes: number };
   /** The shape chosen for a chord of this row (its own or its part's), for the diagram on hover. */
   shapeOf?: (c: ChordAt) => ChordShape | null | undefined;
+  /** Bars selected (to loop), first to last, in this row; and the ✕ that stops the loop, on one bar. */
+  sel?: [number, number];
+  loopX?: { bar: number; onClick: () => void };
   /** Another instrument's chord names (e.g. a second guitar with its own capo), instead of transpose/simplify. */
   nameOf?: (written: string) => string;
   /** Tap a bar (rehearsal / editor). */
@@ -73,7 +76,7 @@ function Dots({ beats, beat, big }: { beats: number; beat?: number; big?: boolea
 }
 
 /** One row of bars: flowing words with faint bar lines; the bar being played gets a soft box and beat dots. */
-export const BarRow = memo(function BarRow({ row, bpb, transpose, simplify, showChords, state, fills, pickupFill, now, onBar, onWord, skipped, editBar, onStopClick, onStartClick, shapeOf, nameOf }: Props) {
+export const BarRow = memo(function BarRow({ row, bpb, transpose, simplify, showChords, state, fills, pickupFill, now, onBar, onWord, skipped, editBar, onStopClick, onStartClick, shapeOf, nameOf, sel, loopX }: Props) {
   const startMark = !row.start ? null : onStartClick
     ? <button className="start-mark" onClick={e => { e.stopPropagation(); onStartClick(); }} aria-label="Remove the start marker" data-tip="The song starts here · click to remove">▶ start ✕</button>
     : <span className="start-mark" title="The song starts here">▶ start</span>;
@@ -81,6 +84,8 @@ export const BarRow = memo(function BarRow({ row, bpb, transpose, simplify, show
     ? <button className="stop-mark" onClick={e => { e.stopPropagation(); onStopClick(); }} aria-label="Remove the stop marker" data-tip="Playback stops after this row · click to remove">⏹ stop ✕</button>
     : <span className="stop-mark" title="Playback stops after this row">⏹ stop</span>;
   const skip = skipped ? <span className="not-played" title="Shown, but playback goes past it">not played</span> : null;
+  const inSel = (i: number) => !!sel && i >= sel[0] && i <= sel[1];
+  const x = (i: number) => (loopX?.bar === i ? <button className="loop-x" onClick={e => { e.stopPropagation(); loopX.onClick(); }} aria-label="Stop looping" data-tip="Stop looping (Esc)">✕</button> : null);
   const show = (c: string) => (nameOf ? nameOf(c) : displayChord(c, transpose, simplify));
   const repeat = row.repeat && row.repeat > 1 ? <span className="row-repeat">×{row.repeat}{now && now.passes > 1 ? <small> {now.pass + 1}/{now.passes}</small> : null}</span> : null;
 
@@ -94,10 +99,11 @@ export const BarRow = memo(function BarRow({ row, bpb, transpose, simplify, show
           {row.bars.map((b, i) => {
             const beats = barBeats(b, bpb);
             return (
-              <span key={i} className={`square ${editBar === i ? 'editing' : ''} ${now?.bar === i ? 'now' : ''} ${b.beats ? 'odd' : ''} ${onWord ? 'pickable' : ''}`} style={{ flexGrow: beats }}
+              <span key={i} data-bar={i} className={`square ${inSel(i) ? 'sel' : ''} ${editBar === i ? 'editing' : ''} ${now?.bar === i ? 'now' : ''} ${b.beats ? 'odd' : ''} ${onWord ? 'pickable' : ''}`} style={{ flexGrow: beats }}
                 onClick={onWord ? e => { e.stopPropagation(); onWord({ bar: i, at: 0, x: e.clientX, y: e.clientY }); } : onBar ? () => onBar(i) : undefined}>
                 {showChords && b.chords.map((c, k) => <span key={k} className="sq-chord" {...chordTipProps(show(c.name), shapeOf?.(c))} style={{ left: `${(c.beat / beats) * 100}%` }}>{show(c.name)}</span>)}
                 <Dots big beats={beats} beat={now?.bar === i ? now.beat : undefined} />
+                {x(i)}
               </span>
             );
           })}
@@ -117,12 +123,13 @@ export const BarRow = memo(function BarRow({ row, bpb, transpose, simplify, show
       {row.bars.map((b: Bar, i) => {
         const rest = !b.lyric;
         return (
-          <span key={i} className={`bar ${rest ? 'rest' : ''} ${editBar === i ? 'editing' : ''} ${now?.bar === i ? 'now' : ''}`} onClick={onBar ? () => onBar(i) : undefined}>
+          <span key={i} data-bar={i} className={`bar ${inSel(i) ? 'sel' : ''} ${rest ? 'rest' : ''} ${editBar === i ? 'editing' : ''} ${now?.bar === i ? 'now' : ''}`} onClick={onBar ? () => onBar(i) : undefined}>
             {i > 0 && <span className="barline" aria-hidden="true" />}
             {rest
               ? <span className={`chunk ${onWord ? 'pickable' : ''}`} onClick={onWord ? e => { e.stopPropagation(); onWord({ bar: i, at: 0, x: e.clientX, y: e.clientY }); } : undefined}>{hasChords && <span className="chord">{b.chords.length ? b.chords.map((c, k) => <Fragment key={k}>{k > 0 && ' '}<span className="chord-name" {...chordTipProps(show(c.name), shapeOf?.(c))}>{show(c.name)}</span></Fragment>) : ' '}</span>}<span className="lyr rest-lyr"><Dots big beats={barBeats(b, bpb)} beat={now?.bar === i ? now.beat : undefined} /></span></span>
               : <Words text={b.lyric} chords={b.chords} fill={fills?.[i]} show={show} hasChords={hasChords} shapeOf={shapeOf} onPick={onWord ? (at, e) => onWord({ bar: i, at, x: e.clientX, y: e.clientY }) : undefined} />}
             {!rest && now?.bar === i && <Dots beats={barBeats(b, bpb)} beat={now.beat} />}
+            {x(i)}
           </span>
         );
       })}

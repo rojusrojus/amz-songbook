@@ -150,3 +150,34 @@ export function rowStart(tl: BarTimeline, rowIndex: number, beat = -Infinity): n
 export function stopBeat(tl: BarTimeline, from: number): number {
   return tl.groups.find(g => g.stop && g.end > from + 1e-6)?.end ?? tl.total;
 }
+
+export interface BarRef { row: number; bar: number } // row: index into tl.rows; bar: index in that row
+
+/**
+ * The stretch of time to loop for the bars selected from `a` to `b` (either order, across rows and sections): one
+ * continuous run of played bars inside the selection. A repeated row or section gives several runs; the one playing at
+ * `nearBeat` wins, else the next one, else the first. Bars that are not played (skipped rows, tabs) are passed over.
+ */
+export function loopFromBars(tl: BarTimeline, a: BarRef, b: BarRef, nearBeat: number): { from: number; to: number } | null {
+  const key = (r: number, bar: number) => r * 10000 + bar;
+  const [lo, hi] = [key(a.row, a.bar), key(b.row, b.bar)].sort((x, y) => x - y);
+  const runs: { from: number; to: number; first: number; last: number }[] = [];
+  let cur: { from: number; to: number; first: number; last: number } | null = null;
+  for (const v of tl.visits) {
+    const k = key(v.rowIndex, v.bar);
+    const inside = k >= lo && k <= hi;
+    // A run ends outside the selection, at a gap in time, or where the song goes back (the next pass of a repeat).
+    if (cur && (!inside || Math.abs(v.startBeat - cur.to) > 1e-6 || k <= cur.last)) { runs.push(cur); cur = null; }
+    if (inside) {
+      if (!cur) cur = { from: v.startBeat, to: v.startBeat + v.beats, first: k, last: k };
+      else { cur.to = v.startBeat + v.beats; cur.last = k; }
+    }
+  }
+  if (cur) runs.push(cur);
+  if (!runs.length) return null;
+  // Runs with the whole selection (first to last played bar of it) come first.
+  const firstK = Math.min(...runs.map(r => r.first)); const lastK = Math.max(...runs.map(r => r.last));
+  const whole = runs.filter(r => r.first === firstK && r.last === lastK);
+  const pool = (whole.length ? whole : runs).map(r => ({ from: r.from, to: r.to }));
+  return pool.find(r => r.from <= nearBeat + 1e-6 && nearBeat < r.to) ?? pool.find(r => r.from >= nearBeat) ?? pool[0];
+}
