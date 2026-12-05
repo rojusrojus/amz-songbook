@@ -150,7 +150,7 @@ function createWindow() {
   win = new BrowserWindow({
     ...s, minWidth: 720, minHeight: 500, title: 'AMZ Songbook', backgroundColor: '#121316', show: false,
     titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 14 },
-    webPreferences: { preload: join(__dirname, '../preload/index.js'), sandbox: true, contextIsolation: true },
+    webPreferences: { preload: join(__dirname, '../preload/index.js'), sandbox: true, contextIsolation: true, autoplayPolicy: 'no-user-gesture-required' },
   });
   if (s.maximized) win.maximize();
   win.once('ready-to-show', () => win?.show());

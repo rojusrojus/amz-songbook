@@ -18,6 +18,8 @@ const errors = [];
 async function launch() {
   const app = await electron.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', join(root, 'out/main/index.js')], env, cwd: root });
   const page = await app.firstWindow();
+  // The microphone plays an A string 20 cents flat (A2 = 110 Hz), so the tuner strip has something to hear.
+  await page.evaluate(hz => localStorage.setItem('amz-fake-mic', String(hz)), 110 * 2 ** (-20 / 1200));
   page.on('pageerror', e => errors.push(String(e)));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   await page.setViewportSize?.({ width: 1280, height: 820 }).catch(() => {});
@@ -203,19 +205,28 @@ assert.match(csv, /^take,start,duration,spot,rating,note\n1,\d{4}-\d\d-\d\dT\d\d
 console.log('✓ take saved:', csv.trim().split('\n')[1]);
 await page.getByRole('button', { name: 'Rec takes' }).click(); // off again for the rest
 console.log('✓ Rec takes: Play from the top starts a take; Discard throws it away');
-// Tuner (fake microphone in tests) and the live tune check toggle
-await page.getByRole('button', { name: 'Tuner', exact: true }).click();
-await page.getByRole('region', { name: 'Tuner' }).waitFor();
-await page.waitForTimeout(800);
-assert.equal(await page.locator('.tuner .error').count(), 0, 'microphone opened');
-assert.equal(await page.locator('.tuner-string').count(), 6);
-await page.getByLabel('Live tune check').check();
-await page.waitForTimeout(400);
-assert.match(readFileSync(join(user, 'settings.json'), 'utf8'), /"liveTune": ?true/, 'live tune check saved');
-await page.getByLabel('Live tune check').uncheck();
-await page.getByRole('button', { name: 'Close tuner' }).click();
-assert.equal(await page.getByRole('button', { name: 'Live tune check' }).count(), 0, 'not in the footer');
-console.log('✓ tuner opens on the microphone; live tune check toggles');
+// Tuner strip: on by default at the top of the stage, hears the (fake) A string 20¢ flat, hides and comes back.
+{
+  const strip = page.getByRole('region', { name: 'Tuner' });
+  await strip.waitFor();
+  assert.equal(await strip.locator('.error').count(), 0, 'microphone opened');
+  assert.equal(await strip.locator('.ts-string').count(), 6);
+  await strip.locator('.ts-string[data-state="off"]').first().waitFor({ timeout: 5000 });
+  const heard = await strip.locator('.ts-string.now').getAttribute('aria-label');
+  assert.match(heard, /^String 5 A: (1[5-9]|2[0-5]) cents flat, tune up$/, heard);
+  await page.screenshot({ path: join(shots, 'amz-tuner-strip.png') });
+  await page.getByRole('button', { name: 'Live tune check' }).click();
+  await page.waitForTimeout(400);
+  assert.match(readFileSync(join(user, 'settings.json'), 'utf8'), /"liveTune": ?true/, 'live tune check saved');
+  await page.getByRole('button', { name: 'Live tune check' }).click();
+  await page.getByRole('button', { name: 'Hide tuner' }).click();
+  await strip.waitFor({ state: 'detached' });
+  await page.waitForTimeout(300);
+  assert.match(readFileSync(join(user, 'settings.json'), 'utf8'), /"tunerOff": ?true/, 'hidden is remembered');
+  await page.getByRole('button', { name: 'Tuner', exact: true }).click();
+  await strip.waitFor();
+}
+console.log('✓ tuner strip: on at the top, A string heard 20¢ flat, live check toggles, hides and comes back');
 
 // Listen for tempo: an audio file of strumming at 90 BPM → 90 heard → Use; then the mic records and stops cleanly.
 {
@@ -615,13 +626,19 @@ await ipad.close();
   await page.getByRole('button', { name: 'Play this row', exact: true }).click();
   await page.waitForTimeout(400);
   assert.doesNotMatch(readFileSync(join(data, 'songs/held-test.cho'), 'utf8'), /x_skip/);
-  // U opens the tuner, Esc closes it.
+  // The chord diagrams have their own close button; More → Show diagrams brings them back.
+  await page.getByRole('button', { name: 'Hide chord diagrams' }).click();
+  await page.getByRole('complementary', { name: 'Chord diagrams' }).waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: /^More/ }).click();
+  await page.getByRole('button', { name: 'Show diagrams' }).click();
+  await page.getByRole('complementary', { name: 'Chord diagrams' }).waitFor();
+  // U hides the tuner strip and shows it again.
+  await page.keyboard.press('u');
+  await page.getByRole('region', { name: 'Tuner' }).waitFor({ state: 'detached' });
   await page.keyboard.press('u');
   await page.getByRole('region', { name: 'Tuner' }).waitFor();
-  await page.keyboard.press('Escape');
-  await page.getByRole('region', { name: 'Tuner' }).waitFor({ state: 'detached' });
-  // Text size for this song only.
-  await page.getByRole('button', { name: /^More/ }).click();
+  // Text size for this song only (More may still be open from above).
+  if (!(await page.getByLabel('Text size').isVisible())) await page.getByRole('button', { name: /^More/ }).click();
   await page.getByLabel('Text size').fill('48');
   await page.waitForTimeout(400);
   assert.match(readFileSync(join(user, 'settings.json'), 'utf8'), /"songSizes": ?\{\s*"held-test": ?48/);
@@ -630,7 +647,7 @@ await ipad.close();
   assert.doesNotMatch(readFileSync(join(user, 'settings.json'), 'utf8'), /"held-test": ?48/);
   await page.getByRole('button', { name: /^More/ }).click();
   await page.getByRole('button', { name: '← Library' }).click();
-  console.log('✓ practice: a row loops (and its section, L), row menu skips and restores a row, U opens the tuner, text size per song');
+  console.log('✓ practice: a row loops (and its section, L), row menu skips and restores a row, diagrams close and come back, U hides and shows the tuner, text size per song');
 }
 
 // Listen, step 2: a recording that holds G a bar longer than written → the fix is suggested, applied and saved.

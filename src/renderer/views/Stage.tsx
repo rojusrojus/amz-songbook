@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Tuner } from '../tuner/Tuner';
+import { TunerStrip } from '../tuner/Tuner';
+import { micAvailable } from '../tuner/mic';
 import { Listen } from '../listen/Listen';
 import { useLiveTune } from '../tuner/useLiveTune';
 import { isBeforeStart, isPlayed, loadBarSheet, serializeBarSheet, type BarSheet } from '../../shared/bars';
@@ -62,7 +63,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
   const [loop, setLoop] = useState<{ kind: 'row' | 'section'; from: number; to: number; label: string } | null>(null);
   const loopRef = useRef(loop); loopRef.current = loop;
   const [rowMenu, setRowMenu] = useState<{ i: number; x: number; y: number } | null>(null);
-  const [panel, setPanel] = useState<'none' | 'checklist' | 'rhythm' | 'row' | 'tuner' | 'listen'>('none');
+  const [panel, setPanel] = useState<'none' | 'checklist' | 'rhythm' | 'row' | 'listen'>('none');
   const [editRow, setEditRow] = useState<{ s: number; r: number } | null>(null);
   const [more, setMore] = useState(false);
   const [wordAt, setWordAt] = useState<{ s: number; r: number; click: WordClick } | null>(null);
@@ -387,7 +388,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
       if ((e.metaKey || e.ctrlKey) && k.toLowerCase() === 'z' && phase === 'stopped') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
       if (k === 'Escape' && (panel !== 'none' || rowMenu)) { setPanel('none'); setRowMenu(null); e.preventDefault(); return; }
       if (k === ' ' || k === 'Spacebar') toggle();
-      else if ((k === 'u' || k === 'U') && !e.metaKey && !e.ctrlKey) setPanel(p => (p === 'tuner' ? 'none' : 'tuner'));
+      else if ((k === 'u' || k === 'U') && !e.metaKey && !e.ctrlKey) void update({ tunerOff: !settings.tunerOff });
       else if ((k === 'l' || k === 'L') && !e.metaKey && !e.ctrlKey) cycleLoop();
       else if (k === 'ArrowRight' || k === 'PageDown') goGroup(pos.group + 1);
       else if (k === 'ArrowLeft' || k === 'PageUp') goGroup(beat - (tl.groups[pos.group]?.start ?? 0) > bpb && phase === 'playing' && auto ? pos.group : pos.group - 1);
@@ -581,11 +582,13 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
         <div className="title"><strong>{meta.title}</strong> <span className="muted">{meta.artist}</span>
           <span className="muted small"> · {ts} · {meta.tuning !== 'E A D G B E' ? `${meta.tuning} · ` : ''}{meta.capo ? `capo ${meta.capo}` : 'no capo'}</span></div>
         {loop && <button className="loop-chip" onClick={() => setLoop(null)} aria-label="Stop looping" data-tip="Looping · click or L to stop">🔁 {loop.label} ✕</button>}
-        {settings.liveTune && liveTune.off && <button className="tune-warn" onClick={() => setPanel('tuner')} data-panel-toggle role="status">⚠ Guitar ~{Math.abs(Math.round(liveTune.cents))}¢ {liveTune.cents < 0 ? 'flat' : 'sharp'} · tune</button>}
+        {settings.liveTune && liveTune.off && settings.tunerOff && <button className="tune-warn" onClick={() => void update({ tunerOff: false })} role="status">⚠ Guitar ~{Math.abs(Math.round(liveTune.cents))}¢ {liveTune.cents < 0 ? 'flat' : 'sharp'} · tune</button>}
         <nav className="sections" aria-label="Jump to section">
           {sectionStarts.map(s => <button key={s.i} className={currentRow?.section === rows[s.i].section ? 'chip on' : 'chip'} onClick={() => goRow(s.i)}>{s.name}</button>)}
         </nav>
       </header>
+
+      <div className="tune-slot">{!settings.tunerOff && micAvailable() && <TunerStrip tuning={meta.tuning} onHide={() => void update({ tunerOff: true })} live={!!settings.liveTune} onLive={on => void update({ liveTune: on })} liveState={liveTune} />}</div>
 
       <div className="stage-body" ref={bodyRef}>
         {!tl.visits.length ? (
@@ -657,6 +660,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
 
         {settings.showDiagrams && curChord && (
           <aside className="chord-panel" aria-label="Chord diagrams" style={{ width: panelW }}>
+            <button className="small panel-close controls" onClick={() => void update({ showDiagrams: false })} aria-label="Hide chord diagrams" data-tip="Hide the diagrams (More → Show diagrams brings them back)">✕</button>
             <ChordDiagram name={show(curChord)} shape={voicingFor(show(curChord), vctx)} size={Math.round(panelW * 0.8)} capo={meta.capo} />
             {nextChord && <div className="next-chord"><span className="muted small">next</span><ChordDiagram name={show(nextChord)} shape={voicingFor(show(nextChord), vctx)} size={Math.round(panelW * 0.5)} /></div>}
           </aside>
@@ -698,7 +702,6 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
           <div className="next-song"><button className="primary" onClick={() => goSong(1)}>Next: {set.songs[set.at + 1].title} ⏭</button></div>
         )}
         {phase === 'counting' && <div className="count-in" aria-live="assertive">{Math.max(1, Math.floor(countLead.current - countLeft) + 1)}</div>}
-        {panel === 'tuner' && <div className="overlay-panel"><Tuner tuning={meta.tuning} onClose={() => setPanel('none')} live={!!settings.liveTune} onLive={on => void update({ liveTune: on })} liveState={liveTune} /></div>}
         {panel === 'listen' && <div className="overlay-panel"><Listen bpm={meta.bpm} onUse={setBpm} onClose={() => setPanel('none')} chords={sheet ? { sheet, tl, capo: meta.capo ?? 0, canEdit, onApply: applyRhythm, onUndo: undo, onShowRow: goRow } : undefined} onBusy={() => { if (phase !== 'stopped') stop(); }} disabled={following ? 'Following another device: the leader sets the tempo.' : undefined} /></div>}
         {panel === 'checklist' && <div className="overlay-panel"><Checklist tuning={meta.tuning} onClose={() => setPanel('none')} /></div>}
         {panel === 'row' && editRow && sheet.sections[editRow.s]?.rows[editRow.r] && editing && (
@@ -754,7 +757,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
           <span className="stepper" title="Tempo (↑/↓)"><button disabled={following} onClick={() => setBpm(meta.bpm - 1)} aria-label="Slower">−</button><output>{meta.bpm}<small> BPM</small></output><button disabled={following} onClick={() => setBpm(meta.bpm + 1)} aria-label="Faster">+</button></span>
           <button className="tap" disabled={following} onClick={tap} data-tip="Tap 4 or more times on the beat to set the tempo (T)">👆<span className="label"> Tap tempo</span></button>
           <button className={loop ? 'on' : ''} disabled={following} onClick={cycleLoop} aria-label="Loop" data-tip="Loop: this row → its section → off (L)">🔁<span className="label"> {loop ? (loop.kind === 'row' ? 'Loop row' : 'Loop section') : 'Loop'}</span></button>
-          <button className={panel === 'tuner' ? 'on' : ''} onClick={() => setPanel(p => (p === 'tuner' ? 'none' : 'tuner'))} data-panel-toggle aria-label="Tuner" data-tip={settings.liveTune ? 'Tuner · live tune check is on' : "Guitar tuner for this song's tuning"}>🎸<span className="label"> Tuner{settings.liveTune ? ' · live' : ''}</span></button>
+          <button className={settings.tunerOff ? '' : 'on'} onClick={() => void update({ tunerOff: !settings.tunerOff })} aria-pressed={!settings.tunerOff} aria-label="Tuner" data-tip={settings.tunerOff ? 'Show the tuner at the top (U)' : 'Hide the tuner (U)'}>🎸<span className="label"> Tuner</span></button>
           <button className={settings.click ? 'on' : ''} onClick={toggleClick} aria-pressed={settings.click} title="Metronome (M)">{settings.click ? '🔊' : '🔇'}<span className="label"> Metronome</span></button>
           {take ? <>
             <button className="rec on" onClick={endTake} data-tip="End the take and rate it">●<span className="label"> End take</span></button>
