@@ -613,13 +613,13 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
   return (
     <main className={`stage ${controls ? '' : 'hide-controls'}`} onMouseMove={poke} onPointerDown={poke} data-phase={phase} data-slug={slug} data-beat={beat.toFixed(3)}>
       <header className="stage-top controls">
-        <button onClick={() => { stop(); go({ name: 'library' }); }}>← Library</button>
-        <button onClick={() => { stop(); go({ name: 'edit', slug }); }} data-tip="Open in the song editor">✎ Edit song</button>
+        <button onClick={() => { stop(); go({ name: 'library' }); }} aria-label="← Library">←<span className="label"> Library</span></button>
+        <button onClick={() => { stop(); go({ name: 'edit', slug }); }} data-tip="Open in the song editor" aria-label="✎ Edit song">✎<span className="label"> Edit song</span></button>
         {lockable && <button key={`lock${lockNudge}`} className={`lock ${unlocked ? 'open' : ''} ${lockNudge ? 'nudge' : ''}`} onClick={() => setUnlocked(u => !u)} aria-pressed={!unlocked}
-          data-tip={unlocked ? 'Editing on for this visit · click to lock' : `${meta.status[0].toUpperCase()}${meta.status.slice(1)}: locked so nothing moves by accident · click to unlock`}>{unlocked ? '🔓 Editing' : '🔒 Locked'}</button>}
+          data-tip={unlocked ? 'Editing on for this visit · click to lock' : `${meta.status[0].toUpperCase()}${meta.status.slice(1)}: locked so nothing moves by accident · click to unlock`}>{unlocked ? <>🔓<span className="label"> Editing</span></> : <>🔒<span className="label"> Locked</span></>}</button>}
         {set && set.at >= 0 && <span className="set-nav" aria-label={`Playlist ${set.name}`}>
           <button disabled={set.at === 0} onClick={() => goSong(-1)} aria-label="Previous song" data-tip={set.songs[set.at - 1] ? `Previous: ${set.songs[set.at - 1].title}` : 'First song'}>⏮</button>
-          <span className="set-pos">♫ {set.name} · {set.at + 1}/{set.songs.length}</span>
+          <span className="set-pos"><span className="label">♫ {set.name} · </span>{set.at + 1}/{set.songs.length}</span>
           <button disabled={set.at >= set.songs.length - 1} onClick={() => goSong(1)} aria-label="Next song" data-tip={set.songs[set.at + 1] ? `Next: ${set.songs[set.at + 1].title}` : 'Last song'}>⏭</button>
         </span>}
         {hasParts(parts) && <label className="instr-pick" data-tip="What this device plays (each device keeps its own)">
