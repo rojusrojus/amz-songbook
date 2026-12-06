@@ -1,6 +1,6 @@
 // The app's API on the web (iPad, iPhone): everything reads and writes this device's store, so it works with no
 // internet; sync with the account runs in the background (after changes, on reconnect, when the app comes back).
-import type { Api } from '../../shared/api';
+import type { Api, UsageEvent } from '../../shared/api';
 import { Syncer, type Kind, type Local, type SyncResult } from '../../shared/cloud/sync';
 import { baseSettings, slugify, type Playlist, type Settings, type SongMeta, type SongSummary } from '../../shared/model';
 import { hasParts, parseParts } from '../../shared/parts';
@@ -11,7 +11,7 @@ import type { PlayState } from '../../shared/sync';
 import { IdbStore } from './idbStore';
 import { SupabaseRemote, supabase } from './client';
 
-// ---- sign-in (one account; sign-ups are off) ----
+// ---- sign-in (accounts by invite only; public sign-up is off) ----
 const USER_KEY = 'amz-cloud-user';
 /** Signed in on this device (kept while offline; only signing out ends it). */
 export const signedIn = () => !!localStorage.getItem(USER_KEY);
@@ -120,6 +120,37 @@ export function startCloud() {
   void syncNow();
 }
 
+// ---- usage log (Settings: on unless turned off): control labels only, never lyrics, typed text or song names ----
+const USAGE_KEY = 'amz-usage-pending';
+async function sendUsage(batch: UsageEvent[]) {
+  const rows = batch.map(e => ({ device: 'web', kind: e.kind, what: e.what.slice(0, 120), view: e.view?.slice(0, 40) ?? null, ms: e.ms === undefined ? null : Math.round(e.ms), at: e.t }));
+  const kept = JSON.parse(localStorage.getItem(USAGE_KEY) ?? '[]') as typeof rows;
+  const all = [...kept, ...rows].slice(-500); // offline: keep the newest 500 for later
+  if (!signedIn() || !navigator.onLine) { localStorage.setItem(USAGE_KEY, JSON.stringify(all)); return; }
+  const { error } = await supabase().from('events').insert(all);
+  if (error) localStorage.setItem(USAGE_KEY, JSON.stringify(all)); else localStorage.removeItem(USAGE_KEY);
+}
+
+// ---- invites (the owner only; checked again by the server) ----
+export async function isAdmin(): Promise<boolean> {
+  if (!signedIn() || !navigator.onLine) return false;
+  const { data } = await supabase().rpc('is_admin');
+  return data === true;
+}
+export interface Invitee { id: string; email: string; invitedAt: string | null; lastSignIn: string | null; hasPassword: boolean }
+async function invite<T>(body: Record<string, string>): Promise<T> {
+  const { data, error } = await supabase().functions.invoke('invite', { body });
+  if (error) {
+    const ctx = (error as { context?: Response }).context;
+    const msg = ctx ? await ctx.json().then((j: { error?: string }) => j.error).catch(() => undefined) : undefined;
+    throw new Error(msg ?? error.message);
+  }
+  return data as T;
+}
+export const listInvitees = () => invite<{ people: Invitee[] }>({ action: 'list' }).then(r => r.people);
+export const inviteLink = (email: string) => invite<{ email: string; link: string }>({ action: 'invite', email });
+export const removeInvitee = (id: string) => invite<{ removed: string }>({ action: 'remove', id });
+
 // ---- the API ----
 async function write<K extends Kind>(kind: K, key: string, data: Local<K>['data']) {
   const cur = await st().get(kind, key);
@@ -190,7 +221,7 @@ export const cloudApi: Api = {
   async shareInfo() { return { on: false, urls: [], qr: null }; },
   async fetchLink() { throw new Error(NOT_HERE); },
   async searchChords() { throw new Error(NOT_HERE); },
-  async logEvents() { /* the usage log stays on the Mac */ },
+  async logEvents(batch) { await sendUsage(batch); },
   async now() { return serverNow(supabase()); }, // lead/follow: everyone on the account server's clock
   async publishPlay(state) { if (state && typeof state.slug === 'string' && typeof state.anchorMs === 'number') { openPlay(); play?.send(state); } },
   async getPlay() { return play?.last ?? null; },

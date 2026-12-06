@@ -31,6 +31,10 @@ function flush() {
 /** A short label for a control: its aria-label, else its own text; never text from lyrics or text fields. */
 function labelOf(el: HTMLElement): string | null {
   if (el.closest('.lyr, .chunk, .sheet-line, textarea, .cho, .preview .bar')) return null;
+  // Song and playlist names stay private: a card or list entry is recorded by its kind only.
+  if (el.closest('.song-card')) return el.getAttribute('aria-label')?.replace(/\s+(for|of)\s.*$/, '').replace(/^Move .* (up|down)$/, 'Move $1') || '(song card)';
+  if (el.closest('[aria-label="Playlist"], .pl-menu')) return el.closest('.pl-menu') ? '(playlist menu item)' : '(playlist filter)';
+  if (el.closest('.results, .people')) return '(list item)';
   const aria = el.getAttribute('aria-label');
   const text = aria || (el.textContent ?? '');
   return text.trim() ? text : null;
@@ -50,6 +54,7 @@ export function initUsageLog() {
   document.addEventListener('change', e => {
     const el = e.target as HTMLInputElement | HTMLSelectElement;
     if (!el || el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !['checkbox', 'range', 'radio'].includes((el as HTMLInputElement).type))) return;
+    if (el.closest('.song-card')) { logUsage('change', `${(el.getAttribute('aria-label') ?? 'song card').replace(/\s+(for|of)\s.*$/, '')} = ${el.tagName === 'SELECT' ? (el as HTMLSelectElement).value : '…'}`); return; }
     const name = el.getAttribute('aria-label') || el.closest('label')?.textContent?.replace(/\d+(\.\d+)?\s*(ms|%)?/g, '').trim() || el.name || el.tagName.toLowerCase();
     const value = el.tagName === 'SELECT' ? (el as HTMLSelectElement).value : (el as HTMLInputElement).type === 'checkbox' ? String((el as HTMLInputElement).checked) : (el as HTMLInputElement).value;
     logUsage('change', `${name} = ${value}`);

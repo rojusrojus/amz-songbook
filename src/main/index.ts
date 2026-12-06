@@ -16,6 +16,9 @@ app.setName('AMZ Songbook');
 if (process.env.AMZ_USER_DATA) app.setPath('userData', process.env.AMZ_USER_DATA);
 
 const settingsFile = new SettingsFile(join(app.getPath('userData'), 'settings.json'));
+declare const __AMZ_PUBLIC__: boolean;
+const PUBLIC_BUILD = typeof __AMZ_PUBLIC__ === 'boolean' && __AMZ_PUBLIC__;
+const NO_ONLINE_IMPORT = 'This version does not fetch chord pages. Save the sheet as a text file and use Open file, or paste it.';
 const store = () => new Store(settingsFile.read().dataDir);
 const rendererRoot = join(__dirname, '../renderer');
 let win: BrowserWindow | null = null;
@@ -81,10 +84,12 @@ const handlers: Api = {
   },
   async shareInfo() { return share.info(); },
   async fetchLink(url) {
+    if (PUBLIC_BUILD) throw new Error(NO_ONLINE_IMPORT);
     if (!settingsFile.read().linkImport) throw new Error('Link import is off. Turn it on in Settings, or paste the sheet.');
     return fetchSheet(url);
   },
   async searchChords(q, want) {
+    if (PUBLIC_BUILD) throw new Error(NO_ONLINE_IMPORT);
     if (!settingsFile.read().linkImport) throw new Error('Link import is off. Turn it on in Settings, or paste the sheet.');
     return searchChords(q, want);
   },

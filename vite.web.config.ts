@@ -26,6 +26,10 @@ self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Pr
 self.addEventListener('fetch', e => {
   const req = e.request; const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== location.origin) return; // the account (Supabase) goes straight to the network
+  if (req.mode === 'navigate' && url.pathname.endsWith('.html') && url.pathname !== '/index.html') {
+    e.respondWith(fetch(req).catch(() => caches.match(req, { ignoreVary: true }))); // other pages (terms, privacy)
+    return;
+  }
   if (req.mode === 'navigate') {
     // The page: the newest when online (within 3 s), else the one kept on the device.
     e.respondWith(Promise.race([fetch(req), new Promise((_, no) => setTimeout(no, 3000))])

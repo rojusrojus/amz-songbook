@@ -15,6 +15,8 @@ async function remote(method: string, args: unknown[]) {
 
 /** The web app (Vercel): this device's store, synced with the account. Off in the desktop app and the Mac's Wi-Fi page. */
 export const isCloud = !isDesktop && import.meta.env.VITE_CLOUD === '1';
+/** Fetching chord pages from the web (Ultimate Guitar): only in the owner's own Mac build, never in a build given to others. */
+export const onlineImport = !isCloud && import.meta.env.VITE_PUBLIC_BUILD !== '1';
 
 export const api = new Proxy({} as Api, {
   get: (_t, method: string) => (...args: unknown[]) => (isDesktop ? window.amz!.call(method, args)

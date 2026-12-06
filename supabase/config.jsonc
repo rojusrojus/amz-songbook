@@ -269,7 +269,7 @@
       // Number of characters used in the email OTP.
       "otp_length": 6,
       // Number of seconds before the email OTP expires (defaults to 1 hour).
-      "otp_expiry": 3600,
+      "otp_expiry": 86400, // invite links are sent by hand (message or email): valid for 24 hours
 
       // Use a production-ready SMTP server
       // "smtp": {
@@ -449,6 +449,8 @@
     }
   },
 
+  // The invite function checks the caller's token itself (supabase/functions/invite/handler.ts).
+  "functions": { "invite": { "verify_jwt": false } },
   "edge_runtime": {
     "enabled": true,
     // Supported request policies: `oneshot`, `per_worker`.

@@ -12,7 +12,7 @@ import { chooseShape, shapeAt } from '../../shared/shapes';
 import { serializeParts, type SongParts } from '../../shared/parts';
 import { BassEditor, DrumsEditor, KeysEditor, PartEditor } from '../components/PartEditor';
 import { setShapePref, shapeCtx } from '../stage/shapes';
-import { api, isCloud, isDesktop } from '../api';
+import { api, isDesktop, onlineImport } from '../api';
 import { useApp } from '../App';
 import { ChordDiagram } from '../components/ChordDiagram';
 import { BarRow } from '../components/BarRow';
@@ -102,6 +102,15 @@ export function SongEdit({ slug }: { slug: string | null }) {
     setMsg(`Imported ${s.sections.length} section${s.sections.length === 1 ? '' : 's'}, ${lines} lines${s.meta.capo !== undefined ? `, capo ${s.meta.capo}` : ''}${s.meta.tuning ? `, tuning ${s.meta.tuning}` : ''}. Check the preview, fix anything in the ChordPro box, then Save.`);
   }
 
+  /** A chord sheet the user saved as a text file (from any chord site, or ChordPro): read it and import, like a paste. */
+  async function openSheetFile(f: File) {
+    setError(''); setMsg('');
+    if (f.size > 200_000) { setError('That file is too big for a chord sheet.'); return; }
+    const text = await f.text();
+    if (/\u0000/.test(text.slice(0, 2000))) { setError('That is not a text file. Save the sheet as text (.txt), or copy and paste it.'); return; }
+    setPaste(text); doImport(text);
+  }
+
   async function findChords() {
     const q = (query || `${meta.title} ${meta.artist}`).trim();
     if (!q) { setError('Type the song’s title and artist to search.'); return; }
@@ -186,7 +195,7 @@ export function SongEdit({ slug }: { slug: string | null }) {
     const name = displayChord(c.name, meta.transpose, meta.simplify);
     return shapeAt(name, ctx, name === c.name ? { occ: c.shape, section: sheet.sections[si] } : {});
   };
-  const findBox = isCloud ? (
+  const findBox = !onlineImport ? (
     <div className="find"><p className="muted small">Finding chords online is done on the Mac; the song comes here when it syncs. You can paste a sheet below.</p></div>
   ) : (
     <div className="find">
@@ -213,7 +222,10 @@ export function SongEdit({ slug }: { slug: string | null }) {
       <textarea className="mono" rows={7} value={paste} onChange={e => setPaste(e.target.value)} placeholder="Paste here…" aria-label="Paste a chord sheet" />
       <div className="row">
         <button className="primary" onClick={() => doImport(paste)}>Convert to ChordPro</button>
-        {!isCloud && <>
+        <label className="button file-pick" data-tip="A chord sheet saved as a text file (.txt, .cho, .pro, .crd)">Open file…
+          <input type="file" hidden accept=".txt,.text,.cho,.chopro,.chordpro,.crd,.pro,.tab,text/plain" aria-label="Open a chord sheet file" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void openSheetFile(f); }} />
+        </label>
+        {onlineImport && <>
           <input value={link} onChange={e => setLink(e.target.value)} placeholder="…or one song’s page link" aria-label="Song page link" />
           <button disabled={busy || !link.trim()} onClick={() => void fetchLink()}>Fetch</button>
         </>}

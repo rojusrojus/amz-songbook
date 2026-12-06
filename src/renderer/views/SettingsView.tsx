@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { ShareInfo } from '../../shared/api';
-import { api, isCloud, isDesktop } from '../api';
-import { AccountPanel } from '../cloud/CloudUi';
+import { api, isCloud, isDesktop, onlineImport } from '../api';
+import { AccountPanel, InvitesPanel } from '../cloud/CloudUi';
 import { MacAccountPanel } from '../cloud/MacAccount';
 import { useApp } from '../App';
 import { Checklist } from './Checklist';
@@ -27,6 +27,7 @@ export function SettingsView() {
       </header>
 
       {isCloud && <AccountPanel />}
+      {isCloud && <InvitesPanel />}
       {isDesktop && <MacAccountPanel />}
       {!isCloud && <section className="panel">
         <h3>Songs folder</h3>
@@ -70,12 +71,12 @@ export function SettingsView() {
           <label>Lyrics ahead of the beat: {s.lyricsLead ?? 200} ms<input type="range" min={0} max={600} step={25} value={s.lyricsLead ?? 200} onChange={e => void update({ lyricsLead: Number(e.target.value) })} /><small className="muted">The words, highlight and chord diagrams run this much early so you read before you sing; the click stays on the beat.</small></label>
           <label>Metronome volume<input type="range" min={0.05} max={1} step={0.05} value={s.clickVolume ?? 0.6} onChange={e => void update({ clickVolume: Number(e.target.value) })} /></label>
           <label className="check"><input type="checkbox" checked={s.autoTake} onChange={e => void update({ autoTake: e.target.checked })} /> Start a take when I press Play from the top</label>
-          <label className="check"><input type="checkbox" checked={s.usageLog !== false} onChange={e => void update({ usageLog: e.target.checked })} /> Keep a usage log on this Mac (buttons and views used, errors; never lyrics) so the app can be improved. File: usage-log.jsonl in the data folder.</label>
+          <label className="check"><input type="checkbox" checked={s.usageLog !== false} onChange={e => void update({ usageLog: e.target.checked })} /> {isCloud ? 'Share a usage log with AMZ (buttons and views used, errors; never lyrics, typed text or song names) so the app can be improved.' : 'Keep a usage log on this Mac (buttons and views used, errors; never lyrics) so the app can be improved. File: usage-log.jsonl in the data folder.'}</label>
         </div>
         <p className="muted small">Keys: Space play/pause · ←/→ or PageUp/PageDown (pedal) line · ↑/↓ tempo · M metronome · −/+ transpose · R restart · F fullscreen · Esc stop.</p>
       </section>
 
-      {!isCloud && <section className="panel">
+      {onlineImport && <section className="panel">
         <h3>Link import</h3>
         <label className="toggle"><input type="checkbox" checked={s.linkImport} onChange={e => void update({ linkImport: e.target.checked })} /> Allow fetching one song page from a link</label>
         <p className="muted small">Chord sites (Ultimate Guitar included) have no public API and their terms may not allow automated fetching. This only fetches the single page you paste, when you press Fetch, and may stop working. Pasting the sheet always works.</p>

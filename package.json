@@ -2,10 +2,10 @@
   "name": "amz-songbook",
   "productName": "AMZ Songbook",
   "version": "1.0.0",
-  "description": "Performance teleprompter and take log for AMZ \u00b7 Acoustic Music Zone",
+  "description": "Performance teleprompter and take log for AMZ · Acoustic Music Zone",
   "main": "out/main/index.js",
   "private": true,
-  "author": "AMZ \u00b7 Acoustic Music Zone",
+  "author": "AMZ · Acoustic Music Zone",
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",
@@ -19,7 +19,8 @@
     "web:preview": "vite preview --config vite.web.config.ts --port 4173",
     "web:smoke": "npm run web:build && node test/web-smoke.mjs",
     "cloud:upload": "vite build --ssr scripts/cloud-upload.ts --outDir out/scripts --emptyOutDir --logLevel error && node out/scripts/cloud-upload.mjs",
-    "cloud:smoke": "npm run build && npm run web:build && node test/cloud-smoke.mjs"
+    "cloud:smoke": "npm run build && npm run web:build && node test/cloud-smoke.mjs",
+    "account:smoke": "node test/account-smoke.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
