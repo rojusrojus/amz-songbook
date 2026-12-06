@@ -2,3 +2,9 @@ node_modules
 out
 dist
 .DS_Store
+
+# Supabase secrets (never commit)
+.env
+.env.local
+supabase/.secrets
+supabase/.temp
