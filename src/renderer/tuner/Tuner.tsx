@@ -82,7 +82,7 @@ export function TunerStrip({ tuning, onHide, live, onLive, liveState }: {
       )}
       <button className={`small ts-live ${live ? 'on' : ''} ${live && liveState.off ? 'warn' : ''}`} onClick={() => onLive(!live)} aria-pressed={live} aria-label="Live tune check"
         data-tip={live ? 'Listening while you play chords: warns when the guitar drifts more than 15¢. Click to stop.' : 'Also listen while I play chords and warn me when the guitar drifts more than 15¢'}>
-        {live && liveState.off ? `⚠ ${Math.abs(Math.round(liveState.cents))}¢ ${liveState.cents < 0 ? 'flat' : 'sharp'}` : live ? '⟳ While playing' : 'While playing'}
+        {live && liveState.off ? `⚠ ${Math.abs(Math.round(liveState.cents))}¢ ${liveState.cents < 0 ? 'flat' : 'sharp'}` : <>{live ? '⟳ ' : ''}<span className="long">While playing</span><span className="short">Live</span></>}
       </button>
       <button className="small ts-hide" onClick={onHide} aria-label="Hide tuner" data-tip="Hide the tuner (🎸 or U shows it again)">✕</button>
     </section>
