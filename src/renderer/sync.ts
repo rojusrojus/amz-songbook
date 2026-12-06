@@ -2,7 +2,8 @@
 // this device's role (off / lead / follow), remembered on the device.
 import { useEffect, useState } from 'react';
 import { clockOffset, deviceName, type SyncEvent } from '../shared/sync';
-import { api, isDesktop } from './api';
+import { api, isCloud, isDesktop } from './api';
+import { onCloudEvent } from './cloud/cloudApi';
 
 type Listener = (e: SyncEvent) => void;
 const listeners = new Set<Listener>();
@@ -12,6 +13,7 @@ function start() {
   if (started) return; started = true;
   const deliver = (e: SyncEvent) => { for (const f of listeners) f(e); };
   if (isDesktop) window.amz?.onEvent?.(e => deliver(e as SyncEvent));
+  else if (isCloud) onCloudEvent(deliver);
   else if (typeof EventSource !== 'undefined') {
     const es = new EventSource('/events'); // reconnects by itself
     es.onmessage = m => { try { deliver(JSON.parse(m.data)); } catch { /* ignore */ } };

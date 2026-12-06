@@ -8,3 +8,4 @@ dist
 .env.local
 supabase/.secrets
 supabase/.temp
+dist-web

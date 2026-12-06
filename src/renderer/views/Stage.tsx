@@ -13,7 +13,7 @@ import type { ChordEvent } from '../../shared/playback';
 import { localStamp } from '../../shared/takes';
 import { beatsPerBar, tapTempo } from '../../shared/timing';
 import { shapeAt, shapeForEvent, setShapePref, shapeCtx } from '../stage/shapes';
-import { api, isDesktop } from '../api';
+import { api, isCloud, isDesktop } from '../api';
 import { macNow, macTimeOf, subscribe, thisDevice, useSyncRole } from '../sync';
 import { beatAt, type PlayState } from '../../shared/sync';
 import { useApp } from '../App';
@@ -593,12 +593,12 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
             {INSTRUMENTS.filter(x => x.id === 'main' || parts[x.id as Exclude<Instrument, 'main'>]).map(x => <option key={x.id} value={x.id}>{x.icon} {x.label}</option>)}
           </select>
         </label>}
-        <label className={`sync-role ${role}`} data-tip="Several devices on the same Wi-Fi: one leads, the others follow its playback (each keeps its own view)">
+{!isCloud &&         <label className={`sync-role ${role}`} data-tip="Several devices on the same Wi-Fi: one leads, the others follow its playback (each keeps its own view)">
           📡<select value={role} onChange={e => { audio(); setRole(e.target.value as typeof role); }} aria-label="Sync">
             <option value="off">Sync off</option><option value="lead">Lead</option><option value="follow">Follow</option>
           </select>
           {following && <small>{leaderName ? `following ${leaderName}` : 'waiting for a leader…'}</small>}
-        </label>
+        </label>}
         <div className="title"><strong>{meta.title}</strong> <span className="muted">{meta.artist}</span>
           <span className="muted small"> · {ts} · {drums ? <>Drums</> : keys ? <>Keys</> : bass ? <>Bass · {bass.tuning}</> : g2 ? <>Guitar 2 · {g2.tuning !== 'E A D G B E' ? `${g2.tuning} · ` : ''}{g2.capo ? `capo ${g2.capo}` : 'no capo'}</> : <>{meta.tuning !== 'E A D G B E' ? `${meta.tuning} · ` : ''}{meta.capo ? `capo ${meta.capo}` : 'no capo'}</>}</span></div>
         {settings.liveTune && liveTune.off && settings.tunerOff && <button className="tune-warn" onClick={() => void update({ tunerOff: false })} role="status">⚠ Guitar ~{Math.abs(Math.round(liveTune.cents))}¢ {liveTune.cents < 0 ? 'flat' : 'sharp'} · tune</button>}

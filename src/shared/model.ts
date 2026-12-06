@@ -135,3 +135,12 @@ export function newMeta(p: Partial<SongMeta> & { title: string }): SongMeta {
     barOverrides: p.barOverrides ?? {}, createdAt: p.createdAt ?? now, updatedAt: now,
   };
 }
+
+/** Settings before any are changed (dataDir: where the Mac keeps the songs; unused on the web). */
+export function baseSettings(dataDir: string): Settings {
+  return {
+    dataDir, theme: 'dark', fontSize: 64, stageMode: 'scroll', pageLines: 2, showChords: true, showDiagrams: true,
+    countIn: true, click: true, clickVolume: 0.6, flash: true, fill: true, lyricsLead: 200, autoTake: false, liveTune: false, usageLog: true, artwork: true, linkImport: false, share: false, sharePort: 4747,
+    checklist: DEFAULT_CHECKLIST.map((text, i) => ({ id: `c${i}`, text, done: false })), checklistSession: '',
+  };
+}

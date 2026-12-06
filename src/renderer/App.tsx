@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import type { Settings } from '../shared/model';
-import { api, isDesktop } from './api';
+import { api, isCloud, isDesktop } from './api';
+import { signedIn, startCloud } from './cloud/cloudApi';
+import { SignIn } from './cloud/CloudUi';
 import { initUsageLog, logView, setUsageEnabled } from './usage';
 import { Library } from './views/Library';
 import { SongEdit } from './views/SongEdit';
@@ -62,6 +64,9 @@ export function App() {
   const [editSession, setEditSession] = useState(0);
   const go = (r: Route) => { if (r.name === 'edit' && r.slug === null) setEditSession(n => n + 1); setRoute(r); };
   const [error, setError] = useState('');
+  // The web app: signed in once on this device, then it syncs in the background.
+  const [authed, setAuthed] = useState(!isCloud || signedIn());
+  useEffect(() => { if (isCloud && authed) startCloud(); }, [authed]);
 
   useEffect(() => {
     api.getSettings().then(async s => {
@@ -86,6 +91,7 @@ export function App() {
     if (Object.keys(shared).length) { const saved = await api.saveSettings(shared); setSettings({ ...saved, ...localView() }); }
   }, []);
 
+  if (!authed) return <SignIn onDone={() => setAuthed(true)} />;
   if (error) return <main className="page"><p className="error">{error}</p></main>;
   if (!settings) return <main className="page"><p className="muted">Loading…</p></main>;
   return (

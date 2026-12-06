@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { ShareInfo } from '../../shared/api';
-import { api, isDesktop } from '../api';
+import { api, isCloud, isDesktop } from '../api';
+import { AccountPanel } from '../cloud/CloudUi';
 import { useApp } from '../App';
 import { Checklist } from './Checklist';
 
@@ -24,14 +25,15 @@ export function SettingsView() {
         <h1>Settings</h1><span />
       </header>
 
-      <section className="panel">
+      {isCloud && <AccountPanel />}
+      {!isCloud && <section className="panel">
         <h3>Songs folder</h3>
         <p><code>{s.dataDir}</code></p>
         <p className="muted small">Plain files: songs/&lt;song&gt;.cho (ChordPro) + .json (details), takes/&lt;song&gt;.csv. Safe to keep in git or Dropbox.</p>
         {isDesktop && <div className="row"><button onClick={() => void api.chooseDataDir().then(n => update({ dataDir: n.dataDir }))}>Choose folder…</button><button onClick={() => void api.showDataFolder()}>Show in Finder</button></div>}
-      </section>
+      </section>}
 
-      <section className="panel">
+      {!isCloud && <section className="panel">
         <h3>Share on home Wi-Fi</h3>
         <label className="toggle"><input type="checkbox" disabled={busy || !isDesktop} checked={s.share} onChange={e => void toggleShare(e.target.checked)} /> Serve the songbook on this network (iPad on the music stand)</label>
         <p className="muted small">Works only while this app is open. Anyone on your home Wi-Fi can open it; turn it off on other networks.</p>
@@ -48,7 +50,7 @@ export function SettingsView() {
               Safari can’t keep the screen awake over home Wi-Fi, so set Settings → Display &amp; Brightness → Auto-Lock → Never while you record.</p>
           </div>
         </div>}
-      </section>
+      </section>}
 
       <section className="panel">
         <h3>Stage</h3>
@@ -71,11 +73,11 @@ export function SettingsView() {
         <p className="muted small">Keys: Space play/pause · ←/→ or PageUp/PageDown (pedal) line · ↑/↓ tempo · M metronome · −/+ transpose · R restart · F fullscreen · Esc stop.</p>
       </section>
 
-      <section className="panel">
+      {!isCloud && <section className="panel">
         <h3>Link import</h3>
         <label className="toggle"><input type="checkbox" checked={s.linkImport} onChange={e => void update({ linkImport: e.target.checked })} /> Allow fetching one song page from a link</label>
         <p className="muted small">Chord sites (Ultimate Guitar included) have no public API and their terms may not allow automated fetching. This only fetches the single page you paste, when you press Fetch, and may stop working. Pasting the sheet always works.</p>
-      </section>
+      </section>}
 
       <Checklist />
       {bigQr && share?.qr && (

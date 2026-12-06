@@ -3,18 +3,12 @@ import { hasParts, parseParts, serializeParts, type SongParts } from '../shared/
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { DEFAULT_CHECKLIST, newMeta, type Playlist, type Settings, type SongMeta, type SongSummary, type Take } from '../shared/model';
+import { baseSettings, newMeta, type Playlist, type Settings, type SongMeta, type SongSummary, type Take } from '../shared/model';
 import { bestTake, csvToTakes, takesToCsv } from '../shared/takes';
 
 export const defaultDataDir = () => process.env.AMZ_DATA_DIR || join(homedir(), 'AMZ-Songbook');
 
-export function defaultSettings(): Settings {
-  return {
-    dataDir: defaultDataDir(), theme: 'dark', fontSize: 64, stageMode: 'scroll', pageLines: 2, showChords: true, showDiagrams: true,
-    countIn: true, click: true, clickVolume: 0.6, flash: true, fill: true, lyricsLead: 200, autoTake: false, liveTune: false, usageLog: true, artwork: true, linkImport: false, share: false, sharePort: 4747,
-    checklist: DEFAULT_CHECKLIST.map((text, i) => ({ id: `c${i}`, text, done: false })), checklistSession: '',
-  };
-}
+export const defaultSettings = (): Settings => baseSettings(defaultDataDir());
 
 export function writeAtomic(path: string, text: string) {
   const tmp = `${path}.tmp`;

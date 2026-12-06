@@ -12,7 +12,7 @@ import { chooseShape, shapeAt } from '../../shared/shapes';
 import { serializeParts, type SongParts } from '../../shared/parts';
 import { BassEditor, DrumsEditor, KeysEditor, PartEditor } from '../components/PartEditor';
 import { setShapePref, shapeCtx } from '../stage/shapes';
-import { api, isDesktop } from '../api';
+import { api, isCloud, isDesktop } from '../api';
 import { useApp } from '../App';
 import { ChordDiagram } from '../components/ChordDiagram';
 import { BarRow } from '../components/BarRow';
@@ -186,7 +186,9 @@ export function SongEdit({ slug }: { slug: string | null }) {
     const name = displayChord(c.name, meta.transpose, meta.simplify);
     return shapeAt(name, ctx, name === c.name ? { occ: c.shape, section: sheet.sections[si] } : {});
   };
-  const findBox = (
+  const findBox = isCloud ? (
+    <div className="find"><p className="muted small">Finding chords online is done on the Mac; the song comes here when it syncs. You can paste a sheet below.</p></div>
+  ) : (
     <div className="find">
       <div className="row find-row">
         <input autoFocus={!slug} value={query} onChange={e => setQuery(e.target.value)} placeholder={`${meta.title} ${meta.artist}`.trim() || 'Song title and artist, e.g. Creep Radiohead'} aria-label="Search for chords" onKeyDown={e => e.key === 'Enter' && void findChords()} />
@@ -211,8 +213,10 @@ export function SongEdit({ slug }: { slug: string | null }) {
       <textarea className="mono" rows={7} value={paste} onChange={e => setPaste(e.target.value)} placeholder="Paste here…" aria-label="Paste a chord sheet" />
       <div className="row">
         <button className="primary" onClick={() => doImport(paste)}>Convert to ChordPro</button>
-        <input value={link} onChange={e => setLink(e.target.value)} placeholder="…or one song’s page link" aria-label="Song page link" />
-        <button disabled={busy || !link.trim()} onClick={() => void fetchLink()}>Fetch</button>
+        {!isCloud && <>
+          <input value={link} onChange={e => setLink(e.target.value)} placeholder="…or one song’s page link" aria-label="Song page link" />
+          <button disabled={busy || !link.trim()} onClick={() => void fetchLink()}>Fetch</button>
+        </>}
       </div>
     </div>
   );

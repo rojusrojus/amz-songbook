@@ -3,7 +3,8 @@ import { useClickAway } from '../useClickAway';
 import { subscribe } from '../sync';
 import { LANGUAGES, STATUSES, STANDARD_TUNING, type Playlist, type SongSummary, type Status } from '../../shared/model';
 import { formatDuration } from '../../shared/takes';
-import { api, isDesktop } from '../api';
+import { api, isCloud, isDesktop } from '../api';
+import { CloudChip } from '../cloud/CloudUi';
 import { useApp } from '../App';
 import { Checklist } from './Checklist';
 import { Logo } from '../components/Logo';
@@ -100,6 +101,7 @@ export function Library() {
         <div className="brand"><Logo size={34} /><div><h1>AMZ Songbook</h1><small>Acoustic Music Zone</small></div></div>
         <div className="row">
           <button onClick={() => setChecklist(c => !c)}>Checklist</button>
+          {isCloud && <CloudChip />}
           <button onClick={() => go({ name: 'settings' })}>Settings</button>
           <button className="primary" onClick={() => go({ name: 'edit', slug: null })}>+ New song</button>
         </div>

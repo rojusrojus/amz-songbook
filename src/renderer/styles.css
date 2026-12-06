@@ -612,3 +612,13 @@ button.lock.nudge { animation: lock-nudge .7s ease; }
 /* Barre mark: the barre's fret in roman numerals, under a little bar, next to the chord name */
 .barre-mark { font-size: .6em; font-weight: 700; margin-left: .12em; padding-top: .08em; border-top: .12em solid currentColor; letter-spacing: .02em; vertical-align: .5em; line-height: 1; font-family: Georgia, 'Times New Roman', serif; }
 .drum-fill-head { margin-top: 18px; flex-wrap: wrap; gap: 12px; }
+
+/* Web app: sign-in and the sync light */
+.sign-in { max-width: 460px; margin: 10vh auto; }
+.sign-in form { display: flex; flex-direction: column; gap: 12px; }
+.sign-in input { font-size: 18px; }
+.cloud-chip { min-width: 40px; }
+.cloud-chip.offline { color: var(--dim); }
+.cloud-chip.error { color: #e0795f; }
+.cloud-chip.syncing { animation: cloud-spin 1.2s linear infinite; }
+@keyframes cloud-spin { to { transform: rotate(360deg); } }

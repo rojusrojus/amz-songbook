@@ -1,0 +1,193 @@
+// The app's API on the web (iPad, iPhone): everything reads and writes this device's store, so it works with no
+// internet; sync with the account runs in the background (after changes, on reconnect, when the app comes back).
+import type { Api } from '../../shared/api';
+import { Syncer, type Kind, type Local, type SyncResult } from '../../shared/cloud/sync';
+import { baseSettings, slugify, type Playlist, type Settings, type SongMeta, type SongSummary } from '../../shared/model';
+import { hasParts, parseParts } from '../../shared/parts';
+import type { SyncEvent } from '../../shared/sync';
+import { bestTake, takesToCsv } from '../../shared/takes';
+import { IdbStore } from './idbStore';
+import { SupabaseRemote, supabase } from './client';
+
+// ---- sign-in (one account; sign-ups are off) ----
+const USER_KEY = 'amz-cloud-user';
+/** Signed in on this device (kept while offline; only signing out ends it). */
+export const signedIn = () => !!localStorage.getItem(USER_KEY);
+
+const remember = (id: string, email?: string) => { localStorage.setItem(USER_KEY, id); if (email) localStorage.setItem('amz-cloud-email', email); };
+
+/** Email and password (the iPad and iPhone app). */
+export async function signInPassword(email: string, password: string) {
+  const { data, error } = await supabase().auth.signInWithPassword({ email: email.trim(), password });
+  if (error || !data.user) throw new Error(/invalid/i.test(error?.message ?? '') ? 'Wrong email or password.' : error?.message ?? 'Could not sign in.');
+  remember(data.user.id, data.user.email);
+}
+/** A sign-in link by email (first time, in a browser on the Mac; or a forgotten password). */
+export async function sendLink(email: string) {
+  const { error } = await supabase().auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: false, emailRedirectTo: location.origin } });
+  if (error) throw new Error(/signups? not allowed|not found/i.test(error.message) ? 'That email has no account here.' : error.message);
+}
+/** Back from the emailed link: the session is in the address; keep it. */
+export async function finishLink(): Promise<boolean> {
+  if (!/access_token=|[?&]code=/.test(location.href)) return false;
+  const { data } = await supabase().auth.getSession();
+  history.replaceState(null, '', location.pathname);
+  if (!data.session) return false;
+  remember(data.session.user.id, data.session.user.email);
+  return true;
+}
+/** A password for signing in on the iPad and iPhone. */
+export async function setPassword(password: string) {
+  const { error } = await supabase().auth.updateUser({ password });
+  if (error) throw new Error(error.message);
+}
+export async function signOut() {
+  await supabase().auth.signOut().catch(() => undefined);
+  await st().clear();
+  localStorage.removeItem(USER_KEY);
+}
+
+// ---- sync status, and events for the screens ----
+export interface CloudStatus { state: 'idle' | 'syncing' | 'offline' | 'error'; last: number | null; pending: number; error?: string }
+let status: CloudStatus = { state: 'idle', last: Number(localStorage.getItem('amz-cloud-last')) || null, pending: 0 };
+const statusListeners = new Set<(s: CloudStatus) => void>();
+const eventListeners = new Set<(e: SyncEvent) => void>();
+const setStatus = (p: Partial<CloudStatus>) => { status = { ...status, ...p }; for (const f of statusListeners) f(status); };
+export const cloudStatus = () => status;
+export function onCloudStatus(f: (s: CloudStatus) => void) { statusListeners.add(f); return () => { statusListeners.delete(f); }; }
+export function onCloudEvent(f: (e: SyncEvent) => void) { eventListeners.add(f); return () => { eventListeners.delete(f); }; }
+const emit = (e: SyncEvent) => { for (const f of eventListeners) f(e); };
+
+let opened: IdbStore | null = null;
+const st = () => (opened ??= new IdbStore()); // opened on first use (never in the desktop app)
+let syncer: Syncer | null = null;
+let timer = 0;
+
+async function pendingCount() { let n = 0; for (const k of ['songs', 'takes', 'playlists', 'settings'] as Kind[]) n += (await st().all(k)).filter(r => r.dirty).length; return n; }
+
+export async function syncNow(): Promise<SyncResult | null> {
+  if (!signedIn()) return null;
+  if (!navigator.onLine) { setStatus({ state: 'offline', pending: await pendingCount() }); return null; }
+  syncer ??= new Syncer(st(), new SupabaseRemote(supabase()));
+  setStatus({ state: 'syncing' });
+  try {
+    const r = await syncer.sync();
+    const last = Date.now(); localStorage.setItem('amz-cloud-last', String(last));
+    setStatus({ state: 'idle', last, pending: await pendingCount(), error: undefined });
+    const songs = new Set<string>();
+    for (const c of r.changed) {
+      if (c.kind === 'songs') { songs.add(c.key); emit({ type: 'changed', what: 'song', slug: c.key }); }
+      else if (c.kind === 'playlists') emit({ type: 'changed', what: 'playlists' });
+    }
+    if (r.changed.length) emit({ type: 'changed', what: 'library' });
+    return r;
+  } catch (e) {
+    const offline = !navigator.onLine || /fetch|network|load failed/i.test(String(e));
+    setStatus({ state: offline ? 'offline' : 'error', pending: await pendingCount(), error: offline ? undefined : String(e instanceof Error ? e.message : e) });
+    return null;
+  }
+}
+const soon = () => { window.clearTimeout(timer); timer = window.setTimeout(() => void syncNow(), 800); };
+
+let started = false;
+export function startCloud() {
+  if (started) return; started = true;
+  window.addEventListener('online', () => void syncNow());
+  window.addEventListener('offline', () => setStatus({ state: 'offline' }));
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void syncNow(); });
+  window.setInterval(() => { if (document.visibilityState === 'visible') void syncNow(); }, 60_000);
+  void syncNow();
+}
+
+// ---- the API ----
+async function write<K extends Kind>(kind: K, key: string, data: Local<K>['data']) {
+  const cur = await st().get(kind, key);
+  await st().put(kind, key, { data, base: cur?.base ?? null, dirty: true });
+  setStatus({ pending: status.pending + 1 });
+  soon();
+}
+const hasSheet = (cho: string) => /\S/.test(cho.replace(/^\s*\{[^}]*\}\s*$/gm, ''));
+const NOT_HERE = 'Finding chords and pictures online is done on the Mac; the song comes here when it syncs.';
+
+async function readSettings(): Promise<Settings> {
+  const rec = await st().get('settings', 'me');
+  return { ...baseSettings(''), ...(rec?.data.data ?? {}), share: false };
+}
+async function songRec(slug: string) {
+  const r = await st().get('songs', slug);
+  if (!r || r.data.deleted) throw new Error('No such song');
+  return r;
+}
+
+export const cloudApi: Api = {
+  async listSongs() {
+    const takes = new Map((await st().all('takes')).map(t => [t.data.slug, t.data.deleted ? [] : t.data.takes]));
+    return (await st().all('songs')).filter(r => !r.data.deleted).map((r): SongSummary => {
+      const t = takes.get(r.data.slug) ?? [];
+      return { meta: r.data.meta, takes: t.length, best: bestTake(t), hasSheet: hasSheet(r.data.cho) };
+    }).sort((a, b) => a.meta.title.localeCompare(b.meta.title));
+  },
+  async getSong(slug) { const r = await songRec(slug); return { meta: r.data.meta, cho: r.data.cho, parts: parseParts(JSON.stringify(r.data.parts ?? {})) }; },
+  async saveSong(meta: SongMeta, cho) {
+    let slug = meta.slug; let cur = slug ? await st().get('songs', slug) : undefined;
+    if (!slug) { // a new song: a slug from its title, not used before on this device
+      const taken = new Set((await st().all('songs')).map(r => r.data.slug));
+      const base = slugify(`${meta.title} ${meta.artist}`); slug = base; let n = 2;
+      while (taken.has(slug)) slug = `${base}-${n++}`;
+      cur = undefined;
+    }
+    const saved = { ...meta, slug, updatedAt: new Date().toISOString() };
+    await write('songs', slug, { slug, meta: saved, cho: cho ?? cur?.data.cho ?? '', parts: cur?.data.parts ?? {}, deleted: false });
+    return saved;
+  },
+  async saveParts(slug, parts) {
+    const r = await songRec(slug);
+    await write('songs', slug, { ...r.data, parts: hasParts(parseParts(JSON.stringify(parts))) ? parts : {} });
+  },
+  async deleteSong(slug) {
+    const r = await songRec(slug);
+    await write('songs', slug, { ...r.data, deleted: true });
+    const pls = await cloudApi.listPlaylists();
+    if (pls.some(p => p.slugs.includes(slug))) await cloudApi.savePlaylists(pls.map(p => ({ ...p, slugs: p.slugs.filter(x => x !== slug) })));
+  },
+  async listTakes(slug) { const t = await st().get('takes', slug); return t && !t.data.deleted ? t.data.takes : []; },
+  async saveTakes(slug, takes) { await write('takes', slug, { slug, takes, deleted: false }); },
+  async allTakesCsv() {
+    const rows = ['song,artist,take,start,duration,spot,rating,note'];
+    const q = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+    for (const s of await cloudApi.listSongs()) for (const r of takesToCsv(await cloudApi.listTakes(s.meta.slug)).trim().split('\n').slice(1)) rows.push(`${q(s.meta.title)},${q(s.meta.artist)},${r}`);
+    return rows.join('\n') + '\n';
+  },
+  async getSettings() { return readSettings(); },
+  async saveSettings(patch) {
+    const { dataDir: _d, share: _s, sharePort: _p, ...rest } = patch;
+    const rec = await st().get('settings', 'me');
+    await write('settings', 'me', { data: { ...(rec?.data.data ?? {}), ...rest } });
+    return readSettings();
+  },
+  async shareInfo() { return { on: false, urls: [], qr: null }; },
+  async fetchLink() { throw new Error(NOT_HERE); },
+  async searchChords() { throw new Error(NOT_HERE); },
+  async logEvents() { /* the usage log stays on the Mac */ },
+  async now() { return Date.now(); },
+  async publishPlay() { /* lead/follow across the internet: step 4 */ },
+  async getPlay() { return null; },
+  async listPlaylists() { return (await st().get('playlists', 'me'))?.data.list ?? []; },
+  async savePlaylists(list: Playlist[]) {
+    const clean = list.map(p => ({ id: String(p.id).slice(0, 40), name: String(p.name).trim().slice(0, 80) || 'Playlist', slugs: [...new Set(p.slugs.map(String))].filter(s => /^[\p{L}\p{N}-]+$/u.test(s)) }));
+    await write('playlists', 'me', { list: clean });
+    emit({ type: 'changed', what: 'playlists' });
+    return clean;
+  },
+  async findArtwork() { throw new Error(NOT_HERE); },
+  async chooseArtwork() { throw new Error(NOT_HERE); },
+  async getArtwork() { return null; },
+  async exportTakes() { return null; },
+  async chooseDataDir() { return readSettings(); },
+  async showDataFolder() { /* desktop only */ },
+  async setPlaying() { /* the stage keeps the screen on itself (wake lock) */ },
+  async toggleFullscreen() { return false; },
+  async isFullscreen() { return false; },
+  async openExternal(url) { window.open(url, '_blank', 'noopener'); },
+  async copyText(text) { await navigator.clipboard.writeText(text); },
+};

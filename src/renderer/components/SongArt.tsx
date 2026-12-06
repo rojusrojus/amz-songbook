@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { ArtCandidate } from '../../shared/model';
-import { api } from '../api';
+import { api, isCloud } from '../api';
 import { subscribe } from '../sync';
 
 type Art = { url: string; credit: string; index: number; of: number } | null;
@@ -24,7 +24,7 @@ export function useSongArt(slug: string, online: boolean) {
       if (!alive) return;
       if (a && 'url' in a) { setArt(a); return; }
       if (a && 'none' in a) return; // you chose no picture
-      if (!online) return;
+      if (!online || isCloud) return; // the web app shows pictures chosen on the Mac only
       const list = await queued(() => api.findArtwork(slug)).catch(() => [] as ArtCandidate[]);
       found.set(slug, list);
       if (!alive || !list.length) return;
