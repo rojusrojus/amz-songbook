@@ -1,8 +1,9 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, powerSaveBlocker, screen, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, powerMonitor, powerSaveBlocker, screen, shell } from 'electron';
 import { appendFileSync, existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Api, UsageEvent } from '../shared/api';
 import { currentPlay, onEvent, publish } from './bus';
+import { MacCloud } from './cloud';
 import { artworkData, chooseArtwork, findArtwork, forgetArtwork, readChoice } from './artwork';
 import { slugify, type Settings, type SongMeta, type Take } from '../shared/model';
 import { fetchSheet, searchChords } from './linkImport';
@@ -18,6 +19,7 @@ const settingsFile = new SettingsFile(join(app.getPath('userData'), 'settings.js
 const store = () => new Store(settingsFile.read().dataDir);
 const rendererRoot = join(__dirname, '../renderer');
 let win: BrowserWindow | null = null;
+const cloud = new MacCloud(app.getPath('userData'), settingsFile, publish);
 let blocker: number | null = null;
 
 // ---- window position memory ----
@@ -74,6 +76,7 @@ const handlers: Api = {
     const next = settingsFile.write(patch);
     if (patch.dataDir && patch.dataDir !== before.dataDir) { seed(store()); migrateSongs(next.dataDir); }
     if (patch.share !== undefined && patch.share !== before.share) await applyShare(next);
+    cloud.soon();
     return next;
   },
   async shareInfo() { return share.info(); },
@@ -138,6 +141,12 @@ const handlers: Api = {
     } catch { /* logging must never break the app */ }
   },
   async openExternal(url) { if (/^https?:\/\//.test(url)) await shell.openExternal(url); },
+  async cloudStatus() { return cloud.getStatus(); },
+  async cloudSignIn(email, password) { return cloud.signIn(String(email), String(password)); },
+  async cloudPreview() { return cloud.preview(); },
+  async cloudLink() { return cloud.link(); },
+  async cloudSyncNow() { await cloud.syncNow(); return cloud.getStatus(); },
+  async cloudSignOut() { await cloud.signOut(); },
 };
 share = new ShareServer(rendererRoot, handlers as unknown as Record<string, (...a: unknown[]) => unknown>);
 
@@ -172,6 +181,10 @@ void app.whenReady().then(async () => {
   if (m.converted.length || m.failed.length) console.log('bar notation:', m);
   if (s.share) await applyShare(s);
   createWindow();
+  // The account: sync after changes made here (not the ones sync itself brings in), every minute, and on wake.
+  onEvent(e => { if (e.type === 'changed') cloud.soon(); });
+  powerMonitor.on('resume', () => void cloud.syncNow());
+  cloud.start();
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
 });
 app.on('window-all-closed', () => { void share.stop(); app.quit(); });

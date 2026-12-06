@@ -3,6 +3,10 @@ import type { SongParts } from './parts';
 import type { ArtCandidate, ArtChoice, Playlist, Settings, SongMeta, SongSummary, Take } from './model';
 
 export interface UsageEvent { t: string; kind: 'click' | 'change' | 'key' | 'view' | 'error' | 'session'; what: string; view?: string; song?: string; ms?: number }
+/** The Mac app and the account (Settings → Account). */
+export interface MacCloudStatus { configured: boolean; email: string | null; linked: boolean; state: 'idle' | 'syncing' | 'offline' | 'error'; last: number | null; pending: number; error?: string }
+/** Before linking the Mac: how its songs compare with the account's (counts only). */
+export interface CloudLinkPreview { same: number; differ: number; onlyMac: number; onlyAccount: number }
 export interface ShareInfo { on: boolean; urls: string[]; qr: string | null; error?: string }
 
 /** Everything the interface asks of the app. In Electron it goes over IPC; on the iPad over HTTP. */
@@ -42,6 +46,13 @@ export interface Api {
   isFullscreen(): Promise<boolean>;
   openExternal(url: string): Promise<void>;
   copyText(text: string): Promise<void>;
+  /** The account, from the Mac (desktop only; not over Wi-Fi): sign in, see what linking does, link, sync, sign out. */
+  cloudStatus(): Promise<MacCloudStatus>;
+  cloudSignIn(email: string, password: string): Promise<CloudLinkPreview>;
+  cloudPreview(): Promise<CloudLinkPreview>;
+  cloudLink(): Promise<string>;
+  cloudSyncNow(): Promise<MacCloudStatus>;
+  cloudSignOut(): Promise<void>;
 }
 
 export const REMOTE_METHODS: (keyof Api)[] = [

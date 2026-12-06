@@ -1,0 +1,180 @@
+// The Mac app and the account (step 3): sign in once in Settings → Account, link this Mac (after a look at what
+// differs, and a backup), then the songs folder and the account stay in step: after changes here, every minute, and
+// when the Mac wakes. Works with no internet (it catches up later). Only the publishable key is in the app; the
+// session is kept in the app's own folder.
+import { createClient, type SupabaseClient, type SupportedStorage } from '@supabase/supabase-js';
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import type { CloudLinkPreview, MacCloudStatus } from '../shared/api';
+import { SupabaseRemote } from '../shared/cloud/remote';
+import { KINDS, Syncer, type Data, type Kind, type Remote, type Rows } from '../shared/cloud/sync';
+import type { SyncEvent } from '../shared/sync';
+import { FileStore, fingerprint } from './cloudFiles';
+import { SettingsFile, Store, writeAtomic } from './storage';
+
+declare const __AMZ_CLOUD_URL__: string;
+declare const __AMZ_CLOUD_KEY__: string;
+const URL_ = typeof __AMZ_CLOUD_URL__ === 'string' ? __AMZ_CLOUD_URL__ : '';
+const KEY = typeof __AMZ_CLOUD_KEY__ === 'string' ? __AMZ_CLOUD_KEY__ : '';
+
+interface Info { email: string | null; userId: string | null; linked: boolean; dataDir: string | null; last: number | null }
+const NONE: Info = { email: null, userId: null, linked: false, dataDir: null, last: null };
+const strip = <K extends Kind>(r: Rows[K]) => { const { updated_at: _u, ...d } = r as Rows[K] & { updated_at: string }; return d as unknown as Data<K>; };
+const isOffline = (e: unknown) => /fetch failed|network|ENOTFOUND|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|socket|timed? ?out/i.test(String(e instanceof Error ? `${e.message} ${(e as { cause?: unknown }).cause ?? ''}` : e));
+
+/** The account session, in a file only this user can read (the app's own folder). */
+function fileStorage(path: string): SupportedStorage {
+  const read = (): Record<string, string> => { try { return JSON.parse(readFileSync(path, 'utf8')); } catch { return {}; } };
+  const write = (v: Record<string, string>) => { writeAtomic(path, JSON.stringify(v)); try { chmodSync(path, 0o600); } catch { /* ignore */ } };
+  return {
+    getItem: k => read()[k] ?? null,
+    setItem: (k, v) => write({ ...read(), [k]: v }),
+    removeItem: k => { const v = read(); delete v[k]; write(v); },
+  };
+}
+
+export class MacCloud {
+  private info: Info;
+  private db: SupabaseClient | null = null;
+  private status: Omit<MacCloudStatus, 'configured' | 'email' | 'linked' | 'last'> = { state: 'idle', pending: 0 };
+  private running: Promise<void> | null = null;
+  private timer: NodeJS.Timeout | null = null; private every: NodeJS.Timeout | null = null;
+  /** True while this module tells the screens what sync changed (those events must not start another sync). */
+  quiet = false;
+
+  constructor(private dir: string, private settings: SettingsFile, private publish: (e: SyncEvent) => void) {
+    try { this.info = { ...NONE, ...JSON.parse(readFileSync(this.infoPath, 'utf8')) }; } catch { this.info = { ...NONE }; }
+  }
+  private get infoPath() { return join(this.dir, 'cloud.json'); }
+  private get statePath() { return join(this.dir, 'cloud-sync.json'); }
+  private saveInfo(p: Partial<Info>) { this.info = { ...this.info, ...p }; writeAtomic(this.infoPath, JSON.stringify(this.info)); }
+
+  private client() {
+    if (!URL_ || !KEY) throw new Error('This build has no account set up.');
+    return (this.db ??= createClient(URL_, KEY, { auth: { storage: fileStorage(join(this.dir, 'cloud-auth.json')), storageKey: 'amz-mac-auth', persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } }));
+  }
+  private files() {
+    const db = this.client(); const uid = this.info.userId!;
+    return new FileStore(this.settings.read().dataDir, this.statePath, this.settings, {
+      async upload(slug, bytes, type) {
+        const { error } = await db.storage.from('artwork').upload(`${uid}/${slug}.img`, bytes, { contentType: type, upsert: true });
+        if (error) throw new Error(`picture: ${error.message}`);
+      },
+      async download(slug) {
+        const { data, error } = await db.storage.from('artwork').download(`${uid}/${slug}.img`);
+        return error || !data ? null : Buffer.from(await data.arrayBuffer());
+      },
+    });
+  }
+  /** The account, with pictures sent to storage before the song that shows them. */
+  private remote(files: FileStore): Remote {
+    const inner = new SupabaseRemote(this.client());
+    return {
+      pull: (k, s) => inner.pull(k, s),
+      get: (k, key) => inner.get(k, key),
+      insert: async (k, d) => { if (k === 'songs') await files.uploadArt(d as Data<'songs'>); return inner.insert(k, d); },
+      update: async (k, key, b, d) => { if (k === 'songs') await files.uploadArt(d as Data<'songs'>); return inner.update(k, key, b, d); },
+    };
+  }
+
+  getStatus(): MacCloudStatus {
+    return { configured: !!URL_ && !!KEY, email: this.info.email, linked: this.info.linked, last: this.info.last, ...this.status };
+  }
+
+  async signIn(email: string, password: string): Promise<CloudLinkPreview> {
+    const { data, error } = await this.client().auth.signInWithPassword({ email: email.trim(), password });
+    if (error || !data.user) throw new Error(/invalid/i.test(error?.message ?? '') ? 'Wrong email or password.' : isOffline(error) ? 'No internet: try again when online.' : error?.message ?? 'Could not sign in.');
+    if (this.info.userId && this.info.userId !== data.user.id) rmSync(this.statePath, { force: true }); // another account
+    this.saveInfo({ email: data.user.email ?? email, userId: data.user.id, linked: false });
+    return this.preview();
+  }
+
+  /** What linking would do, in counts (never lyrics). */
+  async preview(): Promise<CloudLinkPreview> {
+    if (!this.info.userId) throw new Error('Not signed in.');
+    const files = this.files();
+    const rows = (await new SupabaseRemote(this.client()).pull('songs', null)).filter(r => !r.deleted);
+    const here = new Store(this.settings.read().dataDir).listSongs().map(s => s.meta.slug);
+    const there = new Map(rows.map(r => [r.slug, r]));
+    let same = 0; let differ = 0;
+    for (const slug of here) {
+      const r = there.get(slug); if (!r) continue;
+      if (fingerprint(files.read('songs', slug)) === fingerprint(strip<'songs'>(r))) same++; else differ++;
+    }
+    return { same, differ, onlyMac: here.filter(s => !there.has(s)).length, onlyAccount: rows.filter(r => !here.includes(r.slug)).length };
+  }
+
+  /** Link this Mac: a backup of the songs folder, then the first sync. Returns where the backup is. */
+  async link(): Promise<string> {
+    if (!this.info.userId) throw new Error('Not signed in.');
+    const dataDir = this.settings.read().dataDir;
+    const backup = join(dataDir, `backup-before-sync-${new Date().toISOString().replace(/[:.]/g, '-')}`);
+    mkdirSync(backup, { recursive: true });
+    for (const f of ['songs', 'takes', 'art', 'playlists.json']) if (existsSync(join(dataDir, f))) cpSync(join(dataDir, f), join(backup, f), { recursive: true });
+    rmSync(this.statePath, { force: true });
+    const files = this.files(); const remote = new SupabaseRemote(this.client());
+    for (const kind of KINDS) files.adopt(kind, (await remote.pull(kind, null)).map(r => ({ data: strip(r), updated_at: r.updated_at })));
+    this.saveInfo({ linked: true, dataDir });
+    this.start();
+    await this.syncNow();
+    return backup;
+  }
+
+  async signOut() {
+    this.stop();
+    try { await this.client().auth.signOut({ scope: 'local' }); } catch { /* offline: the session file goes anyway */ }
+    rmSync(join(this.dir, 'cloud-auth.json'), { force: true }); rmSync(this.statePath, { force: true });
+    this.saveInfo({ ...NONE }); this.status = { state: 'idle', pending: 0 };
+  }
+
+  /** One sync round (calls made while one runs share it). */
+  syncNow(): Promise<void> {
+    if (!this.info.linked) return Promise.resolve();
+    this.running ??= this.round().finally(() => { this.running = null; });
+    return this.running;
+  }
+
+  private async round() {
+    if (this.settings.read().dataDir !== this.info.dataDir) {
+      this.saveInfo({ linked: false }); rmSync(this.statePath, { force: true });
+      this.status = { state: 'error', pending: 0, error: 'The songs folder changed: link this Mac again in Settings → Account.' };
+      return;
+    }
+    const files = this.files();
+    // A folder that suddenly lost many songs (a drive not connected, files moved away) is not a reason to delete them
+    // from the account and every device: sync waits until they are back, or the Mac is linked again.
+    const songs = await files.all('songs');
+    const gone = songs.filter(r => r.dirty && r.data.deleted).length; const synced = songs.filter(r => r.base).length;
+    if (gone >= 3 && gone > synced / 4) {
+      this.status = { state: 'error', pending: files.pending(), error: `${gone} songs are missing from the songs folder, so sync is paused. Put them back, or link this Mac again.` };
+      return;
+    }
+    this.status = { ...this.status, state: 'syncing' };
+    try {
+      const r = await new Syncer(files, this.remote(files)).sync();
+      this.saveInfo({ last: Date.now() });
+      this.status = { state: 'idle', pending: files.pending(), error: undefined };
+      this.quiet = true;
+      try {
+        for (const c of r.changed) {
+          if (c.kind === 'songs') { this.publish({ type: 'changed', what: 'song', slug: c.key }); this.publish({ type: 'changed', what: 'art', slug: c.key }); }
+          else if (c.kind === 'playlists') this.publish({ type: 'changed', what: 'playlists' });
+        }
+        if (r.changed.length) this.publish({ type: 'changed', what: 'library' });
+      } finally { this.quiet = false; }
+    } catch (e) {
+      const offline = isOffline(e);
+      this.status = { state: offline ? 'offline' : 'error', pending: files.pending(), error: offline ? undefined : String(e instanceof Error ? e.message : e) };
+    }
+  }
+
+  /** Something changed here: sync shortly (changes in a row go together). */
+  soon() { if (!this.info.linked || this.quiet) return; if (this.timer) clearTimeout(this.timer); this.timer = setTimeout(() => void this.syncNow(), 2000); }
+
+  start() {
+    if (!this.info.linked || this.every) return;
+    this.every = setInterval(() => void this.syncNow(), 60_000);
+    void this.syncNow();
+  }
+  stop() { if (this.every) clearInterval(this.every); if (this.timer) clearTimeout(this.timer); this.every = this.timer = null; }
+}

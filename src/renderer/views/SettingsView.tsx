@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { ShareInfo } from '../../shared/api';
 import { api, isCloud, isDesktop } from '../api';
 import { AccountPanel } from '../cloud/CloudUi';
+import { MacAccountPanel } from '../cloud/MacAccount';
 import { useApp } from '../App';
 import { Checklist } from './Checklist';
 
@@ -26,6 +27,7 @@ export function SettingsView() {
       </header>
 
       {isCloud && <AccountPanel />}
+      {isDesktop && <MacAccountPanel />}
       {!isCloud && <section className="panel">
         <h3>Songs folder</h3>
         <p><code>{s.dataDir}</code></p>

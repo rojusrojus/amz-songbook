@@ -112,6 +112,7 @@ async function write<K extends Kind>(kind: K, key: string, data: Local<K>['data'
   soon();
 }
 const hasSheet = (cho: string) => /\S/.test(cho.replace(/^\s*\{[^}]*\}\s*$/gm, ''));
+const DESKTOP = 'Only in the Mac app.';
 const NOT_HERE = 'Finding chords and pictures online is done on the Mac; the song comes here when it syncs.';
 
 async function readSettings(): Promise<Settings> {
@@ -211,4 +212,10 @@ export const cloudApi: Api = {
   async isFullscreen() { return false; },
   async openExternal(url) { window.open(url, '_blank', 'noopener'); },
   async copyText(text) { await navigator.clipboard.writeText(text); },
+  async cloudStatus() { throw new Error(DESKTOP); },
+  async cloudSignIn() { throw new Error(DESKTOP); },
+  async cloudPreview() { throw new Error(DESKTOP); },
+  async cloudLink() { throw new Error(DESKTOP); },
+  async cloudSyncNow() { throw new Error(DESKTOP); },
+  async cloudSignOut() { throw new Error(DESKTOP); },
 };
