@@ -9,3 +9,4 @@ dist
 supabase/.secrets
 supabase/.temp
 dist-web
+.vercel
