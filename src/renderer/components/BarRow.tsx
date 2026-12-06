@@ -108,7 +108,7 @@ export const BarRow = memo(function BarRow({ row, bpb, transpose, simplify, show
           {row.bars.map((b, i) => {
             const beats = barBeats(b, bpb);
             return (
-              <span key={i} data-bar={i} className={`square ${inSel(i) ? 'sel' : ''} ${editBar === i ? 'editing' : ''} ${now?.bar === i ? 'now' : ''} ${b.beats ? 'odd' : ''} ${onWord ? 'pickable' : ''}`} style={{ flexGrow: beats }}
+              <span key={i} data-bar={i} className={`square ${inSel(i) ? 'sel' : ''} ${editBar === i ? 'editing' : ''} ${now?.bar === i ? 'now' : ''} ${b.beats ? 'odd' : ''} ${onWord ? 'pickable' : ''}`} style={{ flexGrow: beats, maxWidth: `${beats * 1.5}em` }}
                 onClick={onWord ? e => { e.stopPropagation(); onWord({ bar: i, at: 0, x: e.clientX, y: e.clientY }); } : onBar ? () => onBar(i) : undefined}>
                 {showChords && b.chords.map((c, k) => <ChordName key={k} className="sq-chord" name={show(c.name)} shape={shapeOf?.(c)} barres={barres} style={{ left: `${(c.beat / beats) * 100}%` }} />)}
                 <Dots big beats={beats} beat={now?.bar === i ? now.beat : undefined} />
