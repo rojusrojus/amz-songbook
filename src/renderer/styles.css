@@ -534,7 +534,7 @@ details.import[open] > summary { margin-bottom: 8px; }
 
 /* The chord-diagram panel's own close button */
 .chord-panel { position: relative; }
-.chord-panel .panel-close { position: absolute; top: 8px; right: 8px; min-height: 26px; padding: 0 8px; color: var(--dim); }
+.chord-panel .panel-close { position: absolute; z-index: 2; top: 8px; right: 8px; min-height: 26px; padding: 0 8px; color: var(--dim); }
 .chord-panel .panel-close[data-tip]:hover::after { left: auto; right: 0; transform: none; }
 
 /* Chord shapes in the bar menu: where the choice applies, then the shapes as small diagrams */

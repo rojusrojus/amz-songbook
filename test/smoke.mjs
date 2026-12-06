@@ -661,7 +661,7 @@ console.log('✓ live update: a change on the Mac shows on the other device');
   await ipad.getByRole('button', { name: /^More/ }).click();
   await ipad.getByLabel('Metronome sound').selectOption('groove');
   await ipad.getByRole('button', { name: /^More/ }).click();
-  assert.match(await ipad.getByRole('button', { name: /Groove/ }).first().innerText(), /Groove/);
+  await ipad.locator('.main-row button[title="Metronome: drum groove (M)"]').waitFor(); // the label hides on narrow screens; the tooltip says it
   await ipad.keyboard.press('Space');
   await ipad.locator('.drum-panel .dg-count.now').first().waitFor();
   const s1 = await ipad.locator('.drum-panel .dg-count').evaluateAll(els => els.findIndex(e => e.classList.contains('now')));
@@ -715,12 +715,12 @@ await ipad.close();
   { const b = Number(await page.locator('main.stage').getAttribute('data-beat'));
     assert.ok(b >= 4 && b < 16, `looping the selection (beat ${b})`); }
   assert.equal(await page.locator('.sel').count(), 3, 'looped bars stay highlighted');
-  // L does nothing now; ✕ ends the loop and playback carries on.
+  // L does nothing now; ✕ ends the loop and stops playing.
   await page.keyboard.press('l'); await page.waitForTimeout(150);
   assert.equal(await page.getByRole('button', { name: 'Stop looping' }).count(), 1);
   await page.getByRole('button', { name: 'Stop looping' }).click({ force: true }); // the page scrolls while playing
   assert.equal(await page.locator('.sel').count(), 0);
-  assert.notEqual(await page.locator('main.stage').getAttribute('data-phase'), 'stopped', 'still playing after ✕');
+  await page.locator('main.stage[data-phase="stopped"]').waitFor(); // ✕ stops playing too
   // iPad: touch and hold a bar, then drag, selects too (row 2 bar 1 → row 3 bar 2); Esc ends the loop.
   { const p1 = await barBox(1, 0), p2 = await barBox(2, 1);
     await page.evaluate(([p1, p2]) => {
@@ -732,8 +732,7 @@ await ipad.close();
   assert.equal(await page.locator('.sel').count(), 4, 'touch selection: 2 + 2 bars');
   await page.keyboard.press('Escape');
   assert.equal(await page.getByRole('button', { name: 'Stop looping' }).count(), 0, 'Esc ends the loop');
-  await page.keyboard.press('Space'); // pause
-  await page.locator('main.stage[data-phase="stopped"]').waitFor();
+  await page.locator('main.stage[data-phase="stopped"]').waitFor(); // and stops playing
   // Row menu: don't play row 2, then play it again (saved in the song).
   await page.getByRole('button', { name: 'Row 2 menu' }).click();
   await page.screenshot({ path: join(shots, 'amz-row-menu.png') });

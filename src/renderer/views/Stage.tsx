@@ -387,7 +387,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
       else if (k === 'm' || k === 'M') toggleClick();
       else if (k === '+' || k === '=') transpose(1);
       else if (k === '-' || k === '_') transpose(-1);
-      else if (k === 'Escape' && loopRef.current) { setLoop(null); loopRef.current = null; e.preventDefault(); return; }
+      else if (k === 'Escape' && loopRef.current) { setLoop(null); loopRef.current = null; stop(); e.preventDefault(); return; }
       else if (k === 'Escape') { stop(); setControls(true); return; }
       else if ((k === 't' || k === 'T') && !e.metaKey && !e.ctrlKey) tap();
       else return;
@@ -416,7 +416,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const pageRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
-  // Select bars to loop: the selection plays at once, over and over; ✕ on it (or Esc) stops the loop.
+  // Select bars to loop: the selection plays at once, over and over; ✕ on it (or Esc) ends the loop and stops playing.
   const selectingRef = useBarSelect(bodyRef, !!meta && tl.visits.length > 0 && role !== 'follow', setDragSel, (a, b) => {
     setDragSel(null);
     if (roleRef.current === 'follow') return;
@@ -552,7 +552,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
     if (i < lo.row || i > hi.row) return {};
     const n = rows[i]?.ref.bars.length ?? 0;
     const sel: [number, number] = [i === lo.row ? lo.bar : 0, i === hi.row ? hi.bar : n - 1];
-    return { sel, ...(!dragSel && loop && i === lo.row ? { loopX: { bar: sel[1], onClick: () => { setLoop(null); loopRef.current = null; } } } : {}) };
+    return { sel, ...(!dragSel && loop && i === lo.row ? { loopX: { bar: sel[1], onClick: () => { setLoop(null); loopRef.current = null; stop(); } } } : {}) };
   };
   const Notes = ({ i }: { i: number }) => (rows[i]?.ref.notesBefore?.length ? <div className="stage-notes">{rows[i].ref.notesBefore!.map((n, k) => <p key={k}>{n}</p>)}</div> : null);
   const sectionLabel = (i: number) => {

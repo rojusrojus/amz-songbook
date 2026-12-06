@@ -94,7 +94,7 @@ export const BarRow = memo(function BarRow({ row, bpb, transpose, simplify, show
     : <span className="stop-mark" title="Playback stops after this row">⏹ stop</span>;
   const skip = skipped ? <span className="not-played" title="Shown, but playback goes past it">not played</span> : null;
   const inSel = (i: number) => !!sel && i >= sel[0] && i <= sel[1];
-  const x = (i: number) => (loopX?.bar === i ? <button className="loop-x" onClick={e => { e.stopPropagation(); loopX.onClick(); }} aria-label="Stop looping" data-tip="Stop looping (Esc)">✕</button> : null);
+  const x = (i: number) => (loopX?.bar === i ? <button className="loop-x" onClick={e => { e.stopPropagation(); loopX.onClick(); }} aria-label="Stop looping" data-tip="Stop looping and playing (Esc)">✕</button> : null);
   const show = (c: string) => (nameOf ? nameOf(c) : displayChord(c, transpose, simplify));
   const repeat = row.repeat && row.repeat > 1 ? <span className="row-repeat">×{row.repeat}{now && now.passes > 1 ? <small> {now.pass + 1}/{now.passes}</small> : null}</span> : null;
 
