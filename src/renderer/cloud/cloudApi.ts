@@ -6,6 +6,8 @@ import { baseSettings, slugify, type Playlist, type Settings, type SongMeta, typ
 import { hasParts, parseParts } from '../../shared/parts';
 import type { SyncEvent } from '../../shared/sync';
 import { bestTake, takesToCsv } from '../../shared/takes';
+import { PlayChannel, serverNow } from '../../shared/cloud/play';
+import type { PlayState } from '../../shared/sync';
 import { IdbStore } from './idbStore';
 import { SupabaseRemote, supabase } from './client';
 
@@ -21,6 +23,8 @@ export async function signInPassword(email: string, password: string) {
   const { data, error } = await supabase().auth.signInWithPassword({ email: email.trim(), password });
   if (error || !data.user) throw new Error(/invalid/i.test(error?.message ?? '') ? 'Wrong email or password.' : error?.message ?? 'Could not sign in.');
   remember(data.user.id, data.user.email);
+  // Signed in with a password, so there is one: don't ask to create it (an account given a password another way).
+  if (!data.user.user_metadata?.password_set) await supabase().auth.updateUser({ data: { password_set: true } }).catch(() => undefined);
 }
 /** A sign-in link by email (first time, in a browser on the Mac; or a forgotten password). */
 export async function sendLink(email: string) {
@@ -47,6 +51,7 @@ export async function setPassword(password: string) {
   if (error) throw new Error(error.message);
 }
 export async function signOut() {
+  await play?.close(); play = null;
   await supabase().auth.signOut().catch(() => undefined);
   await st().clear();
   localStorage.removeItem(USER_KEY);
@@ -94,9 +99,20 @@ export async function syncNow(): Promise<SyncResult | null> {
 }
 const soon = () => { window.clearTimeout(timer); timer = window.setTimeout(() => void syncNow(), 800); };
 
+// Lead/follow with the other devices (the Mac app too), over the account's live channel.
+let play: PlayChannel | null = null;
+function openPlay() {
+  const uid = localStorage.getItem(USER_KEY);
+  if (!uid || play) return;
+  play = new PlayChannel(supabase(), uid, (state: PlayState) => emit({ type: 'play', state }));
+  void play.open().catch(() => { play = null; });
+}
+
 let started = false;
 export function startCloud() {
   if (started) return; started = true;
+  openPlay();
+  window.addEventListener('online', openPlay);
   window.addEventListener('online', () => void syncNow());
   window.addEventListener('offline', () => setStatus({ state: 'offline' }));
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void syncNow(); });
@@ -175,9 +191,9 @@ export const cloudApi: Api = {
   async fetchLink() { throw new Error(NOT_HERE); },
   async searchChords() { throw new Error(NOT_HERE); },
   async logEvents() { /* the usage log stays on the Mac */ },
-  async now() { return Date.now(); },
-  async publishPlay() { /* lead/follow across the internet: step 4 */ },
-  async getPlay() { return null; },
+  async now() { return serverNow(supabase()); }, // lead/follow: everyone on the account server's clock
+  async publishPlay(state) { if (state && typeof state.slug === 'string' && typeof state.anchorMs === 'number') { openPlay(); play?.send(state); } },
+  async getPlay() { return play?.last ?? null; },
   async listPlaylists() { return (await st().get('playlists', 'me'))?.data.list ?? []; },
   async savePlaylists(list: Playlist[]) {
     const clean = list.map(p => ({ id: String(p.id).slice(0, 40), name: String(p.name).trim().slice(0, 80) || 'Playlist', slugs: [...new Set(p.slugs.map(String))].filter(s => /^[\p{L}\p{N}-]+$/u.test(s)) }));

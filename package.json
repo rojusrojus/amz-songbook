@@ -19,7 +19,7 @@
     "web:preview": "vite preview --config vite.web.config.ts --port 4173",
     "web:smoke": "npm run web:build && node test/web-smoke.mjs",
     "cloud:upload": "vite build --ssr scripts/cloud-upload.ts --outDir out/scripts --emptyOutDir --logLevel error && node out/scripts/cloud-upload.mjs",
-    "cloud:smoke": "npm run build && node test/cloud-smoke.mjs"
+    "cloud:smoke": "npm run build && npm run web:build && node test/cloud-smoke.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

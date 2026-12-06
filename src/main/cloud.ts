@@ -8,7 +8,8 @@ import { join } from 'node:path';
 import type { CloudLinkPreview, MacCloudStatus } from '../shared/api';
 import { SupabaseRemote } from '../shared/cloud/remote';
 import { KINDS, Syncer, type Data, type Kind, type Remote, type Rows } from '../shared/cloud/sync';
-import type { SyncEvent } from '../shared/sync';
+import { PlayChannel, serverNow } from '../shared/cloud/play';
+import { clockOffset, type PlayState, type SyncEvent } from '../shared/sync';
 import { FileStore, fingerprint } from './cloudFiles';
 import { SettingsFile, Store, writeAtomic } from './storage';
 
@@ -41,6 +42,13 @@ export class MacCloud {
   private timer: NodeJS.Timeout | null = null; private every: NodeJS.Timeout | null = null;
   /** True while this module tells the screens what sync changed (those events must not start another sync). */
   quiet = false;
+  /** Lead/follow with the devices on the account: their playback comes in here; the Mac's (and its Wi-Fi iPad's) goes out. */
+  private play: PlayChannel | null = null;
+  /** Server clock − this Mac's clock (ms), measured every 30 s; null until measured. */
+  private offset: number | null = null; private rtt = Infinity;
+  private clockTimer: NodeJS.Timeout | null = null;
+  /** True while a state from the channel is handed to the screens (it must not go back out). */
+  forwarding = false;
 
   constructor(private dir: string, private settings: SettingsFile, private publish: (e: SyncEvent) => void) {
     try { this.info = { ...NONE, ...JSON.parse(readFileSync(this.infoPath, 'utf8')) }; } catch { this.info = { ...NONE }; }
@@ -175,6 +183,34 @@ export class MacCloud {
     if (!this.info.linked || this.every) return;
     this.every = setInterval(() => void this.syncNow(), 60_000);
     void this.syncNow();
+    this.startPlay();
   }
-  stop() { if (this.every) clearInterval(this.every); if (this.timer) clearTimeout(this.timer); this.every = this.timer = null; }
+  stop() {
+    if (this.every) clearInterval(this.every); if (this.timer) clearTimeout(this.timer); if (this.clockTimer) clearInterval(this.clockTimer);
+    this.every = this.timer = this.clockTimer = null;
+    void this.play?.close(); this.play = null; this.offset = null; this.rtt = Infinity;
+  }
+
+  // ---- lead/follow over the account (the Mac's own clock stays the one its window and Wi-Fi devices use) ----
+  private startPlay() {
+    if (this.play || !this.info.userId) return;
+    this.play = new PlayChannel(this.client(), this.info.userId, s => {
+      if (this.offset === null) return; // can't place it in time yet
+      this.forwarding = true;
+      try { this.publish({ type: 'play', state: { ...s, anchorMs: s.anchorMs - this.offset } }); } finally { this.forwarding = false; }
+    });
+    void this.play.open().catch(() => { this.play = null; });
+    void this.calibrate(); this.clockTimer = setInterval(() => void this.calibrate(), 30_000);
+  }
+  private async calibrate() {
+    const samples: [number, number, number][] = [];
+    try { for (let i = 0; i < 7; i++) { const t0 = Date.now(); const srv = await serverNow(this.client()); samples.push([t0, srv, Date.now()]); } } catch { return; }
+    const r = clockOffset(samples);
+    if (this.offset === null || r.rtt <= this.rtt * 2) { this.offset = r.offset; this.rtt = r.rtt; }
+  }
+  /** The Mac's window (or an iPad on its Wi-Fi) leads: tell the devices on the account, on the server's clock. */
+  sendPlay(s: PlayState) {
+    if (this.forwarding || this.offset === null || !this.play) return;
+    this.play.send({ ...s, anchorMs: s.anchorMs + this.offset });
+  }
 }

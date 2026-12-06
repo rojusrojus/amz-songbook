@@ -182,7 +182,7 @@ void app.whenReady().then(async () => {
   if (s.share) await applyShare(s);
   createWindow();
   // The account: sync after changes made here (not the ones sync itself brings in), every minute, and on wake.
-  onEvent(e => { if (e.type === 'changed') cloud.soon(); });
+  onEvent(e => { if (e.type === 'changed') cloud.soon(); else if (e.type === 'play') cloud.sendPlay(e.state); });
   powerMonitor.on('resume', () => void cloud.syncNow());
   cloud.start();
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
