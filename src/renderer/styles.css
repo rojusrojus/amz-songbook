@@ -128,7 +128,7 @@ label.check input, label.toggle input { min-height: 0; width: 20px; height: 20px
 .sheet-comment { color: var(--dim); font-style: italic; font-size: .6em; }
 
 /* ---- stage ---- */
-.stage { position: fixed; inset: 0; display: grid; grid-template-rows: auto auto 1fr auto; background: var(--bg); overflow: hidden; }
+.stage { position: fixed; inset: 0; display: grid; grid-template-rows: auto auto 1fr auto; grid-template-columns: minmax(0, 1fr); background: var(--bg); overflow: hidden; }
 .stage-top { display: flex; align-items: center; gap: 14px; padding: 18px 18px 6px 84px; -webkit-app-region: drag; flex-wrap: nowrap; min-width: 0; }
 .stage-top .title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
 .stage-top > * { -webkit-app-region: no-drag; }
@@ -137,6 +137,8 @@ label.check input, label.toggle input { min-height: 0; width: 20px; height: 20px
 .sections .chip { flex: none; }
 .stage-bottom { position: relative; padding: 8px 14px 10px; border-top: 1px solid var(--line); background: var(--bg); }
 .main-row { display: flex; gap: 8px; align-items: center; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.stage > * { min-width: 0; } /* a long row of controls scrolls sideways instead of widening the stage */
+.main-row > * { flex: none; }
 .main-row .more-btn { margin-left: auto; }
 .main-row .stepper output small { color: var(--dim); }
 .more-panel { position: absolute; left: 10px; right: 10px; bottom: calc(100% + 8px); display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center;
@@ -245,8 +247,15 @@ table.takes { width: 100%; border-collapse: collapse; }
 .qr-full button { background: #eee; color: #111; border-color: #ccc; }
 
 /* iPad / phone */
-@media (max-width: 760px) {
+@media (max-width: 1100px) {
   .main-row .label { display: none; }
+  /* iPad portrait, iPhone: every control stays on screen, on a second line if needed */
+  .main-row { gap: 6px; flex-wrap: wrap; overflow: visible; row-gap: 8px; }
+  .main-row .more-btn { margin-left: 0; }
+  .stage-top { flex-wrap: wrap; row-gap: 6px; }
+  .stage-top .title { flex: 1 1 200px; }
+}
+@media (max-width: 760px) {
   .stage-top .title .small { display: none; }
 }
 @media (max-width: 900px) {
