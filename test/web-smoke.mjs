@@ -25,14 +25,17 @@ try {
   const meta = { slug: 'smoke-song', title: 'Smoke Song', artist: 'Test', bpm: 120, timeSignature: '4/4', tuning: 'E A D G B E', capo: 0, transpose: 0, simplify: false, chordsAreShapes: true, status: 'learning', language: 'English', spot: '', notes: '', key: '', barOverrides: {}, createdAt: now, updatedAt: now };
   await admin('/rest/v1/songs', { method: 'POST', body: JSON.stringify({ user_id: user.id, slug: 'smoke-song', meta, cho: '{time: 4/4}\n{x_bars: 1}\n{start_of_verse: Verse}\n| [G]one | [C]two |\n{end_of_verse}\n', parts: {} }) });
 
-  server = spawn('npx', ['vite', 'preview', '--config', 'vite.web.config.ts', '--port', '4173', '--strictPort'], { cwd: root, stdio: 'ignore' });
-  for (let i = 0; i < 50; i++) { try { await fetch('http://localhost:4173/'); break; } catch { await new Promise(r => setTimeout(r, 200)); } }
+  // WEB_URL=https://… tests the deployed site; otherwise this build, served here.
+  if (!process.env.WEB_URL) {
+    server = spawn('npx', ['vite', 'preview', '--config', 'vite.web.config.ts', '--port', '4173', '--strictPort'], { cwd: root, stdio: 'ignore' });
+    for (let i = 0; i < 50; i++) { try { await fetch('http://localhost:4173/'); break; } catch { await new Promise(r => setTimeout(r, 200)); } }
+  }
 
   browser = await chromium.launch({ channel: 'chrome', headless: true });
   const ctx = await browser.newContext({ viewport: { width: 1180, height: 820 } });
   const page = await ctx.newPage();
   page.on('pageerror', e => console.error('page error:', e.message));
-  await page.goto('http://localhost:4173/');
+  await page.goto(process.env.WEB_URL || 'http://localhost:4173/');
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password', { exact: true }).fill('wrong-password');
   await page.getByRole('button', { name: 'Sign in' }).click();
