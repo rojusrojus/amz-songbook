@@ -440,7 +440,10 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
     const ro = new ResizeObserver(measure); ro.observe(el);
     return () => ro.disconnect();
   }, [meta !== null, settings.showDiagrams]);
-  const autoSize = Math.min(area.w * 0.9 / 18, area.h / 6.5);
+  // About 18 characters' worth of width per text size on a wide screen; a phone held upright gets bigger text
+  // (rows wrap onto more lines instead of shrinking to fit across).
+  const portraitPhone = area.w < 600 && area.h > area.w;
+  const autoSize = Math.min(area.w * 0.9 / (portraitPhone ? 13 : 18), area.h / 6.5);
   const songSize = settings.songSizes?.[slug];
   const fontSize = songSize ?? settings.fontSize; // this song's own text size, else the default
   const scale = fontSize / 64;

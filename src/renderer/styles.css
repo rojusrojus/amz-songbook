@@ -717,3 +717,8 @@ label.button:focus-within { outline: 2px solid var(--accent); outline-offset: 2p
   .main-row > .transport > button { min-height: 38px; width: 44px; }
   .main-row > .transport > button.play { width: 64px; }
 }
+/* Phone held upright: the rows around the current one stay readable */
+@media (max-width: 600px) and (orientation: portrait) {
+  .stage-line { font-size: .75em; }
+  .stage-line.current { font-size: 1em; }
+}
