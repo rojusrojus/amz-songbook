@@ -722,3 +722,7 @@ label.button:focus-within { outline: 2px solid var(--accent); outline-offset: 2p
   .stage-line { font-size: .75em; }
   .stage-line.current { font-size: 1em; }
 }
+/* Chord popup in the lyrics, once clicked/tapped: ‹ › beside the diagram step through the chord's shapes */
+.chord-hover.stepping { pointer-events: auto; display: flex; align-items: center; gap: 4px; padding-left: 4px; padding-right: 4px; }
+.chord-hover .shape-arrow { flex: none; width: 36px; min-height: 64px; padding: 0; font-size: 30px; line-height: 1; color: var(--accent);
+  background: color-mix(in srgb, var(--bg) 60%, transparent); border-color: var(--line); }

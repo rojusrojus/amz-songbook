@@ -11,7 +11,7 @@ import { voicingFor, voicingOptions } from '../../shared/voicings';
 import { chooseShape, shapeAt } from '../../shared/shapes';
 import { serializeParts, type SongParts } from '../../shared/parts';
 import { BassEditor, DrumsEditor, KeysEditor, PartEditor } from '../components/PartEditor';
-import { setShapePref, shapeCtx } from '../stage/shapes';
+import { setShapePref, shapeCtx, songShapeStepper } from '../stage/shapes';
 import { api, isDesktop, onlineImport } from '../api';
 import { useApp } from '../App';
 import { ChordDiagram } from '../components/ChordDiagram';
@@ -382,7 +382,7 @@ export function SongEdit({ slug }: { slug: string | null }) {
           onEditRow={() => setRowAt({ s: wordAt.s, r: wordAt.r })}
           onUndo={undoRhythm} onRedo={redoRhythm} canUndo={hist.current.canUndo} canRedo={hist.current.canRedo} />
       )}
-      <ChordHover ctx={ctx} capo={meta.capo} />
+      <ChordHover ctx={ctx} capo={meta.capo} shapes={!meta.transpose && !meta.simplify ? songShapeStepper(sheet, ctx, applyRhythm) : undefined} />
 
       {rhythmAt && sheet.sections[rhythmAt.s]?.rows[rhythmAt.r] && (
         <RhythmEditor sheet={sheet} at={rhythmAt} bpb={bpb} transpose={meta.transpose} simplify={meta.simplify}

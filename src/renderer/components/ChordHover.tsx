@@ -5,14 +5,20 @@ import { voicingFor } from '../../shared/voicings';
 import { ChordDiagram } from './ChordDiagram';
 import { setChordTipApi } from './chordTip';
 
+/** Stepping through a chord's shapes from the popup: `step` saves the next/previous shape and returns it (null: none). */
+export interface ShapeStepper { step: (name: string, current: ChordShape | null, dir: 1 | -1) => ChordShape | null }
+
 /**
  * The diagram popup for chord names in the lyrics: on hover with a mouse or trackpad (when `hover`), and on a tap
  * or click (the iPad has no hover). Tapping the same chord again, or anywhere else, closes it.
+ * With `shapes`, a tapped/clicked popup has ‹ › on its sides (and ← / → on the keyboard) to step through the chord's
+ * shapes; each step is saved, so the chord keeps the last one.
  */
-export function ChordHover({ ctx, capo, size = 150, hover = true }: { ctx: VoicingContext; capo: number; size?: number; hover?: boolean }) {
+export function ChordHover({ ctx, capo, size = 150, hover = true, shapes }: { ctx: VoicingContext; capo: number; size?: number; hover?: boolean; shapes?: ShapeStepper }) {
   const [tip, setTip] = useState<{ name: string; x: number; y: number; tapped: boolean; shape?: ChordShape | null } | null>(null);
   const tipRef = useRef(tip); tipRef.current = tip;
   const timer = useRef(0);
+  const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     setChordTipApi({
       hover,
@@ -31,18 +37,44 @@ export function ChordHover({ ctx, capo, size = 150, hover = true }: { ctx: Voici
   }, [hover]);
   useEffect(() => {
     if (!tip?.tapped) return;
-    const away = () => setTip(null);
+    const away = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setTip(null); };
     const t = window.setTimeout(() => document.addEventListener('pointerdown', away), 0);
     return () => { window.clearTimeout(t); document.removeEventListener('pointerdown', away); };
   }, [tip?.tapped, tip?.name]);
+  const shown = tip ? (tip.shape ?? voicingFor(tip.name, ctx)) : null;
+  const step = (dir: 1 | -1) => {
+    if (!tip || !shapes) return;
+    const next = shapes.step(tip.name, shown, dir);
+    if (next) setTip({ ...tip, shape: next });
+  };
+  const stepRef = useRef(step); stepRef.current = step;
+  const canStep = !!tip?.tapped && !!shapes;
+  // ← / → step the shapes while a clicked diagram is open (before the stage sees them as previous/next line); Esc closes.
+  useEffect(() => {
+    if (!canStep) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement)?.closest?.('input, textarea, select')) return;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') stepRef.current(e.key === 'ArrowLeft' ? -1 : 1);
+      else if (e.key === 'Escape') setTip(null);
+      else return;
+      e.preventDefault(); e.stopImmediatePropagation();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [canStep]);
   if (!tip) return null;
+  const pad = canStep ? 40 : 0; // room for ‹ ›
+  const w = size + pad * 2;
   const h = size * 1.45;
   const above = tip.y > h + 24;
-  const left = Math.max(8, Math.min(window.innerWidth - size - 24, tip.x - size / 2 - 8));
+  const left = Math.max(8, Math.min(window.innerWidth - w - 24, tip.x - w / 2 - 8));
   const top = above ? tip.y - h - 16 : tip.y + 36;
+  const tipText = 'Other shape for this chord (this song) · ← / →';
   return (
-    <div className="chord-hover" style={{ left, top }} role="tooltip">
-      <ChordDiagram name={tip.name} shape={tip.shape ?? voicingFor(tip.name, ctx)} size={size} capo={capo} />
+    <div ref={box} className={`chord-hover ${canStep ? 'stepping' : ''}`} style={{ left, top }} role={canStep ? 'dialog' : 'tooltip'} onPointerDown={e => e.stopPropagation()} onClick={e => e.stopPropagation()} aria-label={canStep ? `${tip.name} shapes` : undefined}>
+      {canStep && <button className="shape-arrow" onClick={() => step(-1)} aria-label={`Previous ${tip.name} shape`} title={tipText}>‹</button>}
+      <ChordDiagram name={tip.name} shape={shown} size={size} capo={capo} />
+      {canStep && <button className="shape-arrow" onClick={() => step(1)} aria-label={`Next ${tip.name} shape`} title={tipText}>›</button>}
     </div>
   );
 }

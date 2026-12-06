@@ -3,7 +3,7 @@ import type { BarSheet } from '../../shared/bars';
 import { displayChord } from '../../shared/chords';
 import type { ChordShape, SongMeta } from '../../shared/model';
 import type { ChordEvent } from '../../shared/playback';
-import { shapeAt } from '../../shared/shapes';
+import { chooseShape, shapeAt, shapeChoices, shapeKey } from '../../shared/shapes';
 import type { VoicingContext } from '../../shared/voicings';
 
 export { shapeAt };
@@ -22,4 +22,27 @@ export function setShapePref(all: Record<string, Record<string, string>> | undef
   const cur = { ...(all?.[tuning] ?? {}) };
   if (key) cur[name] = key; else delete cur[name];
   return { ...(all ?? {}), [tuning]: cur };
+}
+
+/**
+ * The next (dir 1) or previous (dir -1) usual shape for a chord, starting from the shape shown now (a shape that is
+ * not one of the usual ones counts as the first). Null when the chord has only one shape.
+ */
+export function stepShape(name: string, ctx: VoicingContext, current: ChordShape | null, dir: 1 | -1): ChordShape | null {
+  const opts = shapeChoices(name, ctx);
+  if (current && !opts.some(o => shapeKey(o) === shapeKey(current))) opts.unshift(current);
+  if (opts.length < 2) return null;
+  const i = Math.max(0, opts.findIndex(o => !!current && shapeKey(o) === shapeKey(current)));
+  return opts[(i + dir + opts.length) % opts.length];
+}
+
+/** The chord popup's ‹ ›: step to the next shape and save it for that chord in the whole song (as the chord panel's arrows). */
+export function songShapeStepper(sheet: BarSheet, ctx: VoicingContext, apply: (next: BarSheet) => void) {
+  return {
+    step: (name: string, current: ChordShape | null, dir: 1 | -1) => {
+      const next = stepShape(name, ctx, current, dir);
+      if (next) apply(chooseShape(sheet, ctx, name, next, 'song', { s: 0, r: 0, bar: 0, chord: 0 }).sheet);
+      return next;
+    },
+  };
 }
