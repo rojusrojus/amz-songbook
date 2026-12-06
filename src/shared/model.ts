@@ -90,6 +90,8 @@ export interface Settings {
   instrument?: 'main' | 'guitar2' | 'bass' | 'keys' | 'drums';
   /** What the metronome plays: a click, or the song's drum groove when it has one. */
   clickSound?: 'click' | 'groove';
+  /** Mark chords played as a barre next to their names (on unless turned off). */
+  barreMarks?: boolean;
   /** My own chord shapes for all songs: tuning → chord name → shape key ("355433"). */
   shapePrefs?: Record<string, Record<string, string>>;
   /** The tuner strip at the top of the stage is hidden (it is shown, and listening, by default). */

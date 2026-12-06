@@ -87,3 +87,15 @@ describe('chord shapes: here, this part, this song, all my songs', () => {
     expect(chordEventsAround(tl, 4.5).next).toMatchObject({ shape: '355433' });
   });
 });
+
+import { barreFret, roman } from '../src/shared/shapes';
+describe('barre marks', () => {
+  it('the fret of a barre shape, none for open or partial shapes', () => {
+    expect(barreFret({ frets: [3, 5, 5, 4, 3, 3], baseFret: 3 })).toBe(3);
+    expect(barreFret({ frets: [-1, 1, 3, 3, 3, 1], baseFret: 1 })).toBe(1);
+    expect(barreFret({ frets: [3, 2, 0, 0, 0, 3], baseFret: 1 })).toBeNull();
+    expect(barreFret({ frets: [-1, -1, 0, 2, 3, 2], baseFret: 1 })).toBeNull();
+    expect(barreFret(null)).toBeNull();
+    expect(roman(3)).toBe('III'); expect(roman(7)).toBe('VII');
+  });
+});

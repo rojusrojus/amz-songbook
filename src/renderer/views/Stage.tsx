@@ -529,7 +529,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
   const rowView = (i: number, size?: number) => {
     const r = rows[i]; if (!r) return null;
     const editable = editing;
-    return <BarRow shapeOf={shapeFns[r.section]} nameOf={nameOf} {...selFor(i)} row={r.ref} bpb={bpb} transpose={meta.transpose} simplify={meta.simplify} showChords={settings.showChords} state={stateOf(i)} skipped={isSkipped(i)}
+    return <BarRow shapeOf={shapeFns[r.section]} barres={settings.barreMarks !== false} nameOf={nameOf} {...selFor(i)} row={r.ref} bpb={bpb} transpose={meta.transpose} simplify={meta.simplify} showChords={settings.showChords} state={stateOf(i)} skipped={isSkipped(i)}
       editBar={wordAt && wordAt.s === r.section && wordAt.r === r.row ? wordAt.click.bar : undefined}
       onStopClick={() => applyRhythm(setRowStop(sheet, { s: r.section, r: r.row }, false))}
       onStartClick={() => applyRhythm(setRowStart(sheet, { s: r.section, r: r.row }, false))}
@@ -762,6 +762,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
               <button className="small" onClick={() => { const { [slug]: _, ...rest } = settings.songSizes ?? {}; void update({ songSizes: rest }); }} title={`Back to the default size (${Math.round(settings.fontSize / 64 * 100)}%)`}>↺ Default</button>
               <button className="small" onClick={() => { const { [slug]: _, ...rest } = settings.songSizes ?? {}; void update({ fontSize: songSize, songSizes: rest }); }} title="Make this the default size for songs without their own">Use for all</button>
             </span>}
+            <button className={settings.barreMarks !== false ? 'on' : ''} aria-pressed={settings.barreMarks !== false} onClick={() => void update({ barreMarks: settings.barreMarks === false })} title="Mark chords played as a barre: the fret in roman numerals next to the name (G III = barre at fret 3)">Barre marks</button>
             <button onClick={() => void update({ showDiagrams: !settings.showDiagrams })}>{settings.showDiagrams ? 'Hide' : 'Show'} diagrams</button>
             <button onClick={() => setPanel(p => (p === 'checklist' ? 'none' : 'checklist'))}>Checklist</button>
             <button onClick={() => void update({ theme: settings.theme === 'dark' ? 'light' : 'dark' })}>{settings.theme === 'dark' ? 'Light' : 'Dark'}</button>

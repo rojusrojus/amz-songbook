@@ -741,6 +741,16 @@ await ipad.close();
   await page.locator('.stage-line').first().locator('[data-chord="G"]').hover();
   await page.locator('.chord-hover svg[aria-label="G: 3 5 5 4 3 3"]').waitFor();
   await page.mouse.move(5, 400);
+  // The barre G is marked III next to its name; the other G's are open (no mark). More → Barre marks turns them off.
+  assert.equal(await page.locator('.stage-line').first().locator('.barre-mark').innerText(), 'III');
+  assert.equal(await page.locator('.barre-mark').count(), 1, 'only the barre G is marked');
+  await page.screenshot({ path: join(shots, 'amz-barre-mark.png') });
+  await page.getByRole('button', { name: /^More/ }).click();
+  await page.getByRole('button', { name: 'Barre marks' }).click();
+  assert.equal(await page.locator('.barre-mark').count(), 0, 'barre marks off');
+  await page.getByRole('button', { name: 'Barre marks' }).click();
+  await page.getByRole('button', { name: /^More/ }).click();
+  assert.equal(await page.locator('.barre-mark').count(), 1, 'barre marks back on');
   await page.locator('.stage-line').nth(2).locator('.chunk', { hasText: 'next' }).locator('.lyr').click();
   await page.getByRole('button', { name: 'All songs' }).click();
   await page.getByRole('button', { name: /^G shape \d: barre, fret 3$/ }).click();
@@ -772,7 +782,7 @@ await ipad.close();
   assert.doesNotMatch(readFileSync(join(user, 'settings.json'), 'utf8'), /"held-test": ?48/);
   await page.getByRole('button', { name: /^More/ }).click();
   await page.getByRole('button', { name: '← Library' }).click();
-  console.log('✓ practice: dragged bars loop at once (mouse and touch hold), ✕ and Esc stop the loop, no Loop button or L, row menu skips and restores a row, a barre G here and for all songs, window grips on top, diagrams close and come back, U hides and shows the tuner, text size per song');
+  console.log('✓ practice: dragged bars loop at once (mouse and touch hold), ✕ and Esc stop the loop, no Loop button or L, row menu skips and restores a row, a barre G here and for all songs (marked III, the mark can be turned off), window grips on top, diagrams close and come back, U hides and shows the tuner, text size per song');
 }
 
 await page.getByRole('button', { name: 'Settings' }).click();

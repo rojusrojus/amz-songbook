@@ -117,7 +117,7 @@ label.check input, label.toggle input { min-height: 0; width: 20px; height: 20px
 .lyr { position: relative; display: inline-block; }
 .lyr-fill { position: absolute; left: 0; top: 0; overflow: hidden; white-space: pre; color: var(--text); }
 .chord-row { display: flex; flex-wrap: wrap; gap: .2em .9em; align-items: baseline; }
-.row-chord { color: var(--chord); font-weight: 700; font-size: .8em; opacity: .75; }
+.row-chord { color: var(--chord); font-weight: 700; font-size: .8em; }
 .chord-row.current .row-chord { opacity: 1; }
 .chord-row .row-chord.done { opacity: .45; }
 .chord-row .row-chord.now { opacity: 1; text-decoration: underline; text-underline-offset: .15em; text-decoration-thickness: .06em; }
@@ -196,7 +196,7 @@ label.check input, label.toggle input { min-height: 0; width: 20px; height: 20px
 .page-next { color: var(--dim); margin-top: .2em; }
 .page-next .lyr-base { color: var(--dim); }
 .chord-panel { flex: none; padding: 14px 10px; display: flex; flex-direction: column; align-items: center; gap: 18px; border-left: 1px solid var(--line); }
-.next-chord { display: flex; flex-direction: column; align-items: center; opacity: .75; }
+.next-chord { display: flex; flex-direction: column; align-items: center; }
 .count-in { position: absolute; inset: 0; display: grid; place-items: center; font-size: 30vh; font-weight: 800; color: var(--accent); pointer-events: none; text-shadow: 0 0 40px color-mix(in srgb, var(--accent) 40%, transparent); }
 .overlay-panel { position: absolute; right: 18px; top: 10px; width: min(440px, 90vw); z-index: 5; }
 .beats { display: inline-flex; gap: 6px; margin: 0 6px; }
@@ -608,3 +608,6 @@ details.import[open] > summary { margin-bottom: 8px; }
 .locked-ctl output { opacity: 1; }
 button.lock.nudge { animation: lock-nudge .7s ease; }
 @keyframes lock-nudge { 0%, 100% { transform: none; } 15%, 45% { transform: translateX(-4px); box-shadow: 0 0 0 3px var(--accent); color: var(--accent); } 30%, 60% { transform: translateX(4px); box-shadow: 0 0 0 3px var(--accent); color: var(--accent); } }
+
+/* Barre mark: the barre's fret in roman numerals, under a little bar, next to the chord name */
+.barre-mark { font-size: .6em; font-weight: 700; margin-left: .12em; padding-top: .08em; border-top: .12em solid currentColor; letter-spacing: .02em; vertical-align: .5em; line-height: 1; font-family: Georgia, 'Times New Roman', serif; }

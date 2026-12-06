@@ -22,6 +22,14 @@ export function isBarre(s: ChordShape | null | undefined): boolean {
   return sounding.filter(f => f === low).length >= 2;
 }
 
+/** The fret a barre shape is barred at (as played, from the capo), or null when it is not a barre. */
+export function barreFret(s: ChordShape | null | undefined): number | null {
+  if (!isBarre(s)) return null;
+  return Math.min(...s!.frets.filter(f => f > 0));
+}
+const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV'];
+export const roman = (n: number) => ROMAN[n] ?? String(n);
+
 export type ShapeScope = 'here' | 'part' | 'song' | 'all';
 export interface ShapeSource { occ?: string; section?: SongSection }
 
