@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useClickAway } from '../useClickAway';
 import { subscribe } from '../sync';
-import { LANGUAGES, STATUSES, STANDARD_TUNING, type Playlist, type SongSummary, type Status } from '../../shared/model';
+import { LANGUAGES, SHOW_LANGUAGE, STATUSES, STANDARD_TUNING, type Playlist, type SongSummary, type Status } from '../../shared/model';
 import { formatDuration } from '../../shared/takes';
 import { api, isCloud, isDesktop } from '../api';
 import { CloudChip } from '../cloud/CloudUi';
@@ -41,7 +41,7 @@ export function Library() {
   const [status, setStatus] = useState<Status | 'all'>('all');
   const [lang, setLang] = useState<string>('all');
   const [q, setQ] = useState('');
-  const [sort, setSort] = useState<SortKey>(() => (localStorage.getItem('amz-sort') as SortKey) || 'status');
+  const [sort, setSort] = useState<SortKey>(() => { const k = localStorage.getItem('amz-sort') as SortKey | null; return k && k in SORTS && (SHOW_LANGUAGE || k !== 'language') ? k : 'status'; });
   const pickSort = (k: SortKey) => { setSort(k); localStorage.setItem('amz-sort', k); };
   /** Change a song's status right on its card (saved at once, metadata only). */
   async function setSongStatus(slug: string, next: Status) {
@@ -139,10 +139,10 @@ export function Library() {
           </span>}
         </div>
         {!amz && <>
-        <div className="filter-row" role="group" aria-label="Language">
+        {SHOW_LANGUAGE && <div className="filter-row" role="group" aria-label="Language">
           <span className="filter-label">Show language</span>
           <div className="chips">{['all', ...LANGUAGES].map(l => <button key={l} className={lang === l ? 'chip on' : 'chip'} onClick={() => setLang(l)} aria-pressed={lang === l}>{l === 'all' ? 'All' : l}</button>)}</div>
-        </div>
+        </div>}
         <div className="filter-row" role="group" aria-label="Status">
           <span className="filter-label">Show status</span>
           <div className="chips">{(['all', ...STATUSES] as const).map(s => <button key={s} className={`chip st-chip-${s} ${status === s ? 'on' : ''}`} onClick={() => setStatus(s)} aria-pressed={status === s}>{s === 'all' ? 'All' : s === 'uploaded' ? '★ uploaded' : s}</button>)}</div>
@@ -152,7 +152,7 @@ export function Library() {
           {current
             ? <select id="lib-sort" className="sort-select" disabled value="playlist"><option value="playlist">Playlist order (▲ ▼ on the cards)</option></select>
             : <select id="lib-sort" className="sort-select" value={sort} onChange={e => pickSort(e.target.value as SortKey)}>
-              {(Object.keys(SORTS) as SortKey[]).map(k => <option key={k} value={k}>{SORTS[k].label}</option>)}
+              {(Object.keys(SORTS) as SortKey[]).filter(k => SHOW_LANGUAGE || k !== 'language').map(k => <option key={k} value={k}>{SORTS[k].label}</option>)}
             </select>}
           <span className="muted small">{shown.length} of {songs?.length ?? 0} songs</span>
           <button className={`chip ${showArt ? 'on' : ''}`} aria-pressed={showArt} onClick={() => void update({ showArt: !showArt })} title="Pictures behind the song cards">🖼 Pictures {showArt ? 'on' : 'off'}</button>

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { barChordsUsed, isBeforeStart, isPlayed, legacyToBars, loadBarSheet, serializeBarSheet, type BarSheet } from '../../shared/bars';
 import { displayChord, simplifyChord, transposeChord } from '../../shared/chords';
 import { importSheet } from '../../shared/importer';
-import { LANGUAGES, newMeta, SPOTS, STATUSES, TIME_SIGNATURES, type SongMeta } from '../../shared/model';
+import { LANGUAGES, SHOW_LANGUAGE, newMeta, SPOTS, STATUSES, TIME_SIGNATURES, type SongMeta } from '../../shared/model';
 import { History, setRowStart, setRowStop } from '../../shared/rhythmOps';
 import { fromUG, toUG, ugWarnings } from '../../shared/ugText';
 import { download } from './TakesView';
@@ -289,7 +289,7 @@ export function SongEdit({ slug }: { slug: string | null }) {
         <label>BPM<input type="number" min={30} max={240} value={meta.bpm} onChange={e => set('bpm', Number(e.target.value) || 80)} /></label>
         <label>Time<select value={meta.timeSignature} onChange={e => set('timeSignature', e.target.value as SongMeta['timeSignature'])}>{TIME_SIGNATURES.map(t => <option key={t}>{t}</option>)}</select></label>
         <label>Status<select value={meta.status} onChange={e => set('status', e.target.value as SongMeta['status'])}>{STATUSES.map(t => <option key={t}>{t}</option>)}</select></label>
-        <label>Language<select value={meta.language} onChange={e => set('language', e.target.value as SongMeta['language'])}>{LANGUAGES.map(t => <option key={t}>{t}</option>)}</select></label>
+        {SHOW_LANGUAGE && <label>Language<select value={meta.language} onChange={e => set('language', e.target.value as SongMeta['language'])}>{LANGUAGES.map(t => <option key={t}>{t}</option>)}</select></label>}
         <label>Recording spot<input list="spots" value={meta.spot} onChange={e => set('spot', e.target.value)} /><datalist id="spots">{SPOTS.map(s => <option key={s} value={s} />)}</datalist></label>
         <label className="wide">Notes<textarea rows={2} value={meta.notes} onChange={e => set('notes', e.target.value)} /></label>
       </section>
