@@ -145,7 +145,7 @@ label.check input, label.toggle input { min-height: 0; width: 20px; height: 20px
 .hide-controls .controls { opacity: 0; pointer-events: none; }
 .hide-controls { cursor: none; }
 .stage-body { position: relative; display: flex; min-height: 0; }
-.viewport { flex: 1; overflow: hidden; position: relative; padding: 0 5vw; }
+.viewport { flex: 1; overflow: hidden; position: relative; padding: 0 5vw; touch-action: none; } /* the stage scrolls itself; Safari must not take a hold-and-drag as a page scroll */
 .scroller { will-change: transform; padding-top: 4px; }
 /* Scroll mode: the active line zooms in; the others are smaller and dimmer. */
 .stage-line { padding: .1em 0; cursor: pointer; font-weight: 500; font-size: .66em; opacity: .7;

@@ -53,6 +53,32 @@ try {
   await page.locator('.song-card', { hasText: 'Smoke Song' }).waitFor({ timeout: 15000 });
   await page.locator('.song-card', { hasText: 'Smoke Song' }).and(page.locator('.has-art')).waitFor({ timeout: 15000 });
   console.log('✓ web: first login by the emailed link asks for a password; the song and its picture are there');
+  // Loop what you select on the stage: press and drag (mouse); touch and hold, then drag (iPad, real touch events).
+  {
+    const barBox = async (pg, r, i) => { const bb = await pg.locator(`[data-row="${r}"] [data-bar="${i}"]`).first().boundingBox(); return { x: bb.x + bb.width / 2, y: bb.y + bb.height / 2 }; };
+    await page.locator('.song-card', { hasText: 'Smoke Song' }).getByRole('button', { name: '▶ Stage' }).click();
+    await page.locator('[data-row="0"] [data-bar="1"]').first().waitFor();
+    const p1 = await barBox(page, 0, 0), p2 = await barBox(page, 0, 1);
+    await page.mouse.move(p1.x, p1.y); await page.mouse.down(); await page.mouse.move(p2.x, p2.y, { steps: 6 });
+    assert.equal(await page.locator('.sel').count(), 2, 'mouse: two bars selected');
+    await page.mouse.up(); await page.getByRole('button', { name: 'Stop looping' }).waitFor();
+    await page.keyboard.press('Escape'); await page.keyboard.press('Space');
+    const ipad = await browser.newContext({ viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: true, storageState: await ctx.storageState() });
+    const p = await ipad.newPage(); await p.goto(page.url());
+    await p.locator('.song-card', { hasText: 'Smoke Song' }).getByRole('button', { name: '▶ Stage' }).click();
+    await p.locator('[data-row="0"] [data-bar="1"]').first().waitFor();
+    assert.equal(await p.locator('.viewport').evaluate(e => getComputedStyle(e).touchAction), 'none', 'the stage keeps touch gestures');
+    const cdp = await ipad.newCDPSession(p);
+    const touch = (type, pt) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pt ? [pt] : [] });
+    const q1 = await barBox(p, 0, 0), q2 = await barBox(p, 0, 1);
+    await touch('touchStart', q1); await p.waitForTimeout(600);
+    for (let k = 1; k <= 6; k++) await touch('touchMove', { x: q1.x + (q2.x - q1.x) * k / 6, y: q1.y });
+    assert.equal(await p.locator('.sel').count(), 2, 'touch: two bars selected');
+    await touch('touchEnd'); await p.getByRole('button', { name: 'Stop looping' }).waitFor();
+    await ipad.close();
+    await page.getByRole('button', { name: '← Library' }).click();
+  }
+  console.log('✓ web: bars selected on the stage loop (mouse drag; touch and hold, then drag)');
   await page.getByRole('button', { name: 'Settings' }).click();
   page.once('dialog', d => void d.accept());
   await page.getByRole('button', { name: 'Sign out' }).click();
