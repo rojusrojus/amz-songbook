@@ -1,5 +1,5 @@
 // The web app (iPad, iPhone) against the real account, with a throwaway test user (created and deleted here; your own
-// songs are never touched): sign in with an emailed code, a song from the account appears, then with no internet the
+// songs are never touched): first login by the emailed link, then a password is created, a song from the account appears, then with no internet the
 // app still opens, plays the song and keeps an edit, which reaches the account once back online.
 // Needs: `supabase login` on this Mac (the secret key is read for this run only), Google Chrome, `npm run web:build`.
 import { chromium } from 'playwright-core';
@@ -17,13 +17,17 @@ const admin = (path, init = {}) => fetch(`${URL_}${path}`, { ...init, headers: {
 
 const email = `amz-web-smoke-${Date.now()}@example.com`;
 const pw1 = `Smoke-${Math.random().toString(36).slice(2)}-1`; const pw2 = `Smoke-${Math.random().toString(36).slice(2)}-2`;
-const user = await admin('/auth/v1/admin/users', { method: 'POST', body: JSON.stringify({ email, password: pw1, email_confirm: true }) });
+const user = await admin('/auth/v1/admin/users', { method: 'POST', body: JSON.stringify({ email, email_confirm: true }) }); // no password yet
 const shots = process.env.SHOTS || '/tmp';
 let server; let browser;
 try {
   const now = new Date().toISOString();
   const meta = { slug: 'smoke-song', title: 'Smoke Song', artist: 'Test', bpm: 120, timeSignature: '4/4', tuning: 'E A D G B E', capo: 0, transpose: 0, simplify: false, chordsAreShapes: true, status: 'learning', language: 'English', spot: '', notes: '', key: '', barOverrides: {}, createdAt: now, updatedAt: now };
-  await admin('/rest/v1/songs', { method: 'POST', body: JSON.stringify({ user_id: user.id, slug: 'smoke-song', meta, cho: '{time: 4/4}\n{x_bars: 1}\n{start_of_verse: Verse}\n| [G]one | [C]two |\n{end_of_verse}\n', parts: {} }) });
+  await admin('/rest/v1/songs', { method: 'POST', body: JSON.stringify({ user_id: user.id, slug: 'smoke-song', meta, cho: '{time: 4/4}\n{x_bars: 1}\n{start_of_verse: Verse}\n| [G]one | [C]two |\n{end_of_verse}\n', parts: {}, art: { source: 'album', url: 'https://example.mzstatic.com/x.png', credit: 'Test art', type: 'image/png', index: 0, of: 1 } }) });
+  // A 1×1 picture for its card, in the account's storage (as the upload from the Mac does).
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  const up = await fetch(`${URL_}/storage/v1/object/artwork/${user.id}/smoke-song.img`, { method: 'POST', headers: { apikey: SECRET, authorization: `Bearer ${SECRET}`, 'content-type': 'image/png' }, body: png });
+  assert.ok(up.ok, `picture upload ${up.status}`);
 
   // WEB_URL=https://… tests the deployed site; otherwise this build, served here.
   if (!process.env.WEB_URL) {
@@ -35,7 +39,23 @@ try {
   const ctx = await browser.newContext({ viewport: { width: 1180, height: 820 } });
   const page = await ctx.newPage();
   page.on('pageerror', e => console.error('page error:', e.message));
-  await page.goto(process.env.WEB_URL || 'http://localhost:4173/');
+  const site = process.env.WEB_URL || 'http://localhost:4173/';
+  // First login: the emailed link (made here, so no email is sent), then create the password.
+  const link = await admin('/auth/v1/admin/generate_link', { method: 'POST', body: JSON.stringify({ type: 'magiclink', email, redirect_to: site }) });
+  await page.goto(link.action_link ?? link.properties.action_link);
+  await page.getByRole('heading', { name: 'Welcome' }).waitFor({ timeout: 15000 });
+  await page.getByLabel('Create password').fill(pw1);
+  await page.getByLabel('Repeat password').fill(pw1 + 'x');
+  await page.getByRole('button', { name: /Save password/ }).click();
+  await page.getByText('The two passwords are not the same.').waitFor();
+  await page.getByLabel('Repeat password').fill(pw1);
+  await page.getByRole('button', { name: /Save password/ }).click();
+  await page.locator('.song-card', { hasText: 'Smoke Song' }).waitFor({ timeout: 15000 });
+  await page.locator('.song-card', { hasText: 'Smoke Song' }).and(page.locator('.has-art')).waitFor({ timeout: 15000 });
+  console.log('✓ web: first login by the emailed link asks for a password; the song and its picture are there');
+  await page.getByRole('button', { name: 'Settings' }).click();
+  page.once('dialog', d => void d.accept());
+  await page.getByRole('button', { name: 'Sign out' }).click();
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password', { exact: true }).fill('wrong-password');
   await page.getByRole('button', { name: 'Sign in' }).click();
@@ -43,7 +63,7 @@ try {
   await page.getByLabel('Password', { exact: true }).fill(pw1);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await page.locator('.song-card', { hasText: 'Smoke Song' }).waitFor({ timeout: 15000 });
-  console.log('✓ web: a wrong password is refused; signed in, the song on the account is on this device');
+  console.log('✓ web: signed out; a wrong password is refused; signed in with the new password, the song is back');
 
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
   await page.reload(); await page.locator('.song-card', { hasText: 'Smoke Song' }).waitFor(); // now served by the service worker
@@ -55,6 +75,7 @@ try {
   await page.locator('.song-card', { hasText: 'Smoke Song' }).waitFor({ timeout: 10000 });
   await page.locator('.song-card', { hasText: 'Smoke Song' }).getByRole('button', { name: '▶ Stage' }).click();
   await page.locator('[data-chord="G"]').first().waitFor();
+  assert.equal(await page.evaluate(() => navigator.onLine), false);
   await page.screenshot({ path: join(shots, 'amz-web-offline-stage.png') });
   await page.getByRole('button', { name: '← Library' }).click();
   // An edit with no internet: kept on the device, waiting.

@@ -36,9 +36,14 @@ export async function finishLink(): Promise<boolean> {
   remember(data.session.user.id, data.session.user.email);
   return true;
 }
+/** Signed in by link but no password yet (first login): ask for one before going on. */
+export async function needsPassword(): Promise<boolean> {
+  const { data } = await supabase().auth.getSession();
+  return !!data.session && !data.session.user.user_metadata?.password_set;
+}
 /** A password for signing in on the iPad and iPhone. */
 export async function setPassword(password: string) {
-  const { error } = await supabase().auth.updateUser({ password });
+  const { error } = await supabase().auth.updateUser({ password, data: { password_set: true } });
   if (error) throw new Error(error.message);
 }
 export async function signOut() {
@@ -76,7 +81,7 @@ export async function syncNow(): Promise<SyncResult | null> {
     setStatus({ state: 'idle', last, pending: await pendingCount(), error: undefined });
     const songs = new Set<string>();
     for (const c of r.changed) {
-      if (c.kind === 'songs') { songs.add(c.key); emit({ type: 'changed', what: 'song', slug: c.key }); }
+      if (c.kind === 'songs') { songs.add(c.key); emit({ type: 'changed', what: 'song', slug: c.key }); emit({ type: 'changed', what: 'art', slug: c.key }); }
       else if (c.kind === 'playlists') emit({ type: 'changed', what: 'playlists' });
     }
     if (r.changed.length) emit({ type: 'changed', what: 'library' });
@@ -181,7 +186,23 @@ export const cloudApi: Api = {
   },
   async findArtwork() { throw new Error(NOT_HERE); },
   async chooseArtwork() { throw new Error(NOT_HERE); },
-  async getArtwork() { return null; },
+  async getArtwork(slug) {
+    // The picture chosen on the Mac: kept on this device once downloaded, so cards have it offline too.
+    const rec = await st().get('songs', slug); const art = rec?.data.art;
+    if (!art) return null;
+    if (art.none) return { none: true as const };
+    const key = `art:${slug}:${art.url ?? ''}`;
+    const info = { credit: art.credit ?? '', index: art.index ?? 0, of: art.of ?? 0 };
+    const kept = await st().getMeta(key);
+    if (kept) return { url: kept, ...info };
+    if (!navigator.onLine) return null;
+    const uid = localStorage.getItem(USER_KEY);
+    const { data, error } = await supabase().storage.from('artwork').download(`${uid}/${slug}.img`);
+    if (error || !data) return null;
+    const url = await new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => no(r.error); r.readAsDataURL(new Blob([data], { type: art.type ?? 'image/jpeg' })); });
+    await st().setMeta(key, url);
+    return { url, ...info };
+  },
   async exportTakes() { return null; },
   async chooseDataDir() { return readSettings(); },
   async showDataFolder() { /* desktop only */ },

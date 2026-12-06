@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { cloudStatus, finishLink, onCloudStatus, sendLink, setPassword, signInPassword, signOut, syncNow, type CloudStatus } from './cloudApi';
+import { cloudStatus, finishLink, needsPassword, onCloudStatus, sendLink, setPassword, signInPassword, signOut, syncNow, type CloudStatus } from './cloudApi';
 
 /** Sign in once on this device: email and password; or an emailed link (first time on the Mac, or a forgotten password). */
 export function SignIn({ onDone }: { onDone: () => void }) {
@@ -7,7 +7,9 @@ export function SignIn({ onDone }: { onDone: () => void }) {
   const [password, setPw] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
-  useEffect(() => { void finishLink().then(ok => ok && onDone()); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const [create, setCreate] = useState(false);
+  useEffect(() => { void finishLink().then(async ok => { if (!ok) return; if (await needsPassword()) setCreate(true); else onDone(); }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  if (create) return <CreatePassword onDone={onDone} />;
   const run = async (f: () => Promise<void>) => { setBusy(true); setMsg(''); try { await f(); } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); } };
   return (
     <main className="page sign-in">
@@ -19,7 +21,7 @@ export function SignIn({ onDone }: { onDone: () => void }) {
           <label className="field">Password<input type="password" autoComplete="current-password" required value={password} disabled={busy} onChange={e => setPw(e.target.value)} aria-label="Password" /></label>
           <button className="primary" disabled={busy}>Sign in</button>
         </form>
-        <p className="muted small">First time, or forgot the password? <button className="link small" disabled={busy || !email.trim()} onClick={() => void run(async () => { await sendLink(email); setMsg('We emailed you a sign-in link. Open it in this browser, then set a password in Settings → Account.'); })}>Email me a sign-in link</button></p>
+        <p className="small">First time here, or forgot the password? <button className="link small" disabled={busy || !email.trim()} onClick={() => void run(async () => { await sendLink(email); setMsg('We emailed you a sign-in link. Open it on this device: you will then create your password.'); })}>Email me a sign-in link</button></p>
         {msg && <p className="small" role="status">{msg}</p>}
       </section>
     </main>
@@ -76,5 +78,27 @@ function PasswordForm() {
       <button disabled={busy}>Set password</button>
       {msg && <span className="small" role="status" aria-label="Password status">{msg}</span>}
     </form>
+  );
+}
+
+/** First login (by the emailed link): create the password used from now on, on every device. */
+export function CreatePassword({ onDone }: { onDone: () => void }) {
+  const [pw, setPw] = useState(''); const [again, setAgain] = useState(''); const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false);
+  return (
+    <main className="page sign-in">
+      <section className="panel">
+        <h1>Welcome</h1>
+        <p className="muted">Create your password. You will use it with your email to sign in on your iPad and iPhone.</p>
+        <form onSubmit={e => { e.preventDefault();
+          if (pw !== again) { setMsg('The two passwords are not the same.'); return; }
+          setBusy(true); setMsg('');
+          setPassword(pw).then(onDone).catch(err => setMsg(err instanceof Error ? err.message : String(err))).finally(() => setBusy(false)); }}>
+          <label className="field">New password<input type="password" autoComplete="new-password" minLength={8} required value={pw} onChange={e => setPw(e.target.value)} aria-label="Create password" /></label>
+          <label className="field">Again<input type="password" autoComplete="new-password" minLength={8} required value={again} onChange={e => setAgain(e.target.value)} aria-label="Repeat password" /></label>
+          <button className="primary" disabled={busy}>Save password and open my songs</button>
+        </form>
+        {msg && <p className="small" role="status">{msg}</p>}
+      </section>
+    </main>
   );
 }

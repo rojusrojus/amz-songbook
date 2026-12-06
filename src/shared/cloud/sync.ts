@@ -8,10 +8,11 @@
 //  · takes: both lists are merged (by when each take started).
 //  · playlists: merged by playlist; this device's version of a playlist wins.
 //  · settings: this device's settings win.
-import type { Playlist, Settings, SongMeta, Take } from '../model';
+import type { ArtChoice, Playlist, Settings, SongMeta, Take } from '../model';
 import type { SongParts } from '../parts';
 
-export interface SongRow { slug: string; meta: SongMeta; cho: string; parts: SongParts; deleted: boolean; updated_at: string }
+/** art: the card picture chosen on the Mac (the image is in the account's storage), or {none: true}. */
+export interface SongRow { slug: string; meta: SongMeta; cho: string; parts: SongParts; deleted: boolean; art?: ArtChoice | null; updated_at: string }
 export interface TakesRow { slug: string; takes: Take[]; deleted: boolean; updated_at: string }
 export interface PlaylistsRow { list: Playlist[]; updated_at: string }
 export interface SettingsRow { data: Partial<Settings>; updated_at: string }

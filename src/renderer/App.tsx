@@ -1,8 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import type { Settings } from '../shared/model';
 import { api, isCloud, isDesktop } from './api';
-import { signedIn, startCloud } from './cloud/cloudApi';
-import { SignIn } from './cloud/CloudUi';
+import { needsPassword, signedIn, startCloud } from './cloud/cloudApi';
+import { CreatePassword, SignIn } from './cloud/CloudUi';
 import { initUsageLog, logView, setUsageEnabled } from './usage';
 import { Library } from './views/Library';
 import { SongEdit } from './views/SongEdit';
@@ -67,6 +67,9 @@ export function App() {
   // The web app: signed in once on this device, then it syncs in the background.
   const [authed, setAuthed] = useState(!isCloud || signedIn());
   useEffect(() => { if (isCloud && authed) startCloud(); }, [authed]);
+  // Signed in by the emailed link but left before creating a password: ask again.
+  const [askPassword, setAskPassword] = useState(false);
+  useEffect(() => { if (isCloud && authed && navigator.onLine) void needsPassword().then(setAskPassword).catch(() => undefined); }, [authed]);
 
   useEffect(() => {
     api.getSettings().then(async s => {
@@ -92,6 +95,7 @@ export function App() {
   }, []);
 
   if (!authed) return <SignIn onDone={() => setAuthed(true)} />;
+  if (askPassword) return <CreatePassword onDone={() => setAskPassword(false)} />;
   if (error) return <main className="page"><p className="error">{error}</p></main>;
   if (!settings) return <main className="page"><p className="muted">Loading…</p></main>;
   return (
