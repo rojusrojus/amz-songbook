@@ -13,6 +13,7 @@ import type { ChordEvent } from '../../shared/playback';
 import { localStamp } from '../../shared/takes';
 import { beatsPerBar, tapTempo } from '../../shared/timing';
 import { shapeAt, shapeForEvent, setShapePref, shapeCtx } from '../stage/shapes';
+import { chooseShape, shapeChoices, shapeKey } from '../../shared/shapes';
 import { api, isDesktop } from '../api';
 import { macNow, macTimeOf, subscribe, thisDevice, useSyncRole } from '../sync';
 import { beatAt, type PlayState } from '../../shared/sync';
@@ -573,6 +574,15 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
   const diagramOf = (e: ChordEvent) => (g2 && nameOf ? guitar2Shape(nameOf(e.name), g2, g2prefs) : shapeForEvent(e, meta, sheet, vctx));
   const show = (c?: string) => (c ? (nameOf ? nameOf(c) : displayChord(c, meta.transpose, meta.simplify)) : '');
   const vctx = shapeCtx(meta, sheet, prefs);
+  // ‹ › beside the diagram: step through the usual shapes for the chord shown, for this whole song (as the word
+  // menu's "Shape for: song"). Only for the written chord (not transposed or simplified) on the main guitar.
+  const cycleShape = curEv && curChord && !g2 && !nameOf && !meta.transpose && !meta.simplify && shapeChoices(curChord, vctx).length > 1
+    ? (dir: 1 | -1) => {
+      const opts = shapeChoices(curChord, vctx); const cur = shapeForEvent(curEv, meta, sheet, vctx);
+      if (cur && !opts.some(o => shapeKey(o) === shapeKey(cur))) opts.unshift(cur);
+      const i = Math.max(0, opts.findIndex(o => !!cur && shapeKey(o) === shapeKey(cur)));
+      applyRhythm(chooseShape(sheet, vctx, curChord, opts[(i + dir + opts.length) % opts.length], 'song', { s: 0, r: 0, bar: 0, chord: 0 }).sheet);
+    } : null;
   const sectionStarts = sheet.sections.map((s, si) => ({ name: s.name || `Part ${si + 1}`, i: rows.findIndex(r => r.section === si) })).filter(s => s.i >= 0);
   const rhythmAddr = currentRow ? { s: currentRow.section, r: currentRow.row } : null;
 
@@ -704,7 +714,11 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
               <BassDiagram note={show(curChord)} chord={sounding(curChord)} tuning={bass.tuning} size={Math.round(panelW * 0.8)} />
               {nextChord && <div className="next-chord"><span className="muted small">next</span><BassDiagram note={show(nextChord)} chord={sounding(nextChord)} tuning={bass.tuning} size={Math.round(panelW * 0.5)} /></div>}
             </> : <>
-              <ChordDiagram name={show(curChord)} shape={diagramOf(curEv!)} size={Math.round(panelW * 0.8)} capo={g2 ? g2.capo : meta.capo} />
+              <div className="shape-cycle">
+                {cycleShape && <button className="shape-arrow controls" onClick={() => cycleShape(-1)} aria-label={`Previous ${curChord} shape`} data-tip="Other shape for this chord (this song)">‹</button>}
+                <ChordDiagram name={show(curChord)} shape={diagramOf(curEv!)} size={Math.round(panelW * 0.8)} capo={g2 ? g2.capo : meta.capo} />
+                {cycleShape && <button className="shape-arrow controls" onClick={() => cycleShape(1)} aria-label={`Next ${curChord} shape`} data-tip="Other shape for this chord (this song)">›</button>}
+              </div>
               {nextChord && <div className="next-chord"><span className="muted small">next</span><ChordDiagram name={show(nextChord)} shape={diagramOf(nextEv!)} size={Math.round(panelW * 0.5)} /></div>}
             </>}
           </aside>

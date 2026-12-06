@@ -56,6 +56,14 @@ try {
     await card.getByRole('button', { name: '▶ Stage' }).click();
     await page.locator('[data-row="0"]').first().waitFor();
     await report('stage');
+    if (size.name === 'ipad-landscape') { // ‹ › on the chord diagram: another shape, and back
+      const svg = () => page.locator('.chord-panel .shape-cycle svg').first().innerHTML();
+      const before = await svg();
+      await page.getByRole('button', { name: /^Next G shape/ }).click(); await page.waitForTimeout(300);
+      const after = await svg();
+      await page.getByRole('button', { name: /^Previous G shape/ }).click(); await page.waitForTimeout(300);
+      console.log(`chord arrows: ${before !== after && (await svg()) === before ? 'next shows another shape, previous goes back' : 'NOT WORKING'}`);
+    }
     await page.getByRole('button', { name: /Library/ }).first().click(); await card.waitFor();
     await card.getByRole('button', { name: /Edit/ }).first().click().catch(() => undefined);
     await page.waitForTimeout(600); await report('edit');
