@@ -12,6 +12,8 @@ import { KINDS, Syncer, type Data, type Kind, type Remote, type Rows } from '../
 import { PlayChannel, serverNow } from '../shared/cloud/play';
 import { clockOffset, type PlayState, type SyncEvent } from '../shared/sync';
 import { FileStore, fingerprint } from './cloudFiles';
+import { UsageUploader } from './cloudUsage';
+import type { UsageEvent } from '../shared/api';
 import { SettingsFile, Store, writeAtomic } from './storage';
 
 declare const __AMZ_CLOUD_URL__: string;
@@ -19,7 +21,7 @@ declare const __AMZ_CLOUD_KEY__: string;
 const URL_ = typeof __AMZ_CLOUD_URL__ === 'string' ? __AMZ_CLOUD_URL__ : '';
 const KEY = typeof __AMZ_CLOUD_KEY__ === 'string' ? __AMZ_CLOUD_KEY__ : '';
 
-interface Info { email: string | null; userId: string | null; linked: boolean; dataDir: string | null; last: number | null }
+interface Info { email: string | null; userId: string | null; linked: boolean; dataDir: string | null; last: number | null; usageBackfilled?: boolean }
 const NONE: Info = { email: null, userId: null, linked: false, dataDir: null, last: null };
 const strip = <K extends Kind>(r: Rows[K]) => { const { updated_at: _u, ...d } = r as Rows[K] & { updated_at: string }; return d as unknown as Data<K>; };
 const isOffline = (e: unknown) => /fetch failed|network|ENOTFOUND|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|socket|timed? ?out/i.test(String(e instanceof Error ? `${e.message} ${(e as { cause?: unknown }).cause ?? ''}` : e));
@@ -86,6 +88,25 @@ export class MacCloud {
     };
   }
 
+  // The usage log goes to the account too (as the web app's does); it waits while signed out or offline.
+  private usage: UsageUploader | null = null;
+  private get usageQ() { return (this.usage ??= new UsageUploader(this.dir)); }
+  logUsage(events: Partial<UsageEvent>[]) {
+    if (this.settings.read().usageLog === false) return;
+    this.usageQ.add(events);
+    if (this.info.userId) void this.usageQ.flush(this.client());
+  }
+  /** Once per Mac: the log kept here before this, so the account has the whole history. */
+  private sendUsageHistory() {
+    if (!this.info.userId || this.settings.read().usageLog === false) return;
+    if (!this.info.usageBackfilled) {
+      const dir = this.settings.read().dataDir;
+      this.usageQ.backfill([join(dir, 'usage-log.1.jsonl'), join(dir, 'usage-log.jsonl')]);
+      this.saveInfo({ usageBackfilled: true });
+    }
+    void this.usageQ.flush(this.client());
+  }
+
   // AMZ covers, through the account this Mac is signed in to (none when signed out).
   async covers(): Promise<Cover[]> { return this.info.userId ? fetchCovers(this.client()) : []; }
   async coversAdmin(): Promise<boolean> { return this.info.userId ? amAdmin(this.client()).catch(() => false) : false; }
@@ -137,9 +158,12 @@ export class MacCloud {
 
   async signOut() {
     this.stop();
+    // The usage waiting to go belongs to this account: send what can be sent, drop the rest (never to another account).
+    if (this.info.userId) await Promise.race([this.usageQ.flush(this.client()), new Promise(r => setTimeout(r, 3000))]);
+    this.usageQ.clear();
     try { await this.client().auth.signOut({ scope: 'local' }); } catch { /* offline: the session file goes anyway */ }
     rmSync(join(this.dir, 'cloud-auth.json'), { force: true }); rmSync(this.statePath, { force: true });
-    this.saveInfo({ ...NONE }); this.status = { state: 'idle', pending: 0 };
+    this.saveInfo({ ...NONE, usageBackfilled: this.info.usageBackfilled }); this.status = { state: 'idle', pending: 0 }; // the old log went once, to the first account
   }
 
   /** One sync round (calls made while one runs share it). */
@@ -188,8 +212,9 @@ export class MacCloud {
 
   start() {
     if (!this.info.linked || this.every) return;
-    this.every = setInterval(() => void this.syncNow(), 60_000);
+    this.every = setInterval(() => { void this.syncNow(); this.sendUsageHistory(); }, 60_000);
     void this.syncNow();
+    this.sendUsageHistory();
     this.startPlay();
   }
   stop() {

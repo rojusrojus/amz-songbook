@@ -143,6 +143,7 @@ const handlers: Api = {
       if (existsSync(file) && statSync(file).size > 5_000_000) renameSync(file, join(st.dataDir, 'usage-log.1.jsonl'));
       const clean = events.slice(0, 500).map(e => JSON.stringify({ t: String(e.t).slice(0, 30), kind: String(e.kind).slice(0, 10), what: String(e.what).slice(0, 80), view: e.view ? String(e.view).slice(0, 20) : undefined, song: e.song ? String(e.song).slice(0, 80) : undefined, ms: typeof e.ms === 'number' ? Math.round(e.ms) : undefined }));
       appendFileSync(file, clean.join('\n') + '\n');
+      cloud.logUsage(events.slice(0, 500)); // and to the account (device "mac"), when signed in
     } catch { /* logging must never break the app */ }
   },
   async openExternal(url) { if (/^https?:\/\//.test(url)) await shell.openExternal(url); },
