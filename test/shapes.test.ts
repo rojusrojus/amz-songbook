@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseBarSheet, serializeBarSheet } from '../src/shared/bars';
 import { buildBarTimeline, chordEventsAround } from '../src/shared/playback';
 import { chooseShape, isBarre, shapeAt, shapeChoices, shapeFromKey, shapeKey, shapeScope } from '../src/shared/shapes';
+import { songShapeStepper, stepShape } from '../src/renderer/stage/shapes';
 import type { VoicingContext } from '../src/shared/voicings';
 
 const SONG = `{time: 4/4}
@@ -97,5 +98,28 @@ describe('barre marks', () => {
     expect(barreFret({ frets: [-1, -1, 0, 2, 3, 2], baseFret: 1 })).toBeNull();
     expect(barreFret(null)).toBeNull();
     expect(roman(3)).toBe('III'); expect(roman(7)).toBe('VII');
+  });
+});
+
+describe('stepping shapes from the chord popup', () => {
+  const ctx: VoicingContext = { tuning: 'E A D G B E', chordsAreShapes: true, defines: {}, prefs: {} };
+  it('next and previous go round the usual shapes', () => {
+    const opts = shapeChoices('G', ctx);
+    expect(opts.length).toBeGreaterThan(2);
+    expect(shapeKey(stepShape('G', ctx, opts[0], 1)!)).toBe(shapeKey(opts[1]));
+    expect(shapeKey(stepShape('G', ctx, opts[0], -1)!)).toBe(shapeKey(opts[opts.length - 1]));
+    expect(shapeKey(stepShape('G', ctx, opts[opts.length - 1], 1)!)).toBe(shapeKey(opts[0]));
+  });
+  it('a shape of its own counts as the first; next goes to the usual one', () => {
+    const own = shapeFromKey('3x0033')!;
+    expect(shapeKey(stepShape('G', ctx, own, 1)!)).toBe(shapeKey(shapeChoices('G', ctx)[0]));
+  });
+  it('saved for the chord in the song: the song shows the new shape for every G', () => {
+    const sheet = parseBarSheet(SONG);
+    let saved = sheet;
+    const stepper = songShapeStepper(sheet, ctx, next => { saved = next; });
+    const next = stepper.step('G', shapeChoices('G', ctx)[0], 1)!;
+    expect(shapeKey(shapeAt('G', { ...ctx, defines: saved.defines }, { section: saved.sections[0] })!)).toBe(shapeKey(next));
+    expect(serializeBarSheet(saved, '4/4')).toContain('{define: G');
   });
 });

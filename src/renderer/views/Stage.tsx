@@ -12,8 +12,8 @@ import { drumPlan, soundingChord, bassNote, guitar2Ctx, guitar2Name, guitar2Shap
 import type { ChordEvent } from '../../shared/playback';
 import { localStamp } from '../../shared/takes';
 import { beatsPerBar, tapTempo } from '../../shared/timing';
-import { shapeAt, shapeForEvent, setShapePref, shapeCtx } from '../stage/shapes';
-import { chooseShape, shapeChoices, shapeKey } from '../../shared/shapes';
+import { shapeAt, shapeForEvent, setShapePref, shapeCtx, stepShape, songShapeStepper } from '../stage/shapes';
+import { chooseShape, shapeChoices } from '../../shared/shapes';
 import { api, isDesktop } from '../api';
 import { macNow, macTimeOf, subscribe, thisDevice, useSyncRole } from '../sync';
 import { beatAt, type PlayState } from '../../shared/sync';
@@ -605,11 +605,12 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
   // menu's "Shape for: song"). Only for the written chord (not transposed or simplified) on the main guitar.
   const cycleShape = curEv && curChord && !g2 && !nameOf && !meta.transpose && !meta.simplify && shapeChoices(curChord, vctx).length > 1
     ? (dir: 1 | -1) => {
-      const opts = shapeChoices(curChord, vctx); const cur = shapeForEvent(curEv, meta, sheet, vctx);
-      if (cur && !opts.some(o => shapeKey(o) === shapeKey(cur))) opts.unshift(cur);
-      const i = Math.max(0, opts.findIndex(o => !!cur && shapeKey(o) === shapeKey(cur)));
-      applyRhythm(chooseShape(sheet, vctx, curChord, opts[(i + dir + opts.length) % opts.length], 'song', { s: 0, r: 0, bar: 0, chord: 0 }).sheet);
+      const next = stepShape(curChord, vctx, shapeForEvent(curEv, meta, sheet, vctx), dir);
+      if (next) applyRhythm(chooseShape(sheet, vctx, curChord, next, 'song', { s: 0, r: 0, bar: 0, chord: 0 }).sheet);
     } : null;
+  // ‹ › and ← / → in the chord popup (a clicked chord in the lyrics), saved for the chord in this song.
+  // Only for the written chords (not transposed or simplified) on the main guitar, as the chord panel's arrows.
+  const popupShapes = !g2 && !nameOf && !meta.transpose && !meta.simplify ? songShapeStepper(sheet, vctx, applyRhythm) : undefined;
   const sectionStarts = sheet.sections.map((s, si) => ({ name: s.name || `Part ${si + 1}`, i: rows.findIndex(r => r.section === si) })).filter(s => s.i >= 0);
   const rhythmAddr = currentRow ? { s: currentRow.section, r: currentRow.row } : null;
 
@@ -773,7 +774,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
             onEdit={() => { setEditRow(a); setPanel('row'); }} onRhythm={() => { goRow(i); setPanel('rhythm'); }}
             onClose={() => setRowMenu(null)} />;
         })()}
-        {!bass && !keys && !drums && <ChordHover ctx={g2 ? guitar2Ctx(g2, g2prefs) : vctx} capo={g2 ? g2.capo : meta.capo} hover={phase === 'stopped'} />}
+        {!bass && !keys && !drums && <ChordHover ctx={g2 ? guitar2Ctx(g2, g2prefs) : vctx} capo={g2 ? g2.capo : meta.capo} hover={phase === 'stopped'} shapes={popupShapes} />}
         {set && phase === 'stopped' && tl.total > 0 && beat >= Math.min(stopBeat(tl, 0), tl.total) - 0.01 && set.songs[set.at + 1] && (
           <div className="next-song"><button className="primary" onClick={() => goSong(1)}>Next: {set.songs[set.at + 1].title} ⏭</button></div>
         )}
