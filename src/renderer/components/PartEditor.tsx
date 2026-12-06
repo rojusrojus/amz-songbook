@@ -1,6 +1,6 @@
 import { barChordsUsed, type BarSheet } from '../../shared/bars';
 import { DrumGrid } from './DrumGrid';
-import { PRESETS, setSub, type Groove, type Sub } from '../../shared/drums';
+import { FILLS, PRESETS, setSub, type Groove, type Sub } from '../../shared/drums';
 import { newDrumsPart, type DrumsPart, BASS_TUNINGS, bassNote, guitar2Ctx, guitar2Name, newBassPart, newGuitarPart, newKeysPart, soundingChord, type KeysPart, sectionNames, unmatched, type BassPart, type GuitarPart, type SectionPart } from '../../shared/parts';
 import { displayChord } from '../../shared/chords';
 import { BassDiagram } from './BassDiagram';
@@ -179,11 +179,12 @@ export function KeysEditor({ part, sheet, main, onChange }: { part: KeysPart | u
 }
 
 /** Pick a preset groove or the step size, for the song or one part of it. */
-function GrooveTools({ groove, bpb, ts, onChange, label }: { groove: Groove; bpb: number; ts?: string; onChange: (g: Groove) => void; label: string }) {
+function GrooveTools({ groove, bpb, ts, onChange, label, fills }: { groove: Groove; bpb: number; ts?: string; onChange: (g: Groove) => void; label: string; fills?: boolean }) {
+  const list = fills ? FILLS : PRESETS;
   return (
     <div className="row groove-tools">
-      <select value="" onChange={e => { const p = PRESETS.find(x => x.id === e.target.value); if (p) onChange(p.make(bpb, ts)); }} aria-label={`${label} preset`}>
-        <option value="">Start from…</option>{PRESETS.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
+      <select value="" onChange={e => { const p = list.find(x => x.id === e.target.value); if (p) onChange(p.make(bpb, ts)); }} aria-label={`${label} preset`}>
+        <option value="">Start from…</option>{list.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
       </select>
       <select value={groove.sub} onChange={e => onChange(setSub(groove, Number(e.target.value) as Sub, bpb))} aria-label={`${label} steps`}>
         <option value={2}>Eighths</option><option value={3}>Triplets</option><option value={4}>Sixteenths</option>
@@ -201,7 +202,8 @@ export function DrumsEditor({ part, sheet, bpb, ts, onChange }: { part: DrumsPar
     </div>
   );
   const names = sectionNames(sheet);
-  const lostGrooves = Object.keys(part.grooves).filter(n => !names.includes(n));
+  const lostGrooves = [...new Set([...Object.keys(part.grooves), ...Object.keys(part.fills ?? {})])].filter(n => !names.includes(n));
+  const setFill = (name: string, f: Groove | null | undefined) => { const fills = { ...part.fills }; if (f === undefined) delete fills[name]; else fills[name] = f; onChange({ ...part, fills }); };
   const setGroove = (name: string, g: Groove | undefined) => { const grooves = { ...part.grooves }; if (g) grooves[name] = g; else delete grooves[name]; onChange({ ...part, grooves }); };
   return (
     <div className="part-editor" aria-label="Drums">
@@ -211,6 +213,12 @@ export function DrumsEditor({ part, sheet, bpb, ts, onChange }: { part: DrumsPar
         <button className="small danger" onClick={() => confirm('Remove the drums part?') && onChange(undefined)}>Remove drums</button>
       </div>
       <DrumGrid groove={part.groove} bpb={bpb} allLanes onChange={groove => onChange({ ...part, groove })} label="" />
+      <div className="row part-head drum-fill-head">
+        <label className="small own-groove"><input type="checkbox" checked={!!part.fill} onChange={e => onChange({ ...part, fill: e.target.checked ? FILLS[0].make(bpb, ts) : undefined })} aria-label="Fill at the end of each part" /> <strong>Fill at the end of each part</strong></label>
+        {part.fill && <GrooveTools fills groove={part.fill} bpb={bpb} ts={ts} label="Song fill" onChange={fill => onChange({ ...part, fill })} />}
+        <label className="small own-groove"><input type="checkbox" checked={!!part.crash} onChange={e => onChange({ ...part, crash: e.target.checked || undefined })} aria-label="Crash on the 1 of each new part" /> Crash on the 1 of each new part</label>
+      </div>
+      {part.fill && <DrumGrid groove={part.fill} bpb={bpb} allLanes onChange={fill => onChange({ ...part, fill })} label="" />}
       {names.length > 0 && <h4>Parts that play differently</h4>}
       {names.map(n => {
         const g = part.grooves[n];
@@ -223,10 +231,19 @@ export function DrumsEditor({ part, sheet, bpb, ts, onChange }: { part: DrumsPar
               {!g && <span className="muted small">Plays the song groove.</span>}
             </div>
             {g && <DrumGrid groove={g} bpb={bpb} allLanes onChange={x => setGroove(n, x)} label="" />}
+            <div className="row">
+              <span className="small">Fill at the end</span>
+              <select value={!part.fills || !(n in part.fills) ? 'song' : part.fills[n] ? 'own' : 'none'} aria-label={`${n} fill`}
+                onChange={e => setFill(n, e.target.value === 'song' ? undefined : e.target.value === 'none' ? null : { ...(part.fill ?? FILLS[0].make(bpb, ts)) })}>
+                <option value="song">{part.fill ? 'Song fill' : 'None (no song fill)'}</option><option value="own">Own fill</option><option value="none">No fill</option>
+              </select>
+              {part.fills?.[n] && <GrooveTools fills groove={part.fills[n]!} bpb={bpb} ts={ts} label={`${n} fill`} onChange={x => setFill(n, x)} />}
+            </div>
+            {part.fills?.[n] && <DrumGrid groove={part.fills[n]!} bpb={bpb} allLanes onChange={x => setFill(n, x)} label="" />}
           </div>
         );
       })}
-      {lostGrooves.length > 0 && <p className="muted small">Grooves kept for parts no longer in the sheet: {lostGrooves.join(', ')}.</p>}
+      {lostGrooves.length > 0 && <p className="muted small">Grooves and fills kept for parts no longer in the sheet: {lostGrooves.join(', ')}.</p>}
       <SectionParts label="Drums" sections={part.sections} sheet={sheet} onChange={sections => onChange({ ...part, sections })} />
     </div>
   );

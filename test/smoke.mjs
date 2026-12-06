@@ -637,12 +637,18 @@ console.log('✓ live update: a change on the Mac shows on the other device');
   await page.getByRole('button', { name: 'Kick & (step 6)' }).first().click();
   await page.getByLabel('Chorus has its own groove').check();
   await page.getByLabel('Chorus groove preset').selectOption('floor');
+  // Fills: snare to toms at the end of each part, none after the chorus, a crash where a part starts.
+  await page.getByLabel('Fill at the end of each part').check();
+  await page.getByLabel('Song fill preset').selectOption('toms');
+  await page.getByLabel('Crash on the 1 of each new part').check();
+  await page.getByLabel('Chorus fill').selectOption('none');
   await page.screenshot({ path: join(shots, 'amz-drums-edit.png') });
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await page.getByText('Saved “River Lights (AMZ demo)”.').waitFor();
   const parts4 = JSON.parse(readFileSync(join(data, 'songs/river-lights-amz-demo-amz-demo.parts.json'), 'utf8'));
   assert.equal(parts4.drums.groove.hits.kick, 'x---xx--');
   assert.equal(parts4.drums.grooves.Chorus.name, 'floor');
+  assert.equal(parts4.drums.fill.name, 'toms'); assert.equal(parts4.drums.crash, true); assert.deepEqual(parts4.drums.fills, { Chorus: null });
   assert.ok(parts4.keys && parts4.bass && parts4.guitar2, 'other parts kept');
   await ipad.getByLabel('Instrument').selectOption('drums');
   await ipad.locator('.drum-panel').waitFor();
@@ -664,7 +670,16 @@ console.log('✓ live update: a change on the Mac shows on the other device');
   assert.ok(hits.kick > 0 && hits.hh > 0 && hits.sn > 0, `the groove plays kick, hi-hat and snare (${JSON.stringify(hits)})`);
   await ipad.screenshot({ path: join(shots, 'amz-drums-stage.png') });
   await ipad.keyboard.press('Space');
-  console.log('✓ drums: a groove grid saved beside the song (extra kick, the chorus four on the floor); the other device shows the groove, the step playing moves, the metronome plays the groove');
+  // Line by line: before a part ends, the fill shows as coming; the next part starts with a crash.
+  await ipad.locator('main.stage[data-phase="stopped"]').waitFor();
+  let sawFill = false;
+  for (let k = 0; k < 12 && !sawFill; k++) {
+    await ipad.keyboard.press('ArrowRight'); await ipad.waitForTimeout(150);
+    sawFill = /fill/.test(await ipad.locator('.drum-panel').innerText());
+  }
+  assert.ok(sawFill, 'a fill shows as coming before the part ends');
+  await ipad.screenshot({ path: join(shots, 'amz-drums-fill.png') });
+  console.log('✓ drums: a groove grid saved beside the song (extra kick, the chorus four on the floor, a fill at the end of each part but the chorus, crash on new parts); the other device shows the groove, the step playing moves, the metronome plays the groove');
   await page.getByRole('button', { name: '← Library' }).click();
   console.log('✓ bass: added and saved beside the song; the other device shows G and C (from Cadd9), G on the neck (5-string: E string, fret 3), the chorus note');
   console.log('✓ guitar 2: capo 5 and a chorus riff saved beside the song (nothing added to the main sheet); the other device shows D for G and the riff, the Mac stays on the main guitar');

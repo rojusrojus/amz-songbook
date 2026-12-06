@@ -91,7 +91,34 @@ export const PRESETS: { id: string; label: string; make: (bpb: number, ts?: stri
   { id: 'empty', label: 'Empty', make: (bpb, ts) => ({ sub: defaultSub(bpb, ts), hits: {} }) },
 ];
 
-export const presetLabel = (g: Groove) => PRESETS.find(p => p.id === g.name)?.label;
+/** Fills: one bar, played on the last bar of a part. Each keeps time in the first half and fills the second. */
+export const FILLS: { id: string; label: string; make: (bpb: number, ts?: string) => Groove }[] = [
+  { id: 'snare-run', label: 'Snare run', make: bpb => {
+    const n = bpb * 2; const half = Math.floor(bpb / 2) * 2;
+    return { name: 'snare-run', sub: 2, hits: { hh: lane(n, i => i < half), sn: lane(n, i => i >= half || (i % 4 === 2 && i < half)), kick: lane(n, i => i === 0) } };
+  } },
+  { id: 'toms', label: 'Snare to toms', make: bpb => {
+    const n = bpb * 4; const half = Math.floor(bpb / 2) * 4; const q = (n - half) / 2;
+    return { name: 'toms', sub: 4, hits: { hh: lane(n, i => i < half && i % 2 === 0), sn: lane(n, i => (i >= half && i < half + q) || (i === 4 && half > 4)), tom: lane(n, i => i >= half + q), kick: lane(n, i => i === 0) } };
+  } },
+  { id: 'quarters', label: 'Snare on every beat', make: bpb => {
+    const n = bpb * 2; return { name: 'quarters', sub: 2, hits: { sn: lane(n, i => i % 2 === 0), kick: lane(n, i => i === 0) } };
+  } },
+  { id: 'triplet', label: 'Triplet run', make: bpb => {
+    const n = bpb * 3; const half = Math.floor(bpb / 2) * 3;
+    return { name: 'triplet', sub: 3, hits: { hh: lane(n, i => i < half && i % 3 === 0), sn: lane(n, i => i >= half && i < n - 3), tom: lane(n, i => i >= n - 3), kick: lane(n, i => i === 0) } };
+  } },
+  { id: 'stop', label: 'Stop (hit on 1, then rest)', make: (bpb, ts) => ({ name: 'stop', sub: defaultSub(bpb, ts), hits: { crash: 'x', kick: 'x' } }) },
+];
+
+export const presetLabel = (g: Groove) => [...PRESETS, ...FILLS].find(p => p.id === g.name)?.label;
+
+/** A groove with a crash added on the 1. */
+export function withCrash(g: Groove, bpb: number): Groove {
+  const c = laneSteps(g, 'crash', bpb); if (c[0]) return g;
+  c[0] = true;
+  return { ...g, hits: { ...g.hits, crash: c.map(b => (b ? 'x' : '-')).join('') } };
+}
 
 /** Read a groove; anything unexpected is dropped. */
 export function parseGroove(v: unknown): Groove | undefined {
@@ -105,5 +132,5 @@ export function parseGroove(v: unknown): Groove | undefined {
     const clean = s.slice(0, 64).replace(/[^x-]/gi, '-').toLowerCase();
     if (clean.includes('x')) hits[l.id] = clean;
   }
-  return { sub, hits, ...(typeof o.name === 'string' && PRESETS.some(p => p.id === o.name) ? { name: o.name } : {}) };
+  return { sub, hits, ...(typeof o.name === 'string' && [...PRESETS, ...FILLS].some(p => p.id === o.name) ? { name: o.name } : {}) };
 }

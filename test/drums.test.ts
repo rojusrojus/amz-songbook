@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { hitsAtTick, laneSteps, parseGroove, PRESETS, setSub, stepAt, stepLabels, toggleHit } from '../src/shared/drums';
-import { grooveFor, newDrumsPart, parseParts, serializeParts } from '../src/shared/parts';
+import { FILLS, hitsAtTick, laneSteps, parseGroove, PRESETS, setSub, stepAt, stepLabels, toggleHit } from '../src/shared/drums';
+import { drumPlan, fillFor, grooveFor, newDrumsPart, parseParts, serializeParts } from '../src/shared/parts';
 
 const on = (s: boolean[]) => s.map((b, i) => (b ? i : -1)).filter(i => i >= 0);
 
@@ -52,5 +52,29 @@ describe('drums', () => {
     const sh = PRESETS[3].make(4); // shuffle, triplets: hats on 1 and "let"
     expect(hitsAtTick(sh, 4, 0, 4)).toEqual([]);
     expect(hitsAtTick(sh, 4, 0, 8)).toEqual(['hh']);
+  });
+  it('fills: the part\'s last bar plays its fill (after its last repeat), a crash where a new part starts', () => {
+    const d = newDrumsPart(4);
+    d.fill = FILLS[0].make(4);
+    d.fills = { Chorus: null };
+    d.crash = true;
+    // Verse (2 bars) twice, Chorus (2 bars), Verse (1 bar): section index per visit
+    const secs = [[0, 'Verse'], [0, 'Verse'], [0, 'Verse'], [0, 'Verse'], [1, 'Chorus'], [1, 'Chorus'], [2, 'Verse']] as const;
+    const plan = drumPlan(d, i => ({ index: secs[i][0], name: secs[i][1] }), secs.length, 4);
+    expect(plan.map(b => b.fill)).toEqual([false, false, false, true, false, false, false]);
+    expect(plan.map(b => b.crash)).toEqual([false, false, false, false, true, false, true]);
+    expect(plan[3].groove.name).toBe('snare-run');
+    expect(on(laneSteps(plan[4].groove, 'crash', 4))).toEqual([0]);
+    expect(plan[0].groove).toBe(plan[1].groove); // same object for the same bars
+    expect(plan[5].groove).toBe(d.groove);
+    expect(fillFor(d, 'Chorus')).toBeUndefined();
+    const back = parseParts(serializeParts({ drums: d })).drums!;
+    expect(back.fills).toEqual({ Chorus: null }); expect(back.crash).toBe(true); expect(back.fill?.name).toBe('snare-run');
+  });
+  it('fill presets keep time in the first half and fill the second', () => {
+    const f = FILLS[1].make(4); // snare to toms, sixteenths
+    expect(on(laneSteps(f, 'tom', 4))).toEqual([12, 13, 14, 15]);
+    expect(on(laneSteps(f, 'hh', 4))).toEqual([0, 2, 4, 6]);
+    for (const p of FILLS) for (const bpb of [2, 3, 4]) expect(Object.keys(p.make(bpb).hits).length).toBeGreaterThan(0);
   });
 });

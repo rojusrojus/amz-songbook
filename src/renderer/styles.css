@@ -611,3 +611,4 @@ button.lock.nudge { animation: lock-nudge .7s ease; }
 
 /* Barre mark: the barre's fret in roman numerals, under a little bar, next to the chord name */
 .barre-mark { font-size: .6em; font-weight: 700; margin-left: .12em; padding-top: .08em; border-top: .12em solid currentColor; letter-spacing: .02em; vertical-align: .5em; line-height: 1; font-family: Georgia, 'Times New Roman', serif; }
+.drum-fill-head { margin-top: 18px; flex-wrap: wrap; gap: 12px; }

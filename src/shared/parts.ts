@@ -4,7 +4,7 @@
 import type { BarSheet } from './bars';
 import { chordPitchClasses, displayChord, isNoChord, noteToPc, parseChord, transposeChord } from './chords';
 import type { ChordShape } from './model';
-import { parseGroove, PRESETS, type Groove } from './drums';
+import { parseGroove, PRESETS, withCrash, type Groove } from './drums';
 import { shapeFromKey, voicingFor, type VoicingContext } from './voicings';
 
 export type Instrument = 'main' | 'guitar2' | 'bass' | 'keys' | 'drums';
@@ -26,11 +26,41 @@ export interface BassPart { tuning: string; sections: Record<string, SectionPart
 /** Keys: the chords as they sound, on a keyboard; a riff or note per part. */
 export interface KeysPart { sections: Record<string, SectionPart> }
 /** Drums: a groove (one bar on a grid) for the song, and its own for any part that plays differently; a note per part. */
-export interface DrumsPart { groove: Groove; grooves: Record<string, Groove>; sections: Record<string, SectionPart> }
+export interface DrumsPart {
+  groove: Groove; grooves: Record<string, Groove>; sections: Record<string, SectionPart>;
+  /** A fill on the last bar of every part (before the next one starts). */
+  fill?: Groove;
+  /** Per part: its own fill, or null for none; missing = the song fill. */
+  fills?: Record<string, Groove | null>;
+  /** A crash on the 1 of each new part. */
+  crash?: boolean;
+}
 export interface SongParts { guitar2?: GuitarPart; bass?: BassPart; keys?: KeysPart; drums?: DrumsPart }
 export const newDrumsPart = (bpb = 4, ts?: string): DrumsPart => ({ groove: PRESETS[0].make(bpb, ts), grooves: {}, sections: {} });
 /** The groove a part of the song plays: its own, or the song's. */
 export const grooveFor = (d: DrumsPart, section: string | undefined) => (section && d.grooves[section]) || d.groove;
+/** The fill at the end of a part: its own, none, or the song fill. */
+export const fillFor = (d: DrumsPart, section: string | undefined) => (section && d.fills && section in d.fills ? d.fills[section] : d.fill) ?? undefined;
+
+export interface DrumBar { groove: Groove; fill: boolean; crash: boolean; section: string }
+/**
+ * What the drums play on each bar played (visit): the part's groove; its fill on the part's last bar (a repeated part
+ * fills only at the end of its last repeat); a crash on the 1 where a new part starts, if wanted. Same objects for the
+ * same bars, so the stage can tell when the groove changes.
+ */
+export function drumPlan(d: DrumsPart, sectionOf: (visit: number) => { index: number; name: string } | undefined, visits: number, bpb: number): DrumBar[] {
+  const out: DrumBar[] = []; const crashed = new Map<Groove, Groove>();
+  for (let i = 0; i < visits; i++) {
+    const s = sectionOf(i); const name = s?.name ?? '';
+    const prev = i > 0 ? sectionOf(i - 1) : undefined; const next = i < visits - 1 ? sectionOf(i + 1) : undefined;
+    const fill = !!s && next !== undefined && next.index !== s.index ? fillFor(d, name) : undefined;
+    let g = fill ?? grooveFor(d, name);
+    const crash = !!d.crash && !!s && !!prev && prev.index !== s.index;
+    if (crash) { if (!crashed.has(g)) crashed.set(g, withCrash(g, bpb)); g = crashed.get(g)!; }
+    out.push({ groove: g, fill: !!fill, crash, section: name });
+  }
+  return out;
+}
 export const newKeysPart = (): KeysPart => ({ sections: {} });
 
 export const BASS_TUNINGS: [string, string][] = [['E A D G', '4-string standard'], ['B E A D G', '5-string'], ['D A D G', 'Drop D'], ['Eb Ab Db Gb', 'Half step down']];
@@ -77,7 +107,11 @@ export function parseParts(text: string | null | undefined): SongParts {
   if (d && typeof d === 'object') {
     const grooves: Record<string, Groove> = {};
     for (const [n, v] of Object.entries((d.grooves as Record<string, unknown>) ?? {}).slice(0, 40)) { const g = parseGroove(v); if (g) grooves[n.slice(0, 80)] = g; }
-    out.drums = { groove: parseGroove(d.groove) ?? PRESETS[0].make(4), grooves, sections: parseSections(d.sections) };
+    const fills: Record<string, Groove | null> = {};
+    for (const [n, v] of Object.entries((d.fills as Record<string, unknown>) ?? {}).slice(0, 40)) fills[n.slice(0, 80)] = v === null ? null : parseGroove(v) ?? null;
+    const fill = parseGroove(d.fill);
+    out.drums = { groove: parseGroove(d.groove) ?? PRESETS[0].make(4), grooves, sections: parseSections(d.sections),
+      ...(fill ? { fill } : {}), ...(Object.keys(fills).length ? { fills } : {}), ...(d.crash === true ? { crash: true } : {}) };
   }
   return out;
 }
