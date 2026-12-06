@@ -59,13 +59,26 @@ try {
   assert.equal((await as(a, '/rest/v1/songs', { method: 'POST', body: JSON.stringify(song('now-fits')) })).status, 201, 'deleting one makes room');
   console.log('limits, usage log, RLS: OK');
 
+  // AMZ covers: everyone reads; only admins add and remove.
+  const coverRow = { title: `Smoke Cover ${stamp}`, artist: 'Smoke', youtube_id: `Sm${String(stamp).slice(-9)}` };
+  assert.equal((await as(a, '/rest/v1/covers', { method: 'POST', body: JSON.stringify(coverRow) })).status >= 400, true, 'a non-admin can’t add a cover');
+  await ok('/rest/v1/app_admins', { method: 'POST', body: JSON.stringify({ user_id: b.id }) }); // b: a throwaway admin
+  const added = await as(b, '/rest/v1/covers', { method: 'POST', headers: { prefer: 'return=representation' }, body: JSON.stringify(coverRow) });
+  assert.equal(added.status, 201, `an admin adds a cover (${JSON.stringify(added.body)})`);
+  const coverId = added.body[0].id;
+  assert.ok((await as(a, `/rest/v1/covers?id=eq.${coverId}&select=title`)).body.length === 1, 'every account sees it');
+  await as(a, `/rest/v1/covers?id=eq.${coverId}`, { method: 'DELETE' });
+  assert.ok((await as(b, `/rest/v1/covers?id=eq.${coverId}&select=id`)).body.length === 1, 'a non-admin can’t remove it');
+  assert.equal((await as(b, `/rest/v1/covers?id=eq.${coverId}`, { method: 'DELETE' })).status, 204);
+  assert.equal((await as(a, `/rest/v1/covers?id=eq.${coverId}&select=id`)).body.length, 0, 'an admin removes it');
+  console.log('AMZ covers: OK');
+
   // The invite function.
   const fn = (u, body) => call('/functions/v1/invite', { key: PUB, token: u.token, method: 'POST', body: JSON.stringify(body) });
   const refused = await fn(a, { action: 'list' });
   if (refused.status === 404) console.log('invite function: not deployed yet, skipped');
   else {
     assert.equal(refused.status, 403, 'a non-admin is refused');
-    await ok('/rest/v1/app_admins', { method: 'POST', body: JSON.stringify({ user_id: b.id }) }); // b: a throwaway admin
     const invitee = `amz-acct-smoke-invitee-${stamp}@example.com`;
     const inv = await fn(b, { action: 'invite', email: invitee });
     assert.equal(inv.status, 200, JSON.stringify(inv.body));

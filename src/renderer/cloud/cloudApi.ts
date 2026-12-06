@@ -9,6 +9,7 @@ import { bestTake, takesToCsv } from '../../shared/takes';
 import { PlayChannel, serverNow } from '../../shared/cloud/play';
 import type { PlayState } from '../../shared/sync';
 import { IdbStore } from './idbStore';
+import { amAdmin, deleteCover, fetchCovers, insertCover } from '../../shared/covers';
 import { SupabaseRemote, supabase } from './client';
 
 // ---- sign-in (accounts by invite only; public sign-up is off) ----
@@ -265,4 +266,8 @@ export const cloudApi: Api = {
   async cloudLink() { throw new Error(DESKTOP); },
   async cloudSyncNow() { throw new Error(DESKTOP); },
   async cloudSignOut() { throw new Error(DESKTOP); },
+  async listCovers() { return fetchCovers(supabase()); },
+  async coversAdmin() { return navigator.onLine ? amAdmin(supabase()).catch(() => false) : false; },
+  async addCover(c) { return insertCover(supabase(), c); },
+  async removeCover(id) { await deleteCover(supabase(), id); },
 };

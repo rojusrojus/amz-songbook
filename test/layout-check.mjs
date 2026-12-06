@@ -34,6 +34,10 @@ try {
   for (const size of SIZES) {
     const ctx = await browser.newContext({ viewport: { width: size.width, height: size.height }, hasTouch: true, isMobile: size.width < 1100, deviceScaleFactor: 2 });
     const page = await ctx.newPage();
+    // AMZ covers: a made-up list served to this page only (the real list is not touched).
+    await page.route(/\/rest\/v1\/covers/, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([
+      { id: 'c1', title: 'A Rather Long Song Title For Testing', artist: 'The Test Band', youtube_id: 'aaaaaaaaaaa', released_on: '2026-12-01' },
+      { id: 'c2', title: 'Another Cover', artist: 'Someone Else', youtube_id: 'bbbbbbbbbbb', released_on: '2026-11-20' }]) }));
     await page.goto('http://localhost:4173/');
     await page.getByLabel('Email').fill(email); await page.getByLabel('Password').fill(password);
     await page.getByRole('button', { name: 'Sign in' }).click();
@@ -53,9 +57,14 @@ try {
     });
     const report = async view => { await page.waitForTimeout(400); await page.screenshot({ path: join(shots, `${size.name}-${view}.png`) }); const o = await overflow(); console.log(`${size.name} ${view}: ${o.length ? '\n  ' + o.join('\n  ') : 'fits'}`); };
     await report('library');
+    await page.getByRole('button', { name: '▶ AMZ covers' }).click();
+    await page.locator('.cover-card').first().waitFor();
+    await report('covers');
+    await page.getByRole('button', { name: 'All songs' }).click(); await card.waitFor();
     await card.getByRole('button', { name: '▶ Stage' }).click();
     await page.locator('[data-row="0"]').first().waitFor();
     await report('stage');
+    console.log(`stage AMZ cover link: ${await page.getByRole('button', { name: '▶ AMZ cover' }).count() ? 'shown' : 'MISSING'}`);
     if (size.name === 'ipad-landscape') { // ‹ › on the chord diagram: another shape, and back
       const svg = () => page.locator('.chord-panel .shape-cycle svg').first().innerHTML();
       const before = await svg();

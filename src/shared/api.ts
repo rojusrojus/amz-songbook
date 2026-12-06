@@ -1,3 +1,4 @@
+import type { Cover, NewCover } from './covers';
 import type { PlayState } from './sync';
 import type { SongParts } from './parts';
 import type { ArtCandidate, ArtChoice, Playlist, Settings, SongMeta, SongSummary, Take } from './model';
@@ -53,9 +54,14 @@ export interface Api {
   cloudLink(): Promise<string>;
   cloudSyncNow(): Promise<MacCloudStatus>;
   cloudSignOut(): Promise<void>;
+  /** AMZ covers (links to the owner's YouTube covers, the same for every account); adding and removing: the owner only. */
+  listCovers(): Promise<Cover[]>;
+  coversAdmin(): Promise<boolean>;
+  addCover(c: NewCover): Promise<Cover>;
+  removeCover(id: string): Promise<void>;
 }
 
 export const REMOTE_METHODS: (keyof Api)[] = [
   'listSongs', 'getSong', 'saveSong', 'saveParts', 'deleteSong', 'listTakes', 'saveTakes', 'allTakesCsv', 'getSettings', 'saveSettings', 'shareInfo',
-  'searchChords', 'fetchLink', 'logEvents', 'now', 'publishPlay', 'getPlay', 'listPlaylists', 'savePlaylists', 'findArtwork', 'chooseArtwork', 'getArtwork', // so the iPad can find and import chords too (public sites only, see linkImport.ts)
+  'searchChords', 'fetchLink', 'logEvents', 'now', 'publishPlay', 'getPlay', 'listPlaylists', 'savePlaylists', 'findArtwork', 'chooseArtwork', 'getArtwork', 'listCovers', // so the iPad can find and import chords too (public sites only, see linkImport.ts)
 ];

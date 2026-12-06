@@ -75,10 +75,26 @@ try {
     for (let k = 1; k <= 6; k++) await touch('touchMove', { x: q1.x + (q2.x - q1.x) * k / 6, y: q1.y });
     assert.equal(await p.locator('.sel').count(), 2, 'touch: two bars selected');
     await touch('touchEnd'); await p.getByRole('button', { name: 'Stop looping' }).waitFor();
+    await p.waitForTimeout(150); // the click right after a selection is swallowed (50 ms); a person taps later
+    await p.getByRole('button', { name: 'Stop looping' }).evaluate(b => b.click()); // ✕ ends the loop and stops playing
+    await p.waitForFunction(() => document.querySelector('main.stage')?.getAttribute('data-phase') === 'stopped', null, { timeout: 5000 });
+    // A quick swipe keeps gliding after the finger lifts (and a slow, stopped one doesn't).
+    const ty = () => p.locator('.scroller').first().evaluate(e => new DOMMatrix(getComputedStyle(e).transform).m42);
+    const vb = await p.locator('.viewport').boundingBox(); const cx = vb.x + vb.width / 2; const cy = vb.y + vb.height * 0.6;
+    await touch('touchStart', { x: cx, y: cy });
+    for (let k = 1; k <= 5; k++) { await touch('touchMove', { x: cx, y: cy - k * 30 }); await p.waitForTimeout(16); }
+    await touch('touchEnd');
+    const atLift = await ty(); await p.waitForTimeout(300); const later = await ty();
+    assert.ok(later < atLift - 5, `the swipe glides on after lifting (${atLift.toFixed(0)} → ${later.toFixed(0)})`);
+    await p.waitForTimeout(1500); const settled = await ty(); await p.waitForTimeout(300);
+    assert.equal(Math.round(await ty()), Math.round(settled), 'and then comes to rest');
+    await touch('touchStart', { x: cx, y: cy }); await touch('touchMove', { x: cx, y: cy - 40 }); await p.waitForTimeout(200); await touch('touchEnd');
+    const held = await ty(); await p.waitForTimeout(300);
+    assert.equal(Math.round(await ty()), Math.round(held), 'a finger that stopped before lifting does not glide');
     await ipad.close();
     await page.getByRole('button', { name: '← Library' }).click();
   }
-  console.log('✓ web: bars selected on the stage loop (mouse drag; touch and hold, then drag)');
+  console.log('✓ web: bars selected on the stage loop (mouse drag; touch and hold, then drag); a swipe glides on after lifting');
   await page.getByRole('button', { name: 'Settings' }).click();
   page.once('dialog', d => void d.accept());
   await page.getByRole('button', { name: 'Sign out' }).click();

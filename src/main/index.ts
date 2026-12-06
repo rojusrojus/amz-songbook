@@ -152,6 +152,10 @@ const handlers: Api = {
   async cloudLink() { return cloud.link(); },
   async cloudSyncNow() { await cloud.syncNow(); return cloud.getStatus(); },
   async cloudSignOut() { await cloud.signOut(); },
+  async listCovers() { return cloud.covers().catch(() => []); },
+  async coversAdmin() { return cloud.coversAdmin(); },
+  async addCover(c) { return cloud.addCover(c); },
+  async removeCover(id) { await cloud.removeCover(String(id)); },
 };
 share = new ShareServer(rendererRoot, handlers as unknown as Record<string, (...a: unknown[]) => unknown>);
 

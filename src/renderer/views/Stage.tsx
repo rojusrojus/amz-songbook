@@ -35,11 +35,15 @@ import { useTicker, useWakeLock } from '../stage/useTicker';
 import { useBarSelect } from '../stage/barSelect';
 import { Checklist } from './Checklist';
 import { TakeDialog } from './TakeDialog';
+import { openLink } from './Library';
+import { useCovers } from '../covers';
+import { coverFor, coverUrl } from '../../shared/covers';
 
 type Phase = 'stopped' | 'counting' | 'playing';
 
 export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
   const { settings, update, go } = useApp();
+  const { covers } = useCovers(); // our YouTube covers: a link on the stage when this song is one of them
   // Playing a playlist: where this song is in it, and the songs before and after.
   const [set, setSet] = useState<{ name: string; at: number; songs: { slug: string; title: string }[] } | null>(null);
   useEffect(() => {
@@ -464,21 +468,40 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
       scrollerRef.current.style.transform = `translateY(${-y}px)`;
     };
     const vpEl = viewport.current;
-    const onWheel = (e: WheelEvent) => { e.preventDefault(); nudge(e.deltaMode === 1 ? e.deltaY * 32 : e.deltaY); };
-    let touchY: number | null = null;
-    const onTouchStart = (e: TouchEvent) => { touchY = e.touches.length === 1 ? e.touches[0].clientY : null; };
-    const onTouchMove = (e: TouchEvent) => { if (selectingRef.current) { e.preventDefault(); return; } if (touchY === null || e.touches.length !== 1) return; const t = e.touches[0].clientY; nudge(touchY - t); touchY = t; e.preventDefault(); };
-    const onTouchEnd = () => { touchY = null; };
+    const onWheel = (e: WheelEvent) => { e.preventDefault(); fling = 0; nudge(e.deltaMode === 1 ? e.deltaY * 32 : e.deltaY); };
+    // Touch: the lyrics follow the finger, and keep gliding after it lets go (slowing down like a native scroll).
+    // Not while selecting bars (touch and hold, then drag): that gesture never flings.
+    let touchY: number | null = null; let lastT = 0; let vel = 0; let selecting = false;
+    let fling = 0; // px per second, decaying
+    const onTouchStart = (e: TouchEvent) => { touchY = e.touches.length === 1 ? e.touches[0].clientY : null; lastT = performance.now(); vel = 0; fling = 0; selecting = false; };
+    const onTouchMove = (e: TouchEvent) => {
+      if (selectingRef.current) { selecting = true; e.preventDefault(); return; }
+      if (touchY === null || e.touches.length !== 1) return;
+      const t = e.touches[0].clientY; const now = performance.now(); const dt = Math.max(1, now - lastT);
+      vel = 0.7 * ((touchY - t) / dt * 1000) + 0.3 * vel; // px/s, smoothed over the last moves
+      nudge(touchY - t); touchY = t; lastT = now; e.preventDefault();
+    };
+    const onTouchEnd = () => {
+      // A finger that stopped before lifting doesn't fling.
+      if (touchY !== null && !selecting && !selectingRef.current && performance.now() - lastT < 80 && Math.abs(vel) > 150) fling = Math.max(-6000, Math.min(6000, vel));
+      touchY = null; vel = 0;
+    };
     vpEl?.addEventListener('wheel', onWheel, { passive: false });
     vpEl?.addEventListener('touchstart', onTouchStart, { passive: true });
     vpEl?.addEventListener('touchmove', onTouchMove, { passive: false });
     vpEl?.addEventListener('touchend', onTouchEnd);
+    vpEl?.addEventListener('touchcancel', onTouchEnd);
     const loop = (now: number) => {
       const dt = Math.min(0.1, (now - last) / 1000); last = now;
       const vp = viewport.current; const sc = scrollerRef.current;
       const sp = scrollPos.current;
       const el = rowRefs.current[sp.index];
       const nx = sp.next !== null ? rowRefs.current[sp.next] : null;
+      if (fling && y !== null) {
+        const before = y; nudge(fling * dt);
+        fling *= Math.exp(-dt * 2.2); // about like iOS: most of the glide in the first second
+        if (Math.abs(fling) < 25 || y === before) fling = 0; // slow enough, or at the end of the song
+      }
       if (sp.index !== lastIndex) { if (!sp.playing && lastIndex !== -1) manual = false; lastIndex = sp.index; }
       if (vp && sc && el) {
         const mid = (e: HTMLElement) => e.offsetTop + e.offsetHeight / 2;
@@ -502,7 +525,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
     return () => {
       cancelAnimationFrame(raf);
       vpEl?.removeEventListener('wheel', onWheel); vpEl?.removeEventListener('touchstart', onTouchStart);
-      vpEl?.removeEventListener('touchmove', onTouchMove); vpEl?.removeEventListener('touchend', onTouchEnd);
+      vpEl?.removeEventListener('touchmove', onTouchMove); vpEl?.removeEventListener('touchend', onTouchEnd); vpEl?.removeEventListener('touchcancel', onTouchEnd);
     };
   }, [settings.stageMode, meta !== null, rows.length]);
 
@@ -574,6 +597,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
   const diagramOf = (e: ChordEvent) => (g2 && nameOf ? guitar2Shape(nameOf(e.name), g2, g2prefs) : shapeForEvent(e, meta, sheet, vctx));
   const show = (c?: string) => (c ? (nameOf ? nameOf(c) : displayChord(c, meta.transpose, meta.simplify)) : '');
   const vctx = shapeCtx(meta, sheet, prefs);
+  const amzCover = coverFor(covers, meta); // this song on our YouTube channel, if we covered it
   // ‹ › beside the diagram: step through the usual shapes for the chord shown, for this whole song (as the word
   // menu's "Shape for: song"). Only for the written chord (not transposed or simplified) on the main guitar.
   const cycleShape = curEv && curChord && !g2 && !nameOf && !meta.transpose && !meta.simplify && shapeChoices(curChord, vctx).length > 1
@@ -611,6 +635,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
         </label>
         <div className="title"><strong>{meta.title}</strong> <span className="muted">{meta.artist}</span>
           <span className="muted small"> · {ts} · {drums ? <>Drums</> : keys ? <>Keys</> : bass ? <>Bass · {bass.tuning}</> : g2 ? <>Guitar 2 · {g2.tuning !== 'E A D G B E' ? `${g2.tuning} · ` : ''}{g2.capo ? `capo ${g2.capo}` : 'no capo'}</> : <>{meta.tuning !== 'E A D G B E' ? `${meta.tuning} · ` : ''}{meta.capo ? `capo ${meta.capo}` : 'no capo'}</>}</span></div>
+        {amzCover && <button className="amz-cover-link" onClick={() => openLink(coverUrl(amzCover))} data-tip={`Our cover of ${amzCover.title} on YouTube`}>▶ AMZ cover</button>}
         {settings.liveTune && liveTune.off && settings.tunerOff && <button className="tune-warn" onClick={() => void update({ tunerOff: false })} role="status">⚠ Guitar ~{Math.abs(Math.round(liveTune.cents))}¢ {liveTune.cents < 0 ? 'flat' : 'sharp'} · tune</button>}
         <nav className="sections" aria-label="Jump to section">
           {sectionStarts.map(s => <button key={s.i} className={currentRow?.section === rows[s.i].section ? 'chip on' : 'chip'} onClick={() => goRow(s.i)}>{s.name}</button>)}

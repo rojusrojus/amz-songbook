@@ -9,6 +9,7 @@ import { useApp } from '../App';
 import { Checklist } from './Checklist';
 import { Logo } from '../components/Logo';
 import { ArtControls, useSongArt } from '../components/SongArt';
+import { CoversList } from './Covers';
 
 const LOOKUP = [
   { name: 'Ultimate Guitar', url: (q: string) => `https://www.ultimate-guitar.com/search.php?search_type=title&value=${encodeURIComponent(q)}` },
@@ -56,6 +57,7 @@ export function Library() {
   const [pl, setPl] = useState<string>(() => localStorage.getItem('amz-playlist') || 'all');
   const pickPl = (id: string) => { setPl(id); localStorage.setItem('amz-playlist', id); };
   const [naming, setNaming] = useState<{ id: string | null; name: string } | null>(null);
+  const amz = pl === 'amz'; // AMZ covers: our YouTube covers, not songs of this library
   const current = playlists.find(p => p.id === pl) ?? null;
   async function savePls(next: Playlist[]) { setPlaylists(next); try { setPlaylists(await api.savePlaylists(next)); } catch (e) { setError(String(e)); } }
   const toggleIn = (id: string, slug: string) => void savePls(playlists.map(p => (p.id !== id ? p : { ...p, slugs: p.slugs.includes(slug) ? p.slugs.filter(x => x !== slug) : [...p.slugs, slug] })));
@@ -122,7 +124,8 @@ export function Library() {
         <div className="filter-row" role="group" aria-label="Playlist">
           <span className="filter-label">Playlist</span>
           <div className="chips">
-            <button className={pl === 'all' || !current ? 'chip on' : 'chip'} onClick={() => pickPl('all')} aria-pressed={!current}>All songs</button>
+            <button className={!amz && (pl === 'all' || !current) ? 'chip on' : 'chip'} onClick={() => pickPl('all')} aria-pressed={!amz && !current}>All songs</button>
+            <button className={`chip amz-chip ${amz ? 'on' : ''}`} onClick={() => pickPl('amz')} aria-pressed={amz} title="Our covers on YouTube">▶ AMZ covers</button>
             {playlists.map(p => <button key={p.id} className={current?.id === p.id ? 'chip on pl-chip' : 'chip pl-chip'} onClick={() => pickPl(p.id)} aria-pressed={current?.id === p.id}>♫ {p.name} <small>{p.slugs.length}</small></button>)}
             {naming
               ? <input className="pl-name" autoFocus value={naming.name} placeholder="Playlist name" aria-label="Playlist name" onChange={e => setNaming({ ...naming, name: e.target.value })}
@@ -135,6 +138,7 @@ export function Library() {
             <button className="small danger" onClick={deletePlaylist}>Delete playlist</button>
           </span>}
         </div>
+        {!amz && <>
         <div className="filter-row" role="group" aria-label="Language">
           <span className="filter-label">Show language</span>
           <div className="chips">{['all', ...LANGUAGES].map(l => <button key={l} className={lang === l ? 'chip on' : 'chip'} onClick={() => setLang(l)} aria-pressed={lang === l}>{l === 'all' ? 'All' : l}</button>)}</div>
@@ -154,10 +158,11 @@ export function Library() {
           <button className={`chip ${showArt ? 'on' : ''}`} aria-pressed={showArt} onClick={() => void update({ showArt: !showArt })} title="Pictures behind the song cards">🖼 Pictures {showArt ? 'on' : 'off'}</button>
           {showArt && <label className="trim art-strength" title="How strongly the pictures show (alpha)">Strength {Math.round((settings.artOpacity ?? 0.2) * 100)}%<input type="range" min={0.05} max={0.7} step={0.05} value={settings.artOpacity ?? 0.2} onChange={e => void update({ artOpacity: Number(e.target.value) })} aria-label="Picture strength" /></label>}
         </div>
+        </>}
       </nav>
 
       {error && <p className="error">{error}</p>}
-      {!songs ? <p className="muted">Loading…</p> : !shown.length ? <p className="muted">No songs here yet.</p> : (
+      {amz ? <CoversList songs={songs ?? []} q={q.trim()} /> : !songs ? <p className="muted">Loading…</p> : !shown.length ? <p className="muted">No songs here yet.</p> : (
         <ul className="song-grid">
           {shown.map(song => <SongCard key={song.meta.slug} song={song} online={settings.artwork !== false} show={showArt} setStatus={setSongStatus} playlists={playlists} current={current} toggleIn={toggleIn} move={move} />)}
         </ul>

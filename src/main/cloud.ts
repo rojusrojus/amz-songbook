@@ -2,6 +2,7 @@
 // differs, and a backup), then the songs folder and the account stay in step: after changes here, every minute, and
 // when the Mac wakes. Works with no internet (it catches up later). Only the publishable key is in the app; the
 // session is kept in the app's own folder.
+import { amAdmin, deleteCover, fetchCovers, insertCover, type Cover, type NewCover } from '../shared/covers';
 import { createClient, type SupabaseClient, type SupportedStorage } from '@supabase/supabase-js';
 import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -84,6 +85,12 @@ export class MacCloud {
       update: async (k, key, b, d) => { if (k === 'songs') await files.uploadArt(d as Data<'songs'>); return inner.update(k, key, b, d); },
     };
   }
+
+  // AMZ covers, through the account this Mac is signed in to (none when signed out).
+  async covers(): Promise<Cover[]> { return this.info.userId ? fetchCovers(this.client()) : []; }
+  async coversAdmin(): Promise<boolean> { return this.info.userId ? amAdmin(this.client()).catch(() => false) : false; }
+  async addCover(c: NewCover): Promise<Cover> { if (!this.info.userId) throw new Error('Sign in to the account first (Settings → Account).'); return insertCover(this.client(), c); }
+  async removeCover(id: string): Promise<void> { if (!this.info.userId) throw new Error('Sign in to the account first.'); return deleteCover(this.client(), id); }
 
   getStatus(): MacCloudStatus {
     return { configured: !!URL_ && !!KEY, email: this.info.email, linked: this.info.linked, last: this.info.last, ...this.status };
