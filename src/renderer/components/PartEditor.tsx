@@ -219,6 +219,12 @@ export function DrumsEditor({ part, sheet, bpb, ts, onChange }: { part: DrumsPar
         <label className="small own-groove"><input type="checkbox" checked={!!part.crash} onChange={e => onChange({ ...part, crash: e.target.checked || undefined })} aria-label="Crash on the 1 of each new part" /> Crash on the 1 of each new part</label>
       </div>
       {part.fill && <DrumGrid groove={part.fill} bpb={bpb} allLanes onChange={fill => onChange({ ...part, fill })} label="" />}
+      <div className="row part-head drum-fill-head">
+        <label className="small own-groove"><input type="checkbox" checked={!!part.ending} onChange={e => onChange({ ...part, ending: e.target.checked ? FILLS[FILLS.length - 1].make(bpb, ts) : undefined })} aria-label="Ending on the last bar" /> <strong>Ending on the last bar</strong></label>
+        {part.ending && <GrooveTools fills groove={part.ending} bpb={bpb} ts={ts} label="Ending" onChange={ending => onChange({ ...part, ending })} />}
+        <label className="small own-groove"><input type="checkbox" checked={!!part.endHit} onChange={e => onChange({ ...part, endHit: e.target.checked || undefined })} aria-label="Final hit after the last bar" /> Final hit after the last bar (crash and kick where the song stops)</label>
+      </div>
+      {part.ending && <DrumGrid groove={part.ending} bpb={bpb} allLanes onChange={ending => onChange({ ...part, ending })} label="" />}
       {names.length > 0 && <h4>Parts that play differently</h4>}
       {names.map(n => {
         const g = part.grooves[n];

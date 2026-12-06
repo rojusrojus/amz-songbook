@@ -34,6 +34,10 @@ export interface DrumsPart {
   fills?: Record<string, Groove | null>;
   /** A crash on the 1 of each new part. */
   crash?: boolean;
+  /** The song's last bar plays this instead of the groove. */
+  ending?: Groove;
+  /** A crash and kick on the downbeat after the last bar, where the song stops. */
+  endHit?: boolean;
 }
 export interface SongParts { guitar2?: GuitarPart; bass?: BassPart; keys?: KeysPart; drums?: DrumsPart }
 export const newDrumsPart = (bpb = 4, ts?: string): DrumsPart => ({ groove: PRESETS[0].make(bpb, ts), grooves: {}, sections: {} });
@@ -42,22 +46,24 @@ export const grooveFor = (d: DrumsPart, section: string | undefined) => (section
 /** The fill at the end of a part: its own, none, or the song fill. */
 export const fillFor = (d: DrumsPart, section: string | undefined) => (section && d.fills && section in d.fills ? d.fills[section] : d.fill) ?? undefined;
 
-export interface DrumBar { groove: Groove; fill: boolean; crash: boolean; section: string }
+/** groove: what plays (with the crash); base: the groove before the crash was added. */
+export interface DrumBar { groove: Groove; base: Groove; fill: boolean; crash: boolean; section: string; ending: boolean }
 /**
  * What the drums play on each bar played (visit): the part's groove; its fill on the part's last bar (a repeated part
  * fills only at the end of its last repeat); a crash on the 1 where a new part starts, if wanted. Same objects for the
  * same bars, so the stage can tell when the groove changes.
  */
-export function drumPlan(d: DrumsPart, sectionOf: (visit: number) => { index: number; name: string } | undefined, visits: number, bpb: number): DrumBar[] {
+export function drumPlan(d: DrumsPart, sectionOf: (visit: number) => { index: number; name: string } | undefined, visits: number, bpb: number, last = visits - 1): DrumBar[] {
   const out: DrumBar[] = []; const crashed = new Map<Groove, Groove>();
   for (let i = 0; i < visits; i++) {
     const s = sectionOf(i); const name = s?.name ?? '';
     const prev = i > 0 ? sectionOf(i - 1) : undefined; const next = i < visits - 1 ? sectionOf(i + 1) : undefined;
     const fill = !!s && next !== undefined && next.index !== s.index ? fillFor(d, name) : undefined;
-    let g = fill ?? grooveFor(d, name);
+    const ending = i === last && !!d.ending;
+    const base = ending ? d.ending! : fill ?? grooveFor(d, name); let g = base;
     const crash = !!d.crash && !!s && !!prev && prev.index !== s.index;
     if (crash) { if (!crashed.has(g)) crashed.set(g, withCrash(g, bpb)); g = crashed.get(g)!; }
-    out.push({ groove: g, fill: !!fill, crash, section: name });
+    out.push({ groove: g, base, fill: !!fill && !ending, crash, section: name, ending });
   }
   return out;
 }
@@ -109,9 +115,10 @@ export function parseParts(text: string | null | undefined): SongParts {
     for (const [n, v] of Object.entries((d.grooves as Record<string, unknown>) ?? {}).slice(0, 40)) { const g = parseGroove(v); if (g) grooves[n.slice(0, 80)] = g; }
     const fills: Record<string, Groove | null> = {};
     for (const [n, v] of Object.entries((d.fills as Record<string, unknown>) ?? {}).slice(0, 40)) fills[n.slice(0, 80)] = v === null ? null : parseGroove(v) ?? null;
-    const fill = parseGroove(d.fill);
+    const fill = parseGroove(d.fill); const ending = parseGroove(d.ending);
     out.drums = { groove: parseGroove(d.groove) ?? PRESETS[0].make(4), grooves, sections: parseSections(d.sections),
-      ...(fill ? { fill } : {}), ...(Object.keys(fills).length ? { fills } : {}), ...(d.crash === true ? { crash: true } : {}) };
+      ...(fill ? { fill } : {}), ...(Object.keys(fills).length ? { fills } : {}), ...(d.crash === true ? { crash: true } : {}),
+      ...(ending ? { ending } : {}), ...(d.endHit === true ? { endHit: true } : {}) };
   }
   return out;
 }

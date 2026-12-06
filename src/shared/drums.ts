@@ -108,10 +108,14 @@ export const FILLS: { id: string; label: string; make: (bpb: number, ts?: string
     const n = bpb * 3; const half = Math.floor(bpb / 2) * 3;
     return { name: 'triplet', sub: 3, hits: { hh: lane(n, i => i < half && i % 3 === 0), sn: lane(n, i => i >= half && i < n - 3), tom: lane(n, i => i >= n - 3), kick: lane(n, i => i === 0) } };
   } },
-  { id: 'stop', label: 'Stop (hit on 1, then rest)', make: (bpb, ts) => ({ name: 'stop', sub: defaultSub(bpb, ts), hits: { crash: 'x', kick: 'x' } }) },
+  { id: 'stop', label: 'Hit on 1, then rest', make: (bpb, ts) => ({ name: 'stop', sub: defaultSub(bpb, ts), hits: { crash: 'x', kick: 'x' } }) },
 ];
 
 export const presetLabel = (g: Groove) => [...PRESETS, ...FILLS].find(p => p.id === g.name)?.label;
+
+/** The final hit after the last bar: crash and kick together. */
+export const FINAL_HIT: Groove = { sub: 2, hits: { crash: 'x', kick: 'x' } };
+export const SILENT: Groove = { sub: 2, hits: {} };
 
 /** A groove with a crash added on the 1. */
 export function withCrash(g: Groove, bpb: number): Groove {

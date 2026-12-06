@@ -22,7 +22,7 @@ import { ChordDiagram } from '../components/ChordDiagram';
 import { BassDiagram } from '../components/BassDiagram';
 import { KeysDiagram } from '../components/KeysDiagram';
 import { DrumGrid } from '../components/DrumGrid';
-import { presetLabel, stepAt } from '../../shared/drums';
+import { FINAL_HIT, SILENT, presetLabel, stepAt } from '../../shared/drums';
 import { RhythmEditor } from '../components/RhythmEditor';
 import { ChordHover } from '../components/ChordHover';
 import { WordMenu } from '../components/WordMenu';
@@ -164,11 +164,16 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
   // The drum groove through the metronome (an option when the song has drums): each beat plays its part's groove.
   const grooveOn = settings.clickSound === 'groove' && !!parts.drums;
   // What the drums play on each bar: the part's groove, its fill on the part's last bar, a crash where a part starts.
+  // The song ends at a stop marker or the last bar: its ending plays there, then the final hit on the next downbeat.
+  const songEnd = Math.min(phase === 'stopped' ? stopBeat(tl, beat) : stopAt.current, tl.total);
+  const endVisit = tl.visits.length ? locateBeat(tl, songEnd - 1e-6).visit : -1;
   const plan = useMemo(() => (parts.drums && sheet ? drumPlan(parts.drums, i => {
     const r = rows[tl.visits[i]?.rowIndex]; return r ? { index: r.section, name: sheet.sections[r.section]?.name ?? '' } : undefined;
-  }, tl.visits.length, bpb) : []), [parts.drums, sheet, tl, rows, bpb]);
+  }, tl.visits.length, bpb, endVisit) : []), [parts.drums, sheet, tl, rows, bpb, endVisit]);
   metro.current.drums = grooveOn && sheet ? (b: number) => {
-    const p = locateBeat(tl, b + 1e-6); const d = plan[p.visit]; if (!d || b >= tl.total) return null;
+    if (parts.drums?.endHit && !loopRef.current && Math.abs(b - songEnd) < 1e-6) return { groove: FINAL_HIT, bpb, beatInBar: 0 };
+    if (b >= songEnd - 1e-6) return { groove: SILENT, bpb, beatInBar: 0 }; // past the end: no click either
+    const p = locateBeat(tl, b + 1e-6); const d = plan[p.visit]; if (!d) return null;
     return { groove: d.groove, bpb, beatInBar: p.beatInBar };
   } : null;
 
@@ -678,13 +683,13 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
           const at = locateBeat(tl, beat); const cur = plan[at.visit];
           const sec = cur?.section; const g = cur?.groove ?? grooveFor(drums, undefined);
           let nx: typeof cur | undefined; let inBars = 0;
-          for (let j = at.visit + 1; j < Math.min(plan.length, at.visit + 5); j++) if (plan[j].groove !== g) { nx = plan[j]; inBars = j - at.visit; break; }
+          for (let j = at.visit + 1; j < Math.min(plan.length, at.visit + 5); j++) if (plan[j].base !== (cur?.base ?? g)) { nx = plan[j]; inBars = j - at.visit; break; } // a crash alone is no change
           const ng = nx?.groove;
-          const what = (d: typeof cur | undefined) => `${d?.section || 'Song'}${d?.fill ? ' · fill' : ''}${presetLabel(d?.groove ?? g) ? ` · ${presetLabel(d?.groove ?? g)}` : ''}`;
+          const what = (d: typeof cur | undefined) => `${d?.ending ? 'Ending' : d?.section || 'Song'}${d?.fill ? ' · fill' : ''}${presetLabel(d?.groove ?? g) ? ` · ${presetLabel(d?.groove ?? g)}` : ''}`;
           return (
             <aside className="chord-panel drum-panel" aria-label="Drum groove" style={{ width: Math.min(460, Math.round(panelW * 1.45)) }}>
               <button className="small panel-close controls" onClick={() => void update({ showDiagrams: false })} aria-label="Hide chord diagrams" data-tip="Hide the groove (More → Show diagrams brings it back)">✕</button>
-              <DrumGrid groove={g} bpb={bpb} at={phase === 'playing' ? stepAt(g, at.beatInBar, bpb) : null} label={cur ? what(cur) : sec || 'Song'} />
+              <DrumGrid groove={g} bpb={bpb} at={phase === 'playing' ? stepAt(g, at.beatInBar, bpb) : null} label={cur ? what(cur) + (cur.ending && drums.endHit ? ' · then the final hit' : '') : sec || 'Song'} />
               {ng && <div className="next-chord"><span className="muted small">{inBars === 1 ? 'next bar' : `in ${inBars} bars`} · {what(nx)}</span><DrumGrid groove={ng} bpb={bpb} size="small" label="" /></div>}
             </aside>
           );

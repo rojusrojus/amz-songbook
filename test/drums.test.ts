@@ -77,4 +77,16 @@ describe('drums', () => {
     expect(on(laneSteps(f, 'hh', 4))).toEqual([0, 2, 4, 6]);
     for (const p of FILLS) for (const bpb of [2, 3, 4]) expect(Object.keys(p.make(bpb).hits).length).toBeGreaterThan(0);
   });
+  it('ending: the last bar (or where a stop marker ends the song) plays the ending, saved with the final hit', () => {
+    const d = newDrumsPart(4); d.fill = FILLS[0].make(4); d.ending = FILLS[4].make(4); d.endHit = true;
+    const secs = [[0, 'Verse'], [0, 'Verse'], [1, 'Chorus'], [1, 'Chorus']] as const;
+    const at = (i: number) => ({ index: secs[i][0], name: secs[i][1] });
+    const plan = drumPlan(d, at, 4, 4);
+    expect(plan.map(b => b.ending)).toEqual([false, false, false, true]);
+    expect(plan[3].groove.name).toBe('stop');
+    const early = drumPlan(d, at, 4, 4, 1); // a stop marker after the verse
+    expect(early[1].ending).toBe(true); expect(early[1].fill).toBe(false); expect(early[1].groove.name).toBe('stop');
+    const back = parseParts(serializeParts({ drums: d })).drums!;
+    expect(back.ending?.name).toBe('stop'); expect(back.endHit).toBe(true);
+  });
 });
