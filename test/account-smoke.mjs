@@ -71,6 +71,12 @@ try {
   assert.ok((await as(b, `/rest/v1/covers?id=eq.${coverId}&select=id`)).body.length === 1, 'a non-admin can’t remove it');
   assert.equal((await as(b, `/rest/v1/covers?id=eq.${coverId}`, { method: 'DELETE' })).status, 204);
   assert.equal((await as(a, `/rest/v1/covers?id=eq.${coverId}&select=id`)).body.length, 0, 'an admin removes it');
+  // A cover added before its video goes public: hidden from others until then.
+  const soon = await as(b, '/rest/v1/covers', { method: 'POST', headers: { prefer: 'return=representation' }, body: JSON.stringify({ ...coverRow, publish_at: new Date(Date.now() + 86400000).toISOString() }) });
+  assert.equal(soon.status, 201, JSON.stringify(soon.body));
+  assert.equal((await as(a, `/rest/v1/covers?id=eq.${soon.body[0].id}&select=id`)).body.length, 0, 'not public yet: others don’t see it');
+  assert.equal((await as(b, `/rest/v1/covers?id=eq.${soon.body[0].id}&select=id`)).body.length, 1, 'the owner does');
+  await as(b, `/rest/v1/covers?id=eq.${soon.body[0].id}`, { method: 'DELETE' });
   console.log('AMZ covers: OK');
 
   // The invite function.

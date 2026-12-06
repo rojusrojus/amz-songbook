@@ -2,8 +2,11 @@
 // the Mac app (same account); matching a song to its cover is by title and artist.
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-export interface Cover { id: string; title: string; artist: string; youtubeId: string; releasedOn: string | null }
-export interface NewCover { url: string; title: string; artist: string; releasedOn?: string | null }
+export interface Cover { id: string; title: string; artist: string; youtubeId: string; releasedOn: string | null; /** When it goes public (ISO); null = public now. Before that only the owner sees it. */ publishAt?: string | null }
+export interface NewCover { url: string; title: string; artist: string; releasedOn?: string | null; publishAt?: string | null }
+
+/** Not public yet (a scheduled video): shown only to the owner, as coming. */
+export const isComing = (c: Cover, now = Date.now()) => !!c.publishAt && Date.parse(c.publishAt) > now;
 
 export const coverUrl = (c: Pick<Cover, 'youtubeId'>) => `https://www.youtube.com/watch?v=${c.youtubeId}`;
 export const coverThumb = (c: Pick<Cover, 'youtubeId'>) => `https://i.ytimg.com/vi/${c.youtubeId}/mqdefault.jpg`;
@@ -40,12 +43,12 @@ export function coverFor(covers: Cover[], song: { title: string; artist: string 
   }) ?? null;
 }
 
-type Row = { id: string; title: string; artist: string; youtube_id: string; released_on: string | null };
-const fromRow = (r: Row): Cover => ({ id: r.id, title: r.title, artist: r.artist, youtubeId: r.youtube_id, releasedOn: r.released_on });
+type Row = { id: string; title: string; artist: string; youtube_id: string; released_on: string | null; publish_at: string | null };
+const fromRow = (r: Row): Cover => ({ id: r.id, title: r.title, artist: r.artist, youtubeId: r.youtube_id, releasedOn: r.released_on, publishAt: r.publish_at });
 
 /** Newest first (by release date, then when added). */
 export async function fetchCovers(db: SupabaseClient): Promise<Cover[]> {
-  const { data, error } = await db.from('covers').select('id,title,artist,youtube_id,released_on')
+  const { data, error } = await db.from('covers').select('id,title,artist,youtube_id,released_on,publish_at')
     .order('released_on', { ascending: false, nullsFirst: false }).order('created_at', { ascending: false });
   if (error) throw new Error(error.message);
   return (data as Row[]).map(fromRow);
@@ -54,8 +57,8 @@ export async function insertCover(db: SupabaseClient, c: NewCover): Promise<Cove
   const youtubeId = youtubeIdOf(c.url);
   if (!youtubeId) throw new Error('That is not a YouTube video link.');
   const title = c.title.trim(); if (!title) throw new Error('Give the song’s title.');
-  const { data, error } = await db.from('covers').insert({ title, artist: c.artist.trim(), youtube_id: youtubeId, released_on: c.releasedOn || null })
-    .select('id,title,artist,youtube_id,released_on').single();
+  const { data, error } = await db.from('covers').insert({ title, artist: c.artist.trim(), youtube_id: youtubeId, released_on: c.releasedOn || null, publish_at: c.publishAt || null })
+    .select('id,title,artist,youtube_id,released_on,publish_at').single();
   if (error) throw new Error(/duplicate|unique/i.test(error.message) ? 'That video is already in the list.' : /row-level|policy|permission/i.test(error.message) ? 'Only the owner can add covers.' : error.message);
   return fromRow(data as Row);
 }
