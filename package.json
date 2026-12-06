@@ -20,7 +20,8 @@
     "web:smoke": "npm run web:build && node test/web-smoke.mjs",
     "cloud:upload": "vite build --ssr scripts/cloud-upload.ts --outDir out/scripts --emptyOutDir --logLevel error && node out/scripts/cloud-upload.mjs",
     "cloud:smoke": "npm run build && npm run web:build && node test/cloud-smoke.mjs",
-    "account:smoke": "node test/account-smoke.mjs"
+    "account:smoke": "node test/account-smoke.mjs",
+    "layout:check": "npm run web:build && node test/layout-check.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
