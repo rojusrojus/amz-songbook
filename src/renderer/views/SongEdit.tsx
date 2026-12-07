@@ -13,6 +13,7 @@ import { serializeParts, type SongParts } from '../../shared/parts';
 import { BassEditor, DrumsEditor, KeysEditor, PartEditor } from '../components/PartEditor';
 import { setShapePref, shapeCtx, songShapeStepper } from '../stage/shapes';
 import { api, isCloud, isDesktop, onlineImport } from '../api';
+import { isPdf, pdfToText } from '../import/pdf';
 import { useApp } from '../App';
 import { ChordDiagram } from '../components/ChordDiagram';
 import { BarRow } from '../components/BarRow';
@@ -107,9 +108,22 @@ export function SongEdit({ slug }: { slug: string | null }) {
   /** A chord sheet the user saved as a text file (from any chord site, or ChordPro): read it and import, like a paste. */
   async function openSheetFile(f: File) {
     setError(''); setMsg('');
+    const head = new Uint8Array(await f.slice(0, 8).arrayBuffer());
+    if (isPdf(f, head)) {
+      // A PDF saved from a chord site, Word or Google Docs (text, not a scan): read its text and import it.
+      if (f.size > 15_000_000) { setError('That PDF is too big for a chord sheet.'); return; }
+      setBusy(true);
+      try {
+        const text = await pdfToText(await f.arrayBuffer());
+        if (text.replace(/\s/g, '').length < 20) { setError('No text found in that PDF (it may be a scan or a photo). Copy the sheet and paste it instead.'); return; }
+        setPaste(text); doImport(text);
+      } catch (e) { setError(`Could not read that PDF (${e instanceof Error ? e.message : String(e)}). Copy the sheet and paste it instead.`); }
+      finally { setBusy(false); }
+      return;
+    }
     if (f.size > 200_000) { setError('That file is too big for a chord sheet.'); return; }
     const text = await f.text();
-    if (/\u0000/.test(text.slice(0, 2000))) { setError('That is not a text file. Save the sheet as text (.txt), or copy and paste it.'); return; }
+    if (/\u0000/.test(text.slice(0, 2000))) { setError('That is not a text file or a PDF. Save the sheet as text (.txt) or PDF, or copy and paste it.'); return; }
     setPaste(text); doImport(text);
   }
 
@@ -224,8 +238,8 @@ export function SongEdit({ slug }: { slug: string | null }) {
       <textarea className="mono" rows={7} value={paste} onChange={e => setPaste(e.target.value)} placeholder="Paste here…" aria-label="Paste a chord sheet" />
       <div className="row">
         <button className="primary" onClick={() => doImport(paste)}>Convert to ChordPro</button>
-        <label className="button file-pick" data-tip="A chord sheet saved as a text file (.txt, .cho, .pro, .crd)">Open file…
-          <input type="file" hidden accept=".txt,.text,.cho,.chopro,.chordpro,.crd,.pro,.tab,text/plain" aria-label="Open a chord sheet file" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void openSheetFile(f); }} />
+        <label className="button file-pick" data-tip="A chord sheet saved as a text file (.txt, .cho, .pro, .crd) or a PDF with text (not a scan)">Open file…
+          <input type="file" hidden accept=".txt,.text,.cho,.chopro,.chordpro,.crd,.pro,.tab,.pdf,text/plain,application/pdf" aria-label="Open a chord sheet file" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void openSheetFile(f); }} />
         </label>
         {canFind && <>
           <input value={link} onChange={e => setLink(e.target.value)} placeholder="…or one song’s page link" aria-label="Song page link" />
