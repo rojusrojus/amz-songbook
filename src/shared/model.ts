@@ -1,6 +1,8 @@
 export const STATUSES = ['loaded', 'learning', 'ready', 'recorded', 'edited', 'uploaded'] as const;
 export type Status = (typeof STATUSES)[number];
 export const LANGUAGES = ['English', 'Lithuanian', 'Russian'] as const;
+/** Language is hidden from the interface for now (filter, sort, editor); songs keep their language underneath. */
+export const SHOW_LANGUAGE = false;
 export type Language = (typeof LANGUAGES)[number];
 export const TIME_SIGNATURES = ['4/4', '3/4', '6/8'] as const;
 export type TimeSignature = (typeof TIME_SIGNATURES)[number];

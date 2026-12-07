@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { coverThumb, coverUrl, isComing, normName, youtubeIdOf, type Cover } from '../../shared/covers';
 import type { SongSummary } from '../../shared/model';
+import { matchesSearch } from '../../shared/search';
 import { api } from '../api';
 import { useApp } from '../App';
 import { useCovers } from '../covers';
@@ -12,7 +13,7 @@ export function CoversList({ songs, q }: { songs: SongSummary[]; q: string }) {
   const { go } = useApp();
   const [admin, setAdmin] = useState(false);
   useEffect(() => { void api.coversAdmin().then(setAdmin).catch(() => undefined); }, []);
-  const shown = useMemo(() => covers.filter(c => !q || `${c.title} ${c.artist}`.toLowerCase().includes(q.toLowerCase())), [covers, q]);
+  const shown = useMemo(() => covers.filter(c => matchesSearch(q, c.title, c.artist)), [covers, q]);
   // The song in this library that the cover is of, to open it on the stage.
   const songOf = (c: Cover) => songs.find(s => s.hasSheet && normName(s.meta.title) === normName(c.title)
     && (!normName(c.artist) || !normName(s.meta.artist) || normName(s.meta.artist).includes(normName(c.artist)) || normName(c.artist).includes(normName(s.meta.artist))));

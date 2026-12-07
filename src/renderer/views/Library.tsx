@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useClickAway } from '../useClickAway';
 import { subscribe } from '../sync';
-import { LANGUAGES, STATUSES, STANDARD_TUNING, type Playlist, type SongSummary, type Status } from '../../shared/model';
+import { LANGUAGES, SHOW_LANGUAGE, STATUSES, STANDARD_TUNING, type Playlist, type SongSummary, type Status } from '../../shared/model';
+import { matchesSearch } from '../../shared/search';
 import { formatDuration } from '../../shared/takes';
 import { api, isCloud, isDesktop } from '../api';
 import { CloudChip } from '../cloud/CloudUi';
@@ -41,7 +42,7 @@ export function Library() {
   const [status, setStatus] = useState<Status | 'all'>('all');
   const [lang, setLang] = useState<string>('all');
   const [q, setQ] = useState('');
-  const [sort, setSort] = useState<SortKey>(() => (localStorage.getItem('amz-sort') as SortKey) || 'status');
+  const [sort, setSort] = useState<SortKey>(() => { const k = localStorage.getItem('amz-sort') as SortKey | null; return k && k in SORTS && (SHOW_LANGUAGE || k !== 'language') ? k : 'status'; });
   const pickSort = (k: SortKey) => { setSort(k); localStorage.setItem('amz-sort', k); };
   /** Change a song's status right on its card (saved at once, metadata only). */
   async function setSongStatus(slug: string, next: Status) {
@@ -89,11 +90,12 @@ export function Library() {
   }), []);
 
   const shown = useMemo(() => {
-    const list = (songs ?? []).filter(s =>
-      (!current || current.slugs.includes(s.meta.slug))
-      && (status === 'all' || s.meta.status === status) && (lang === 'all' || s.meta.language === lang)
-      && (!q || `${s.meta.title} ${s.meta.artist}`.toLowerCase().includes(q.toLowerCase())));
-    return current ? list.sort((a, b) => current.slugs.indexOf(a.meta.slug) - current.slugs.indexOf(b.meta.slug)) : list.sort(SORTS[sort].cmp);
+    // Searching looks through every song (not only the playlist or status shown), words in any order.
+    const searching = !!q.trim();
+    const list = (songs ?? []).filter(s => searching ? matchesSearch(q, s.meta.title, s.meta.artist)
+      : (!current || current.slugs.includes(s.meta.slug))
+        && (status === 'all' || s.meta.status === status) && (lang === 'all' || s.meta.language === lang));
+    return current && !searching ? list.sort((a, b) => current.slugs.indexOf(a.meta.slug) - current.slugs.indexOf(b.meta.slug)) : list.sort(SORTS[sort].cmp);
   }, [songs, status, lang, q, sort, current]);
   const playSet = () => { const first = shown.find(s => s.hasSheet); if (first && current) go({ name: 'stage', slug: first.meta.slug, playlist: current.id }); };
 
@@ -118,6 +120,7 @@ export function Library() {
           {LOOKUP.map(l => <button key={l.name} className="link" onClick={() => openLink(l.url(q.trim()))}>{l.name} ↗</button>)}
           <span className="muted small">Copy the sheet there, then + New song → paste.</span>
         </div>}
+        {q.trim() && !amz && (current || status !== 'all') && <p className="muted small">Searching all songs (the playlist and status filters wait until the search is cleared).</p>}
       </section>
 
       <nav className="filters" aria-label="Filters">
@@ -139,10 +142,10 @@ export function Library() {
           </span>}
         </div>
         {!amz && <>
-        <div className="filter-row" role="group" aria-label="Language">
+        {SHOW_LANGUAGE && <div className="filter-row" role="group" aria-label="Language">
           <span className="filter-label">Show language</span>
           <div className="chips">{['all', ...LANGUAGES].map(l => <button key={l} className={lang === l ? 'chip on' : 'chip'} onClick={() => setLang(l)} aria-pressed={lang === l}>{l === 'all' ? 'All' : l}</button>)}</div>
-        </div>
+        </div>}
         <div className="filter-row" role="group" aria-label="Status">
           <span className="filter-label">Show status</span>
           <div className="chips">{(['all', ...STATUSES] as const).map(s => <button key={s} className={`chip st-chip-${s} ${status === s ? 'on' : ''}`} onClick={() => setStatus(s)} aria-pressed={status === s}>{s === 'all' ? 'All' : s === 'uploaded' ? '★ uploaded' : s}</button>)}</div>
@@ -152,7 +155,7 @@ export function Library() {
           {current
             ? <select id="lib-sort" className="sort-select" disabled value="playlist"><option value="playlist">Playlist order (▲ ▼ on the cards)</option></select>
             : <select id="lib-sort" className="sort-select" value={sort} onChange={e => pickSort(e.target.value as SortKey)}>
-              {(Object.keys(SORTS) as SortKey[]).map(k => <option key={k} value={k}>{SORTS[k].label}</option>)}
+              {(Object.keys(SORTS) as SortKey[]).filter(k => SHOW_LANGUAGE || k !== 'language').map(k => <option key={k} value={k}>{SORTS[k].label}</option>)}
             </select>}
           <span className="muted small">{shown.length} of {songs?.length ?? 0} songs</span>
           <button className={`chip ${showArt ? 'on' : ''}`} aria-pressed={showArt} onClick={() => void update({ showArt: !showArt })} title="Pictures behind the song cards">🖼 Pictures {showArt ? 'on' : 'off'}</button>
@@ -162,7 +165,7 @@ export function Library() {
       </nav>
 
       {error && <p className="error">{error}</p>}
-      {amz ? <CoversList songs={songs ?? []} q={q.trim()} /> : !songs ? <p className="muted">Loading…</p> : !shown.length ? <p className="muted">No songs here yet.</p> : (
+      {amz ? <CoversList songs={songs ?? []} q={q.trim()} /> : !songs ? <p className="muted">Loading…</p> : !shown.length ? <p className="muted">{q.trim() ? `No songs match “${q.trim()}”.` : 'No songs here yet.'}</p> : (
         <ul className="song-grid">
           {shown.map(song => <SongCard key={song.meta.slug} song={song} online={settings.artwork !== false} show={showArt} setStatus={setSongStatus} playlists={playlists} current={current} toggleIn={toggleIn} move={move} />)}
         </ul>
