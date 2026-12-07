@@ -104,6 +104,7 @@ export function Library() {
       <header className="topbar">
         <div className="brand"><Logo size={34} /><div><h1>AMZ Songbook</h1><small>Acoustic Music Zone</small></div></div>
         <div className="row">
+          <button onClick={() => go({ name: 'chords' })} title="Every chord: turn the wheel to a key, see shapes and notes, or name a chord from its frets">Chord wheel</button>
           <button onClick={() => setChecklist(c => !c)}>Checklist</button>
           {isCloud && <CloudChip />}
           <button onClick={() => go({ name: 'settings' })}>Settings</button>

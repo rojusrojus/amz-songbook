@@ -16,8 +16,9 @@ export interface ShapeStepper { step: (name: string, current: ChordShape | null,
  * or click (the iPad has no hover). Tapping the same chord again, or anywhere else, closes it.
  * With `shapes`, a tapped/clicked popup has ‹ › on its sides (and ← / → on the keyboard) to step through the chord's
  * shapes; each step is saved for that one chord in that spot, so it keeps the last one (other places keep theirs).
+ * Without `shapes`, a clicked popup says why (`shapesOff`), so the missing arrows are explained.
  */
-export function ChordHover({ ctx, capo, size = 150, hover = true, shapes }: { ctx: VoicingContext; capo: number; size?: number; hover?: boolean; shapes?: ShapeStepper }) {
+export function ChordHover({ ctx, capo, size = 150, hover = true, shapes, shapesOff }: { ctx: VoicingContext; capo: number; size?: number; hover?: boolean; shapes?: ShapeStepper; shapesOff?: string | null }) {
   const [tip, setTip] = useState<{ name: string; x: number; y: number; tapped: boolean; shape?: ChordShape | null; at?: ChordSpot } | null>(null);
   const tipRef = useRef(tip); tipRef.current = tip;
   const timer = useRef(0);
@@ -67,17 +68,19 @@ export function ChordHover({ ctx, capo, size = 150, hover = true, shapes }: { ct
     return () => window.removeEventListener('keydown', onKey, true);
   }, [canStep]);
   if (!tip) return null;
+  const why = tip.tapped && !shapes && shapesOff ? shapesOff : null;
   const pad = canStep ? 40 : 0; // room for ‹ ›
   const w = size + pad * 2;
-  const h = size * 1.45;
+  const h = size * 1.45 + (why ? 56 : 0); // the note under the diagram
   const above = tip.y > h + 24;
   const left = Math.max(8, Math.min(window.innerWidth - w - 24, tip.x - w / 2 - 8));
   const top = above ? tip.y - h - 16 : tip.y + 36;
   const tipText = 'Other shape for this chord, here only · ← / →';
   return (
-    <div ref={box} className={`chord-hover ${canStep ? 'stepping' : ''}`} style={{ left, top }} role={canStep ? 'dialog' : 'tooltip'} onPointerDown={e => e.stopPropagation()} onClick={e => e.stopPropagation()} aria-label={canStep ? `${tip.name} shapes` : undefined}>
+    <div ref={box} className={`chord-hover ${canStep ? 'stepping' : ''} ${why ? 'with-why' : ''}`} style={{ left, top }} role={canStep ? 'dialog' : 'tooltip'} onPointerDown={e => e.stopPropagation()} onClick={e => e.stopPropagation()} aria-label={canStep ? `${tip.name} shapes` : undefined}>
       {canStep && <button className="shape-arrow" onClick={() => step(-1)} aria-label={`Previous ${tip.name} shape`} title={tipText}>‹</button>}
       <ChordDiagram name={tip.name} shape={shown} size={size} capo={capo} />
+      {why && <p className="hover-why" style={{ maxWidth: size }}>{why}</p>}
       {canStep && <button className="shape-arrow" onClick={() => step(1)} aria-label={`Next ${tip.name} shape`} title={tipText}>›</button>}
     </div>
   );

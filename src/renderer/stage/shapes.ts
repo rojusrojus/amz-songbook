@@ -8,6 +8,17 @@ import type { VoicingContext } from '../../shared/voicings';
 
 export { shapeAt };
 
+/**
+ * Why a chord's other shapes can't be picked right now (null: they can). Shown where the ‹ › arrows would be, so
+ * the arrows never seem to vanish for no reason.
+ */
+export function shapesOffReason(meta: Pick<SongMeta, 'transpose' | 'simplify'>, otherInstrument = false): string | null {
+  if (otherInstrument) return 'Other shapes: only on the main guitar.';
+  if (meta.transpose) return `Other shapes: not while the song is transposed (Key ${meta.transpose > 0 ? '+' : ''}${meta.transpose}). Set Key back to 0, or in Edit use Transpose → Write into sheet.`;
+  if (meta.simplify) return 'Other shapes: not while Simplify chords is on. Turn it off, or in Edit use Simplify the sheet itself.';
+  return null;
+}
+
 export const shapeCtx = (meta: SongMeta, sheet: BarSheet, prefs?: Record<string, string>): VoicingContext =>
   ({ tuning: meta.tuning, chordsAreShapes: meta.chordsAreShapes, defines: sheet.defines, prefs: prefs ?? {} });
 

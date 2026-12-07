@@ -8,6 +8,7 @@ import { Library } from './views/Library';
 import { SongEdit } from './views/SongEdit';
 import { Stage } from './views/Stage';
 import { TakesView } from './views/TakesView';
+import { ChordWheel } from './views/ChordWheel';
 import { SettingsView } from './views/SettingsView';
 
 export type Route =
@@ -15,7 +16,8 @@ export type Route =
   | { name: 'edit'; slug: string | null }
   | { name: 'stage'; slug: string; playlist?: string }
   | { name: 'takes'; slug: string }
-  | { name: 'settings' };
+  | { name: 'settings' }
+  | { name: 'chords' };
 
 interface Ctx { settings: Settings; update: (p: Partial<Settings>) => Promise<void>; go: (r: Route) => void }
 const AppCtx = createContext<Ctx>(null as never);
@@ -108,6 +110,7 @@ export function App() {
       {route.name === 'stage' && <Stage key={route.slug} slug={route.slug} playlist={route.playlist} />}
       {route.name === 'takes' && <TakesView slug={route.slug} />}
       {route.name === 'settings' && <SettingsView />}
+      {route.name === 'chords' && <ChordWheel />}
       <WindowGrips />
     </AppCtx.Provider>
   );
