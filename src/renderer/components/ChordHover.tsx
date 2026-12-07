@@ -1,34 +1,37 @@
 import { useEffect, useRef, useState } from 'react';
+import type { ChordAt } from '../../shared/bars';
 import type { ChordShape } from '../../shared/model';
 import type { VoicingContext } from '../../shared/voicings';
 import { voicingFor } from '../../shared/voicings';
 import { ChordDiagram } from './ChordDiagram';
 import { setChordTipApi } from './chordTip';
 
-/** Stepping through a chord's shapes from the popup: `step` saves the next/previous shape and returns it (null: none). */
-export interface ShapeStepper { step: (name: string, current: ChordShape | null, dir: 1 | -1) => ChordShape | null }
+/** Stepping through a chord's shapes from the popup: `step` saves the next/previous shape for that chord in that one
+ *  spot (`at`) and returns it (null: none). */
+export type ChordSpot = ChordAt | { s: number; r: number; bar: number; chord: number };
+export interface ShapeStepper { step: (name: string, current: ChordShape | null, dir: 1 | -1, spot?: ChordSpot) => { shape: ChordShape; spot: ChordSpot } | null }
 
 /**
  * The diagram popup for chord names in the lyrics: on hover with a mouse or trackpad (when `hover`), and on a tap
  * or click (the iPad has no hover). Tapping the same chord again, or anywhere else, closes it.
  * With `shapes`, a tapped/clicked popup has ‹ › on its sides (and ← / → on the keyboard) to step through the chord's
- * shapes; each step is saved, so the chord keeps the last one.
+ * shapes; each step is saved for that one chord in that spot, so it keeps the last one (other places keep theirs).
  */
 export function ChordHover({ ctx, capo, size = 150, hover = true, shapes }: { ctx: VoicingContext; capo: number; size?: number; hover?: boolean; shapes?: ShapeStepper }) {
-  const [tip, setTip] = useState<{ name: string; x: number; y: number; tapped: boolean; shape?: ChordShape | null } | null>(null);
+  const [tip, setTip] = useState<{ name: string; x: number; y: number; tapped: boolean; shape?: ChordShape | null; at?: ChordSpot } | null>(null);
   const tipRef = useRef(tip); tipRef.current = tip;
   const timer = useRef(0);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     setChordTipApi({
       hover,
-      show: (name, el, tapped, shape) => {
+      show: (name, el, tapped, shape, at) => {
         window.clearTimeout(timer.current);
         const t = tipRef.current;
-        if (tapped && t?.tapped && t.name === name) { setTip(null); return; } // tap again: close
+        if (tapped && t?.tapped && t.name === name && t.at === at) { setTip(null); return; } // tap again: close
         if (!tapped && t?.tapped) return; // a tapped diagram stays until closed
         const r = el.getBoundingClientRect();
-        const open = () => setTip({ name, x: r.left + r.width / 2, y: r.top, tapped, shape });
+        const open = () => setTip({ name, x: r.left + r.width / 2, y: r.top, tapped, shape, at });
         if (tapped) open(); else timer.current = window.setTimeout(open, 120);
       },
       hide: onlyHover => { window.clearTimeout(timer.current); if (!onlyHover || !tipRef.current?.tapped) setTip(null); },
@@ -44,8 +47,9 @@ export function ChordHover({ ctx, capo, size = 150, hover = true, shapes }: { ct
   const shown = tip ? (tip.shape ?? voicingFor(tip.name, ctx)) : null;
   const step = (dir: 1 | -1) => {
     if (!tip || !shapes) return;
-    const next = shapes.step(tip.name, shown, dir);
-    if (next) setTip({ ...tip, shape: next });
+    const next = shapes.step(tip.name, shown, dir, tip.at);
+    // The song is read again after a save, so keep the spot (part, row, bar, chord) rather than the old chord.
+    if (next) setTip({ ...tip, shape: next.shape, at: next.spot });
   };
   const stepRef = useRef(step); stepRef.current = step;
   const canStep = !!tip?.tapped && !!shapes;
@@ -69,7 +73,7 @@ export function ChordHover({ ctx, capo, size = 150, hover = true, shapes }: { ct
   const above = tip.y > h + 24;
   const left = Math.max(8, Math.min(window.innerWidth - w - 24, tip.x - w / 2 - 8));
   const top = above ? tip.y - h - 16 : tip.y + 36;
-  const tipText = 'Other shape for this chord (this song) · ← / →';
+  const tipText = 'Other shape for this chord, here only · ← / →';
   return (
     <div ref={box} className={`chord-hover ${canStep ? 'stepping' : ''}`} style={{ left, top }} role={canStep ? 'dialog' : 'tooltip'} onPointerDown={e => e.stopPropagation()} onClick={e => e.stopPropagation()} aria-label={canStep ? `${tip.name} shapes` : undefined}>
       {canStep && <button className="shape-arrow" onClick={() => step(-1)} aria-label={`Previous ${tip.name} shape`} title={tipText}>‹</button>}

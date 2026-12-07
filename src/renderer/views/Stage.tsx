@@ -12,7 +12,7 @@ import { drumPlan, soundingChord, bassNote, guitar2Ctx, guitar2Name, guitar2Shap
 import type { ChordEvent } from '../../shared/playback';
 import { localStamp } from '../../shared/takes';
 import { beatsPerBar, tapTempo } from '../../shared/timing';
-import { shapeAt, shapeForEvent, setShapePref, shapeCtx, stepShape, songShapeStepper } from '../stage/shapes';
+import { shapeAt, shapeForEvent, setShapePref, shapeCtx, stepShape, spotShapeStepper } from '../stage/shapes';
 import { chooseShape, shapeChoices } from '../../shared/shapes';
 import { api, isDesktop } from '../api';
 import { macNow, macTimeOf, subscribe, thisDevice, useSyncRole } from '../sync';
@@ -610,7 +610,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
     } : null;
   // ‹ › and ← / → in the chord popup (a clicked chord in the lyrics), saved for the chord in this song.
   // Only for the written chords (not transposed or simplified) on the main guitar, as the chord panel's arrows.
-  const popupShapes = !g2 && !nameOf && !meta.transpose && !meta.simplify ? songShapeStepper(sheet, vctx, applyRhythm) : undefined;
+  const popupShapes = !g2 && !nameOf && !meta.transpose && !meta.simplify ? spotShapeStepper(sheet, vctx, applyRhythm) : undefined;
   const sectionStarts = sheet.sections.map((s, si) => ({ name: s.name || `Part ${si + 1}`, i: rows.findIndex(r => r.section === si) })).filter(s => s.i >= 0);
   const rhythmAddr = currentRow ? { s: currentRow.section, r: currentRow.row } : null;
 
