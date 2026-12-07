@@ -139,8 +139,10 @@ export async function isAdmin(): Promise<boolean> {
   return data === true;
 }
 export interface Invitee { id: string; email: string; invitedAt: string | null; lastSignIn: string | null; hasPassword: boolean }
-async function invite<T>(body: Record<string, string>): Promise<T> {
-  const { data, error } = await supabase().functions.invoke('invite', { body });
+async function invite<T>(body: Record<string, string>): Promise<T> { return callFunction<T>('invite', body); }
+async function callFunction<T>(name: string, body: Record<string, unknown>): Promise<T> {
+  if (!navigator.onLine) throw new Error('No internet connection.');
+  const { data, error } = await supabase().functions.invoke(name, { body });
   if (error) {
     const ctx = (error as { context?: Response }).context;
     const msg = ctx ? await ctx.json().then((j: { error?: string }) => j.error).catch(() => undefined) : undefined;
@@ -220,8 +222,9 @@ export const cloudApi: Api = {
     return readSettings();
   },
   async shareInfo() { return { on: false, urls: [], qr: null }; },
-  async fetchLink() { throw new Error(NOT_HERE); },
-  async searchChords() { throw new Error(NOT_HERE); },
+  // Find chords (any signed-in account; the function checks the token): the server reads Ultimate Guitar for the browser.
+  async fetchLink(url) { return (await callFunction<{ sheet: string }>('chords', { action: 'sheet', url })).sheet; },
+  async searchChords(query, want) { return (await callFunction<{ results: Awaited<ReturnType<Api['searchChords']>> }>('chords', { action: 'search', query, want })).results; },
   async logEvents(batch) { await sendUsage(batch); },
   async now() { return serverNow(supabase()); }, // lead/follow: everyone on the account server's clock
   async publishPlay(state) { if (state && typeof state.slug === 'string' && typeof state.anchorMs === 'number') { openPlay(); play?.send(state); } },

@@ -12,7 +12,7 @@ import { chooseShape, shapeAt } from '../../shared/shapes';
 import { serializeParts, type SongParts } from '../../shared/parts';
 import { BassEditor, DrumsEditor, KeysEditor, PartEditor } from '../components/PartEditor';
 import { setShapePref, shapeCtx, songShapeStepper } from '../stage/shapes';
-import { api, isDesktop, onlineImport } from '../api';
+import { api, isCloud, isDesktop, onlineImport } from '../api';
 import { useApp } from '../App';
 import { ChordDiagram } from '../components/ChordDiagram';
 import { BarRow } from '../components/BarRow';
@@ -36,6 +36,8 @@ function mapChords(sheet: BarSheet, f: (c: string) => string): BarSheet {
 
 export function SongEdit({ slug }: { slug: string | null }) {
   const { go, settings, update } = useApp();
+  // Find chords online: the Mac app reads the pages itself; the web app through the "chords" function.
+  const canFind = onlineImport || isCloud;
   const [meta, setMeta] = useState<SongMeta>(() => ({ ...newMeta({ title: '' }), slug: '' }));
   const [cho, setCho] = useState('');
   const [paste, setPaste] = useState('');
@@ -195,7 +197,7 @@ export function SongEdit({ slug }: { slug: string | null }) {
     const name = displayChord(c.name, meta.transpose, meta.simplify);
     return shapeAt(name, ctx, name === c.name ? { occ: c.shape, section: sheet.sections[si] } : {});
   };
-  const findBox = !onlineImport ? (
+  const findBox = !canFind ? (
     <div className="find"><p className="muted small">Finding chords online is done on the Mac; the song comes here when it syncs. You can paste a sheet below.</p></div>
   ) : (
     <div className="find">
@@ -225,7 +227,7 @@ export function SongEdit({ slug }: { slug: string | null }) {
         <label className="button file-pick" data-tip="A chord sheet saved as a text file (.txt, .cho, .pro, .crd)">Open file…
           <input type="file" hidden accept=".txt,.text,.cho,.chopro,.chordpro,.crd,.pro,.tab,text/plain" aria-label="Open a chord sheet file" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void openSheetFile(f); }} />
         </label>
-        {onlineImport && <>
+        {canFind && <>
           <input value={link} onChange={e => setLink(e.target.value)} placeholder="…or one song’s page link" aria-label="Song page link" />
           <button disabled={busy || !link.trim()} onClick={() => void fetchLink()}>Fetch</button>
         </>}

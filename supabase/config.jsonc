@@ -449,8 +449,8 @@
     }
   },
 
-  // The invite function checks the caller's token itself (supabase/functions/invite/handler.ts).
-  "functions": { "invite": { "verify_jwt": false } },
+  // The invite and chords functions check the caller's token themselves (supabase/functions/*/handler.ts).
+  "functions": { "invite": { "verify_jwt": false }, "chords": { "verify_jwt": false } },
   "edge_runtime": {
     "enabled": true,
     // Supported request policies: `oneshot`, `per_worker`.
