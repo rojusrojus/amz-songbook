@@ -138,11 +138,12 @@ export interface NamedChord { name: string; root: string; quality: Quality; bass
 /**
  * Name a shape from its frets (low string first; −1 muted, 0 open), in the given tuning, without capo.
  * Best guess first: every note fits, the root in the bass, all notes present, simpler chords before richer ones.
+ * Two different notes are an interval, not a chord (see shapeInterval): nothing is named for them.
  */
 export function nameShape(frets: number[], tuning: string): NamedChord[] {
   const strings = tuningMidi(tuning);
   const { pcs, bass } = shapePcs(frets, strings);
-  if (pcs.length < 2 || bass === null) return [];
+  if (pcs.length < 3 || bass === null) return [];
   const out: (NamedChord & { score: number })[] = [];
   for (const r of pcs) {
     QUALITIES.forEach((q, qi) => {
@@ -168,6 +169,15 @@ export function shapeNoteNames(frets: number[], tuning: string, capo = 0): (stri
 export function shapeMidi(frets: number[], tuning: string, capo = 0): number[] {
   const strings = tuningMidi(tuning);
   return frets.map((f, i) => (f >= 0 ? strings[i] + f + capo : -1)).filter(n => n >= 0);
+}
+
+const INTERVALS = ['unison', 'minor 2nd', 'major 2nd', 'minor 3rd', 'major 3rd', 'perfect 4th', 'tritone', 'perfect 5th', 'minor 6th', 'major 6th', 'minor 7th', 'major 7th'];
+/** When a shape sounds just two different notes: them (lowest first) and the interval, e.g. B, E: a perfect 4th. */
+export function shapeInterval(frets: number[], tuning: string): { low: string; high: string; name: string } | null {
+  const { pcs, bass } = shapePcs(frets, tuningMidi(tuning));
+  if (pcs.length !== 2 || bass === null) return null;
+  const other = pcs.find(p => p !== bass)!;
+  return { low: NAME_SPELL[bass], high: NAME_SPELL[other], name: INTERVALS[(other - bass + 12) % 12] };
 }
 
 export const TUNINGS: { name: string; tuning: string }[] = [
