@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chordNotes, keyChords, nameShape, pretty, qualityBySuffix, QUALITIES, shapePlays, wheelIndex, WHEEL } from '../src/shared/chordWheel';
+import { chordNotes, keyChords, nameShape, pretty, shapeInterval, qualityBySuffix, QUALITIES, shapePlays, wheelIndex, WHEEL } from '../src/shared/chordWheel';
 import { voicingOptions } from '../src/shared/voicings';
 
 const q = qualityBySuffix;
@@ -30,6 +30,11 @@ describe('chord wheel', () => {
     expect(nameShape([-1, 0, 2, 0, 1, 0], 'E A D G B E').map(c => c.name)).toContain('C6/A');
     expect(nameShape([0, 0, 0, 0, 0, -1], 'D A D F# B E').map(c => c.name)).toContain('Bm7/D');
     expect(nameShape([-1, -1, -1, -1, -1, 0], 'E A D G B E')).toEqual([]);
+    // Em and E with every string ringing; and the two notes of Em's fingers alone are an interval, not "Bsus4".
+    expect(nameShape([0, 2, 2, 0, 0, 0], 'E A D G B E')[0].name).toBe('Em');
+    expect(nameShape([0, 2, 2, 1, 0, 0], 'E A D G B E')[0].name).toBe('E');
+    expect(nameShape([-1, 2, 2, -1, -1, -1], 'E A D G B E')).toEqual([]);
+    expect(shapeInterval([-1, 2, 2, -1, -1, -1], 'E A D G B E')).toEqual({ low: 'B', high: 'E', name: 'perfect 4th' });
   });
   it('every chord type has playable shapes that really play it, standard and other tunings', () => {
     for (const tuning of ['E A D G B E', 'D A D F# B E', 'D G C F A D']) {

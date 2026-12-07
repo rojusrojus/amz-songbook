@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEven
 import { useApp } from '../App';
 import { ChordDiagram } from '../components/ChordDiagram';
 import {
-  chordNotes, ENHARMONIC, keyChords, nameShape, pretty, QUALITIES, qualityBySuffix, shapeMidi, shapeNoteNames, shapePlays,
+  chordNotes, ENHARMONIC, keyChords, nameShape, shapeInterval, pretty, QUALITIES, qualityBySuffix, shapeMidi, shapeNoteNames, shapePlays,
   TUNINGS, WHEEL, WHEEL_MINORS, WHEEL_SIGNATURE, wheelIndex, type QualityGroup,
 } from '../../shared/chordWheel';
 import { noteToPc, transposeChord } from '../../shared/chords';
@@ -13,8 +13,15 @@ import { uniformShift, voicingOptions } from '../../shared/voicings';
 
 interface WheelState { key: string; root: string; suffix: string; tuning: string; capo: number; namesAreShapes: boolean; picked: number[]; gridBase: number; namerView: 'chart' | 'neck' }
 const KEY = 'amz-chord-wheel';
-const START: WheelState = { key: 'G', root: 'G', suffix: '', tuning: 'E A D G B E', capo: 0, namesAreShapes: true, picked: [-1, -1, -1, -1, -1, -1], gridBase: 1, namerView: 'chart' };
-function load(): WheelState { try { return { ...START, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { return START; } }
+const START: WheelState = { key: 'G', root: 'G', suffix: '', tuning: 'E A D G B E', capo: 0, namesAreShapes: true, picked: [0, 0, 0, 0, 0, 0], gridBase: 1, namerView: 'chart' };
+// Strings ring open until they're muted, as on the guitar (a blank chart = all six open).
+function load(): WheelState {
+  try {
+    const s: WheelState = { ...START, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') };
+    // Kept from before strings rang open: an all-muted chart is the old blank one.
+    return s.picked.every(f => f === -1) ? { ...s, picked: START.picked } : s;
+  } catch { return START; }
+}
 
 // ---- a plucked-string sound, so a shape can be heard (no samples needed) ----
 let ac: AudioContext | null = null;
@@ -94,7 +101,8 @@ function Wheel({ keyName, chord, onKey, onChord }: { keyName: string; chord: { r
 const FRETS = 12;
 function FretPicker({ picked, tuning, capo, onChange }: { picked: number[]; tuning: string; capo: number; onChange: (f: number[]) => void }) {
   const names = tuning.trim().split(/\s+/);
-  const set = (s: number, f: number) => onChange(picked.map((v, i) => (i === s ? (v === f ? -1 : f) : v)));
+  // Tap a fret again: lift the finger (the string rings open); tap the open spot again: mute it.
+  const set = (s: number, f: number) => onChange(picked.map((v, i) => (i === s ? (v === f ? (f === 0 ? -1 : 0) : f) : v)));
   return (
     <div className="cw-board" role="grid" aria-label="Fretboard: press frets to name the chord">
       <div className="cw-board-row head" aria-hidden="true">
@@ -119,8 +127,8 @@ const G = { left: 34, gap: 30, top: 56, row: 38, rows: 5 };
 const gx = (s: number) => G.left + s * G.gap;
 /**
  * A blank chord chart, as in a chord book: strings top to bottom of the page, low E on the left. Tap a spot to put a
- * finger there (tap it again to lift it); drag along a fret for a barre. Above the nut: tap × / o to mute a string
- * or let it ring open. ▲ ▼ move the chart up and down the neck.
+ * finger there (tap it again to lift it: the string rings open again); drag along a fret for a barre. Strings with
+ * no finger ring open; above the nut, tap o to mute a string (×) and again to let it ring. ▲ ▼ move the chart up and down the neck.
  */
 function ChordGrid({ picked, base, tuning, onChange, onBase }: { picked: number[]; base: number; tuning: string; onChange: (f: number[]) => void; onBase: (b: number) => void }) {
   const names = tuning.trim().split(/\s+/);
@@ -143,7 +151,7 @@ function ChordGrid({ picked, base, tuning, onChange, onBase }: { picked: number[
     e.preventDefault();
     if (c.top) { onChange(picked.map((v, i) => (i === c.s ? (v === 0 ? -1 : 0) : v))); return; } // × ⇄ o (a fretted string: open)
     const mode = picked[c.s] === c.fret ? 'lift' : 'put';
-    const frets = picked.map((v, i) => (i === c.s ? (mode === 'put' ? c.fret : -1) : v));
+    const frets = picked.map((v, i) => (i === c.s ? (mode === 'put' ? c.fret : 0) : v));
     drag.current = { fret: c.fret, mode, done: new Set([c.s]), frets };
     (e.target as Element).setPointerCapture?.(e.pointerId);
     onChange(frets);
@@ -152,7 +160,7 @@ function ChordGrid({ picked, base, tuning, onChange, onBase }: { picked: number[
     const d = drag.current; if (!d) return;
     const c = cellAt(e); if (!c || c.top || c.fret !== d.fret || d.done.has(c.s)) return;
     d.done.add(c.s);
-    d.frets = d.frets.map((v, i) => (i === c.s ? (d.mode === 'put' ? d.fret : (v === d.fret ? -1 : v)) : v));
+    d.frets = d.frets.map((v, i) => (i === c.s ? (d.mode === 'put' ? d.fret : (v === d.fret ? 0 : v)) : v));
     onChange(d.frets);
   };
   const up = () => { drag.current = null; };
@@ -228,6 +236,7 @@ export function ChordWheel() {
   const pickedShape: ChordShape = { frets: picked, baseFret: !pressed.length || Math.max(...pressed) <= 5 ? 1 : Math.min(...pressed) };
   const sounds = picked.some(f => f >= 0);
   const top = named[0];
+  const interval = top ? null : shapeInterval(picked, st.tuning);
   const topSounding = top && st.capo ? transposeChord(top.name, st.capo) : null;
   const chooseNamed = (n: (typeof named)[number]) => set({ root: n.root, suffix: n.quality.suffix });
 
@@ -306,7 +315,7 @@ export function ChordWheel() {
       <section className="panel cw-namer">
         <div className="cw-namer-head">
           <h3>What's this chord? <small className="muted">{st.namerView === 'chart'
-            ? 'Tap where your fingers go; it names the chord as you change it. Drag along a fret for a barre; tap × / o above the nut to mute a string or let it ring.'
+            ? 'Tap where your fingers go; it names the chord as you change it. Strings without a finger ring open: tap o above the nut to mute one (×). Drag along a fret for a barre.'
             : 'Tap frets on the neck (tap again to lift a finger, tap the string name to mute it).'}</small></h3>
           <span className="row">
             <button className={`small ${st.namerView === 'chart' ? 'on' : ''}`} aria-pressed={st.namerView === 'chart'} onClick={() => set({ namerView: 'chart' })}>Chart</button>
@@ -318,18 +327,21 @@ export function ChordWheel() {
             ? <ChordGrid picked={picked} base={st.gridBase} tuning={st.tuning} onChange={f => set({ picked: f })} onBase={b => set({ gridBase: b })} />
             : <FretPicker picked={picked} tuning={st.tuning} capo={st.capo} onChange={f => set({ picked: f })} />}
           <div className="cw-named-text" aria-live="polite">
-            {!sounds ? <p className="muted">Nothing marked yet: every string is muted (×). Tap a spot for a finger, or tap × to let a string ring open.</p>
+            {!sounds ? <p className="muted">Every string is muted (×). Tap × above the nut to let a string ring open, or tap a spot for a finger.</p>
               : top ? <>
                 <p className="cw-named-top"><b>{pretty(top.name)}</b></p>
                 <p className="muted">{pretty(top.root)} {top.quality.label}{top.bass ? `, with ${pretty(top.bass)} in the bass` : ''}{top.complete ? '' : ' (fifth left out)'}</p>
                 {topSounding && <p className="muted small">With capo {st.capo} it sounds as {pretty(topSounding)}.</p>}
                 {named.length > 1 && <p className="small">Also: {named.slice(1, 6).map((n, i) => <button key={i} className="link small" onClick={() => chooseNamed(n)}>{pretty(n.name)}</button>)}</p>}
-              </> : <><p className="cw-named-top"><b className="muted">?</b></p><p>{picked.filter(f => f >= 0).length < 2 ? 'Mark at least two strings.' : 'No common chord name for these notes yet. Try adding or lifting a finger.'}</p></>}
+              </> : <><p className="cw-named-top"><b className="muted">?</b></p><p>{interval ? `Just two different notes, ${pretty(interval.low)} and ${pretty(interval.high)}: a ${interval.name}, not a full chord yet. Add a third note, or let more strings ring open.`
+                : picked.filter(f => f >= 0).length < 2 ? 'Only one string sounds. Let more ring, or add fingers.'
+                : picked.every(f => f === 0) ? 'All six strings open: no common chord name. Tap where your fingers go.'
+                : 'No common chord name for these notes. Try adding or lifting a finger.'}</p></>}
             {sounds && <p className="small muted">Notes, low to high: {pickedNotes.map(n => (n ? pretty(n) : '×')).join(' ')}</p>}
             <div className="row">
               {sounds && <button className="small" onClick={() => strum(shapeMidi(picked, st.tuning, st.capo))}>▶ Hear it</button>}
               {top && <button className="small" onClick={() => chooseNamed(top)}>Show {pretty(top.root + top.quality.suffix)} above</button>}
-              {sounds && <button className="small" onClick={() => set({ picked: [-1, -1, -1, -1, -1, -1] })}>Clear</button>}
+              {sounds && <button className="small" onClick={() => set({ picked: [0, 0, 0, 0, 0, 0] })} title="Lift every finger: all strings open">Clear</button>}
             </div>
           </div>
           {sounds && st.namerView === 'neck' && <ChordDiagram name={top ? pretty(top.name) : '?'} shape={pickedShape} size={120} capo={st.capo} />}
