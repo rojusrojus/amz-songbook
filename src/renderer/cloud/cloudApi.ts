@@ -12,7 +12,7 @@ import { IdbStore } from './idbStore';
 import { amAdmin, deleteCover, fetchCovers, insertCover } from '../../shared/covers';
 import { SupabaseRemote, supabase } from './client';
 
-// ---- sign-in (accounts by invite only; public sign-up is off) ----
+// ---- sign-in: invited people (email and password), or AMZ channel subscribers (Google) ----
 const USER_KEY = 'amz-cloud-user';
 /** Signed in on this device (kept while offline; only signing out ends it). */
 export const signedIn = () => !!localStorage.getItem(USER_KEY);
@@ -41,10 +41,40 @@ export async function finishLink(): Promise<boolean> {
   remember(data.session.user.id, data.session.user.email);
   return true;
 }
-/** Signed in by link but no password yet (first login): ask for one before going on. */
+/** Signed in by link but no password yet (first login): ask for one before going on. Google accounts need none. */
 export async function needsPassword(): Promise<boolean> {
   const { data } = await supabase().auth.getSession();
-  return !!data.session && !data.session.user.user_metadata?.password_set;
+  const u = data.session?.user;
+  return !!u && !u.user_metadata?.password_set && !(u.app_metadata?.providers as string[] | undefined ?? [u.app_metadata?.provider]).includes('google');
+}
+
+// ---- AMZ subscribers: sign in with Google, then the "subscriber" function checks the subscription ----
+export const YOUTUBE_SCOPE = 'https://www.googleapis.com/auth/youtube.readonly';
+const MEMBER_KEY = 'amz-member-until'; // 'always', or the time (ms) a subscriber check runs out; kept for offline use
+/** Leaves the page for Google's sign-in; comes back to this page signed in (finishLink picks it up). */
+export async function signInGoogle() {
+  const { error } = await supabase().auth.signInWithOAuth({ provider: 'google', options: {
+    redirectTo: location.origin, scopes: YOUTUBE_SCOPE, queryParams: { prompt: 'select_account consent' } } });
+  if (error) throw new Error(error.message);
+}
+export type Access = { member: true } | { member: false; reason: 'not-subscribed' | 'needs-google' | 'offline'; channelId?: string; error?: string };
+/** May this account use the songbook? Asks the account; right after a Google sign-in, also checks the subscription. */
+export async function checkAccess(): Promise<Access> {
+  const kept = localStorage.getItem(MEMBER_KEY);
+  const keptOk = kept === 'always' || (!!kept && Number(kept) > Date.now());
+  if (!navigator.onLine) return keptOk ? { member: true } : { member: false, reason: 'offline' };
+  const db = supabase();
+  const { data: s } = await db.auth.getSession();
+  const { data: ok, error } = await db.rpc('is_member');
+  if (error) return keptOk ? { member: true } : { member: false, reason: 'needs-google', error: error.message };
+  const googleToken = s.session?.provider_token;
+  if (ok === true && !googleToken) { if (!keptOk) localStorage.setItem(MEMBER_KEY, 'always'); return { member: true }; }
+  if (!googleToken) return { member: false, reason: 'needs-google' };
+  // Just back from Google: check (or renew) the subscription for the next 30 days.
+  const r = await callFunction<{ member: boolean; via?: string; validUntil?: string | null; channelId?: string }>('subscriber', { googleToken });
+  if (!r.member) { localStorage.removeItem(MEMBER_KEY); return { member: false, reason: 'not-subscribed', channelId: r.channelId }; }
+  localStorage.setItem(MEMBER_KEY, r.validUntil ? String(Date.parse(r.validUntil)) : 'always');
+  return { member: true };
 }
 /** A password for signing in on the iPad and iPhone. */
 export async function setPassword(password: string) {
@@ -56,6 +86,7 @@ export async function signOut() {
   await supabase().auth.signOut().catch(() => undefined);
   await st().clear();
   localStorage.removeItem(USER_KEY);
+  localStorage.removeItem(MEMBER_KEY);
 }
 
 // ---- sync status, and events for the screens ----

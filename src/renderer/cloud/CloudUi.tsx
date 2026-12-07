@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { checkAccess, signInGoogle, type Access } from './cloudApi';
 import { cloudStatus, finishLink, inviteLink, isAdmin, listInvitees, needsPassword, onCloudStatus, removeInvitee, sendLink, setPassword, signInPassword, signOut, syncNow, type CloudStatus, type Invitee } from './cloudApi';
 
 /** Sign in once on this device: email and password; or an emailed link (first time on the Mac, or a forgotten password). */
@@ -16,6 +17,11 @@ export function SignIn({ onDone }: { onDone: () => void }) {
       <section className="panel">
         <h1>AMZ Songbook</h1>
         <p className="muted">Sign in once on this device. Your songs are then kept here and open with no internet.</p>
+        <div className="google-in">
+          <button className="primary google" disabled={busy} onClick={() => void run(signInGoogle)}>Sign in with Google</button>
+          <p className="muted small">Free for subscribers of <strong>AMZ · Acoustic Music Zone</strong> on YouTube: use the Google account you are subscribed with, and allow the songbook to see your subscriptions (it only checks ours).</p>
+        </div>
+        <p className="muted small or">Invited by us? Sign in with your email:</p>
         <form onSubmit={e => { e.preventDefault(); void run(async () => { await signInPassword(email, password); onDone(); }); }}>
           <label className="field">Email<input type="email" autoComplete="username" required value={email} disabled={busy} onChange={e => setEmail(e.target.value)} aria-label="Email" /></label>
           <label className="field">Password<input type="password" autoComplete="current-password" required value={password} disabled={busy} onChange={e => setPw(e.target.value)} aria-label="Password" /></label>
@@ -142,6 +148,41 @@ export function CreatePassword({ onDone }: { onDone: () => void }) {
         </form>
         <p className="muted small">By going on you agree to the <a href="/terms.html" target="_blank" rel="noopener">terms</a> and <a href="/privacy.html" target="_blank" rel="noopener">privacy notice</a>.</p>
         {msg && <p className="small" role="status">{msg}</p>}
+      </section>
+    </main>
+  );
+}
+
+/** After signing in: subscribers are checked with YouTube (every 30 days); invited people go straight in. */
+export function AccessGate({ onOk }: { onOk: () => void }) {
+  const [access, setAccess] = useState<Access | null>(null);
+  const [busy, setBusy] = useState(false); const [msg, setMsg] = useState('');
+  useEffect(() => { if (access?.member) onOk(); }, [access]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void checkAccess().then(setAccess).catch(e => { setMsg(e instanceof Error ? e.message : String(e)); setAccess({ member: false, reason: 'needs-google' }); }); }, []);
+  if (!access) return <main className="page"><p className="muted">Checking your account…</p></main>;
+  if (access.member) return null;
+  const google = () => { setBusy(true); setMsg(''); signInGoogle().catch(e => { setMsg(e instanceof Error ? e.message : String(e)); setBusy(false); }); };
+  const channel = access.channelId ? `https://www.youtube.com/channel/${access.channelId}?sub_confirmation=1` : 'https://www.youtube.com/results?search_query=AMZ+Acoustic+Music+Zone';
+  return (
+    <main className="page sign-in">
+      <section className="panel">
+        <h1>AMZ Songbook</h1>
+        {access.reason === 'not-subscribed' ? <>
+          <p>This Google account is not subscribed to <strong>AMZ · Acoustic Music Zone</strong> on YouTube yet.</p>
+          <p className="muted">The songbook is free for our subscribers. Subscribe, then check again.</p>
+          <div className="row">
+            <a className="button primary" href={channel} target="_blank" rel="noopener">Subscribe on YouTube ↗</a>
+            <button disabled={busy} onClick={google}>I subscribed: check again</button>
+          </div>
+        </> : access.reason === 'offline' ? <>
+          <p>You are offline. Connect to the internet once so we can check your subscription.</p>
+          <button onClick={() => location.reload()}>Try again</button>
+        </> : <>
+          <p>Sign in with Google so we can check that you are subscribed to <strong>AMZ · Acoustic Music Zone</strong> on YouTube (once a month).</p>
+          <button className="primary" disabled={busy} onClick={google}>Sign in with Google</button>
+        </>}
+        {msg && <p className="small error" role="status">{msg}</p>}
+        <p className="small"><button className="link small" onClick={() => void signOut().then(() => location.reload())}>Sign out</button> · <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a></p>
       </section>
     </main>
   );

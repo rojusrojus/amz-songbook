@@ -26,6 +26,8 @@ const svc: Services = {
   async link(type, email, redirectTo) {
     const { data, error } = await db.auth.admin.generateLink({ type, email, options: { redirectTo } });
     if (error) throw error;
+    // An invited person may use the songbook (see 20261210000000_subscriber_access.sql).
+    if (data.user) { const m = await db.from('members').upsert({ user_id: data.user.id, via: 'invite', valid_until: null }); if (m.error) throw m.error; }
     return data.properties.action_link;
   },
   async removeAccount(id) {
