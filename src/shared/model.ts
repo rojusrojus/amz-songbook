@@ -96,6 +96,8 @@ export interface Settings {
   barreMarks?: boolean;
   /** My own chord shapes for all songs: tuning → chord name → shape key ("355433"). */
   shapePrefs?: Record<string, Record<string, string>>;
+  /** Shapes I added myself (Chord wheel → Add to my shapes): tuning → chord name → shape keys. Offered with the usual ones. */
+  myShapes?: Record<string, Record<string, string[]>>;
   /** The tuner strip at the top of the stage is hidden (it is shown, and listening, by default). */
   tunerOff?: boolean;
   /** Keep a local usage log (usage-log.jsonl in the data folder) so the app can be improved from how it is used. */

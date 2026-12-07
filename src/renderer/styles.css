@@ -829,3 +829,8 @@ label.button:focus-within { outline: 2px solid var(--accent); outline-offset: 2p
 .cw-chart-move { display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .cw-named.chart .cw-named-top b { font-size: 48px; }
 .cw-named-top { margin: 0; }
+
+.cw-addshape { margin: 10px 0 6px; padding: 8px 10px; border-radius: 8px; background: var(--panel-2); }
+.cw-addshape p { margin: 0; }
+.hover-col { display: flex; flex-direction: column; align-items: center; }
+.hover-add { margin-top: 2px; }

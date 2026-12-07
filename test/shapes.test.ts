@@ -147,3 +147,20 @@ describe('stepping shapes from the chord popup', () => {
     expect(called).toBe(false);
   });
 });
+
+describe('my own shapes (Chord wheel → Add to my shapes)', () => {
+  it('are offered for that chord in any song with the tuning, right after the usual one; removing takes them away', async () => {
+    const { setMyShape, shapeCtx } = await import('../src/renderer/stage/shapes');
+    const mine = setMyShape(undefined, 'E A D G B E', 'G', '3x0003');
+    expect(mine).toEqual({ 'E A D G B E': { G: ['3x0003'] } });
+    // A song that didn't exist when the shape was added: same tuning → offered.
+    const song = parseBarSheet(SONG);
+    const meta = { tuning: 'E A D G B E', chordsAreShapes: false } as Parameters<typeof shapeCtx>[0];
+    const opts = shapeChoices('G', shapeCtx(meta, song, {}, mine['E A D G B E'])).map(shapeKey);
+    expect(opts[1]).toBe('3x0003');
+    // Other tunings don't get it; adding twice keeps one; removing empties it.
+    expect(shapeChoices('G', shapeCtx({ ...meta, tuning: 'D A D G B E' }, song, {}, mine['D A D G B E'])).map(shapeKey)).not.toContain('3x0003');
+    expect(setMyShape(mine, 'E A D G B E', 'G', '3x0003')['E A D G B E'].G).toEqual(['3x0003']);
+    expect(setMyShape(mine, 'E A D G B E', 'G', '3x0003', true)['E A D G B E']).toEqual({});
+  });
+});

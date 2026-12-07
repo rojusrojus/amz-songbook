@@ -128,7 +128,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
     if (!meta || !sheet) return [];
     if (g2 && nameOf) return sheet.sections.map(() => (c: { name: string }) => guitar2Shape(nameOf(c.name), g2, g2prefs));
     if (bass || keys || drums) return sheet.sections.map(() => () => null);
-    const ctx = shapeCtx(meta, sheet, prefs);
+    const ctx = shapeCtx(meta, sheet, prefs, settings.myShapes?.[meta.tuning]);
     return sheet.sections.map(sec => (c: { name: string; shape?: string }) => {
       const name = displayChord(c.name, meta.transpose, meta.simplify);
       return shapeAt(name, ctx, name === c.name ? { occ: c.shape, section: sec } : {});
@@ -601,7 +601,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
   const sounding = (c?: string) => (c ? transposeChord(displayChord(c, meta.transpose, meta.simplify), meta.capo) : undefined);
   const diagramOf = (e: ChordEvent) => (g2 && nameOf ? guitar2Shape(nameOf(e.name), g2, g2prefs) : shapeForEvent(e, meta, sheet, vctx));
   const show = (c?: string) => (c ? (nameOf ? nameOf(c) : displayChord(c, meta.transpose, meta.simplify)) : '');
-  const vctx = shapeCtx(meta, sheet, prefs);
+  const vctx = shapeCtx(meta, sheet, prefs, settings.myShapes?.[meta.tuning]);
   const amzCover = coverFor(covers, meta); // this song on our YouTube channel, if we covered it
   // ‹ › beside the diagram: step through the usual shapes for the chord shown, for this whole song (as the word
   // menu's "Shape for: song"). Only for the written chord (not transposed or simplified) on the main guitar.
@@ -780,7 +780,8 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
             onEdit={() => { setEditRow(a); setPanel('row'); }} onRhythm={() => { goRow(i); setPanel('rhythm'); }}
             onClose={() => setRowMenu(null)} />;
         })()}
-        {!bass && !keys && !drums && <ChordHover ctx={g2 ? guitar2Ctx(g2, g2prefs) : vctx} capo={g2 ? g2.capo : meta.capo} hover={phase === 'stopped'} shapes={popupShapes} shapesOff={shapesOff} />}
+        {!bass && !keys && !drums && <ChordHover ctx={g2 ? guitar2Ctx(g2, g2prefs) : vctx} capo={g2 ? g2.capo : meta.capo} hover={phase === 'stopped'} shapes={popupShapes} shapesOff={shapesOff}
+          onAddShape={!g2 && !nameOf ? name => go({ name: 'chords', chord: name, tuning: meta.tuning, back: { name: 'stage', slug, playlist } }) : undefined} />}
         {set && phase === 'stopped' && tl.total > 0 && beat >= Math.min(stopBeat(tl, 0), tl.total) - 0.01 && set.songs[set.at + 1] && (
           <div className="next-song"><button className="primary" onClick={() => goSong(1)}>Next: {set.songs[set.at + 1].title} ⏭</button></div>
         )}
