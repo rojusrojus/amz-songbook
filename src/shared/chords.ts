@@ -18,12 +18,17 @@ const QUALITY_OK = /^(maj|ma|M|min|mi|m|dim|aug|sus|add|no|omit|\+|°|ø|-|Δ|\d
 
 export interface ParsedChord { root: string; quality: string; bass?: string }
 
+/** Chord types written with capitals (DSus2, CMaj7, GAdd9) → the usual lowercase. "M7" (major 7th) stays as it is. */
+const typeCase = (q: string) => q.replace(/sus|add|dim|aug|maj|min/gi, w => w.toLowerCase());
+
 export function parseChord(name: string): ParsedChord | null {
-  const m = /^([A-G](?:#|b)?)([^/\s]*)(?:\/([A-G](?:#|b)?))?$/.exec(name.trim());
+  // ♭ and ♯ as typed or copied from a chord site (B♭6, F♯m) mean b and #.
+  const m = /^([A-G](?:#|b)?)([^/\s]*)(?:\/([A-G](?:#|b)?))?$/.exec(name.trim().replace(/♭/g, 'b').replace(/♯/g, '#'));
   if (!m) return null;
-  if (!QUALITY_OK.test(m[2])) return null;
+  const quality = typeCase(m[2]);
+  if (!QUALITY_OK.test(quality)) return null;
   // "Ab" etc are handled by the root group; reject things like "Bass" or "Em-ail" via QUALITY_OK above.
-  return { root: m[1], quality: m[2], bass: m[3] };
+  return { root: m[1], quality, bass: m[3] };
 }
 
 export const isChord = (token: string) => parseChord(token) !== null;

@@ -48,3 +48,21 @@ describe('chord wheel', () => {
     expect(shapePlays({ frets: [-1, 0, 2, 2, 1, 0], baseFret: 1 }, 'A', q('madd9'), 'E A D G B E', true)).toBe(false);
   });
 });
+
+describe('chord names as people type them', () => {
+  it('♭ / ♯ and capitalised chord types are understood: shapes, transposing, naming', async () => {
+    const { parseChord, transposeChord } = await import('../src/shared/chords');
+    const { voicingFor } = await import('../src/shared/voicings');
+    const std = { tuning: 'E A D G B E', chordsAreShapes: false, defines: {}, prefs: {} };
+    expect(parseChord('B♭6')).toEqual({ root: 'Bb', quality: '6', bass: undefined });
+    expect(parseChord('F♯m/C♯')).toEqual({ root: 'F#', quality: 'm', bass: 'C#' });
+    expect(parseChord('DSus2')?.quality).toBe('sus2');
+    expect(parseChord('CMaj7')?.quality).toBe('maj7');
+    expect(parseChord('CM7')?.quality).toBe('M7'); // major 7th, not lowercased
+    for (const c of ['B♭6', 'DSus2', 'F♯m', 'GAdd9', 'E♭maj7']) expect(voicingFor(c, std), c).not.toBeNull();
+    expect(transposeChord('B♭6', 2)).toBe('C6');
+    expect(transposeChord('DSus2', 5)).toBe('Gsus2');
+    // Words in lyrics stay words.
+    for (const w of ['Dim', 'Bad', 'Add', 'Ages', 'Deal']) expect(parseChord(w)).toBeNull();
+  });
+});
