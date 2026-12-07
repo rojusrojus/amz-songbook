@@ -262,8 +262,12 @@ export function removeRow(sheet: BarSheet, a: Addr): BarSheet {
 /** Replace a row with one typed in bar notation ("| [G]made up | [C]words |"); notes and tab stay. */
 export function replaceRow(sheet: BarSheet, a: Addr, text: string, bpb: number): BarSheet {
   // Typed text starts at bar 1 (a leading | is optional here); a pickup is set with the rhythm editor instead.
+  // A row that has a pickup is shown as "pickup | bar | bar |": what's before the first | stays its pickup, so
+  // editing the row never turns the pickup words into a first bar. Delete them (start with |) to remove it.
   const t = text.trim();
-  const parsed = parseRowLine(t.startsWith('|') ? t : `| ${t}${t.includes('|') ? '' : ' |'}`, bpb);
+  const old0 = sheet.sections[a.s]?.rows[a.r];
+  const keepPickup = !!old0?.pickup && t.includes('|');
+  const parsed = parseRowLine(t.startsWith('|') || keepPickup ? t : `| ${t}${t.includes('|') ? '' : ' |'}`, bpb);
   if (!parsed || !parsed.bars.length) return sheet;
   const sh = clone(sheet); const sec = sh.sections[a.s]; const old = sec?.rows[a.r];
   if (!old) return sheet;

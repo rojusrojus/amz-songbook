@@ -103,4 +103,21 @@ describe('whole rows', async () => {
     expect(bars(replaceRow(base, a, '[D]no bar lines', 4))).toEqual(['D:no bar lines ']);
     expect(bars(replaceRow(base, a, 'typed without | a leading bar line', 4))).toEqual([':typed without ', ':a leading bar line ']);
   });
+  it('editing a row with a pickup keeps the pickup (no bar added in front)', async () => {
+    const { parseBarSheet, rowText } = await import('../src/shared/bars');
+    const sh = parseBarSheet('{time: 4/4}\n{x_bars: 1}\n{start_of_verse: V}\nand | [G]slow water | [C]under the bridge |\n(2) oh [Am]my | [D]river |\n{end_of_verse}\n');
+    const r0 = { s: 0, r: 0 }; const r1 = { s: 0, r: 1 };
+    // What the row editor shows, with one word changed, saved back.
+    const shown = rowText(sh.sections[0].rows[0], 4);
+    expect(shown.startsWith('and |')).toBe(true);
+    const x = replaceRow(sh, r0, shown.replace('slow', 'quiet'), 4);
+    expect(x.sections[0].rows[0].pickup?.text.trim()).toBe('and');
+    expect(bars(x)).toEqual(['G:quiet water ', 'C:under the bridge ']);
+    // Its beats and chords stay too.
+    const y = replaceRow(sh, r1, rowText(sh.sections[0].rows[1], 4).replace('river', 'river~'), 4);
+    expect(y.sections[0].rows[1].pickup).toMatchObject({ beats: 2, chords: [{ name: 'Am' }] });
+    expect(y.sections[0].rows[1].bars.length).toBe(1);
+    // Starting with | removes the pickup on purpose.
+    expect(replaceRow(sh, r0, '| [G]slow water | [C]under the bridge |', 4).sections[0].rows[0].pickup).toBeUndefined();
+  });
 });
