@@ -76,7 +76,7 @@ export function RowEditor({ sheet, at, bpb, songChords, transpose, simplify, onC
           placeholder="| words of the first bar | more words |"
           onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); dirty.current = true; applyText(); } }}
           onBlur={applyText} aria-label="Row in bar notation" />
-        <small className="muted"><code>|</code> bar line · <code>[G]</code> chord · <code>[D@3]</code> on beat 3 · <code>-</code> rest · Enter applies</small>
+        <small className="muted"><code>|</code> bar line · <code>[G]</code> chord · <code>[D@3]</code> on beat 3 · <code>-</code> rest · words before the first <code>|</code> are sung before the bar line · Enter applies</small>
       </label>
 
       <div className="row re-actions">
