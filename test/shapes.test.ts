@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseBarSheet, serializeBarSheet } from '../src/shared/bars';
 import { buildBarTimeline, chordEventsAround } from '../src/shared/playback';
 import { chooseShape, isBarre, shapeAt, shapeChoices, shapeFromKey, shapeKey, shapeScope } from '../src/shared/shapes';
-import { songShapeStepper, stepShape } from '../src/renderer/stage/shapes';
+import { spotShapeStepper, stepShape } from '../src/renderer/stage/shapes';
 import type { VoicingContext } from '../src/shared/voicings';
 
 const SONG = `{time: 4/4}
@@ -114,12 +114,36 @@ describe('stepping shapes from the chord popup', () => {
     const own = shapeFromKey('3x0033')!;
     expect(shapeKey(stepShape('G', ctx, own, 1)!)).toBe(shapeKey(shapeChoices('G', ctx)[0]));
   });
-  it('saved for the chord in the song: the song shows the new shape for every G', () => {
+  it('saved for that one chord in that spot: every other G keeps its shape', () => {
     const sheet = parseBarSheet(SONG);
     let saved = sheet;
-    const stepper = songShapeStepper(sheet, ctx, next => { saved = next; });
-    const next = stepper.step('G', shapeChoices('G', ctx)[0], 1)!;
-    expect(shapeKey(shapeAt('G', { ...ctx, defines: saved.defines }, { section: saved.sections[0] })!)).toBe(shapeKey(next));
-    expect(serializeBarSheet(saved, '4/4')).toContain('{define: G');
+    const stepper = spotShapeStepper(sheet, ctx, next => { saved = next; });
+    const third = sheet.sections[0].rows[0].bars[2].chords[0]; // the verse's second G
+    const r = stepper.step('G', shapeChoices('G', ctx)[0], 1, third)!;
+    expect(r.spot).toEqual({ s: 0, r: 0, bar: 2, chord: 0 });
+    const shown = (s: number, bar: number) => shapeKey(shapeAt('G', { ...ctx, defines: saved.defines }, { occ: saved.sections[s].rows[0].bars[bar].chords[0].shape, section: saved.sections[s] })!);
+    expect(shown(0, 2)).toBe(shapeKey(r.shape));
+    expect(shown(0, 0)).toBe(shapeKey(shapeChoices('G', ctx)[0]));
+    expect(shown(1, 0)).toBe(shapeKey(shapeChoices('G', ctx)[0]));
+    expect(serializeBarSheet(saved, '4/4')).not.toContain('{define: G');
+    // The next step goes on from the saved spot (the song is read again after a save).
+    let again = saved;
+    const r2 = spotShapeStepper(saved, ctx, next => { again = next; }).step('G', r.shape, 1, r.spot)!;
+    expect(shapeKey(shapeAt('G', ctx, { occ: again.sections[0].rows[0].bars[2].chords[0].shape })!)).toBe(shapeKey(r2.shape));
+    expect(again.sections[0].rows[0].bars[0].chords[0].shape).toBeUndefined();
+  });
+  it('stepping back to the usual shape leaves no shape of its own there', () => {
+    const sheet = parseBarSheet(SONG);
+    let saved = sheet;
+    const opts = shapeChoices('G', ctx);
+    const r = spotShapeStepper(sheet, ctx, next => { saved = next; }).step('G', opts[1], -1, sheet.sections[1].rows[0].bars[0].chords[0])!;
+    expect(shapeKey(r.shape)).toBe(shapeKey(opts[0]));
+    expect(saved.sections[1].rows[0].bars[0].chords[0].shape).toBeUndefined();
+  });
+  it('a chord that is not in the song is not saved', () => {
+    const sheet = parseBarSheet(SONG);
+    let called = false;
+    expect(spotShapeStepper(sheet, ctx, () => { called = true; }).step('G', null, 1, { name: 'G', beat: 0, at: 0 })).toBeNull();
+    expect(called).toBe(false);
   });
 });

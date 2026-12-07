@@ -1,5 +1,5 @@
 // Chord shapes on the stage and in the editor: which shape to draw for a chord, and saving "all my songs" choices.
-import type { BarSheet } from '../../shared/bars';
+import type { BarSheet, ChordAt } from '../../shared/bars';
 import { displayChord } from '../../shared/chords';
 import type { ChordShape, SongMeta } from '../../shared/model';
 import type { ChordEvent } from '../../shared/playback';
@@ -36,13 +36,46 @@ export function stepShape(name: string, ctx: VoicingContext, current: ChordShape
   return opts[(i + dir + opts.length) % opts.length];
 }
 
-/** The chord popup's ‹ ›: step to the next shape and save it for that chord in the whole song (as the chord panel's arrows). */
-export function songShapeStepper(sheet: BarSheet, ctx: VoicingContext, apply: (next: BarSheet) => void) {
+type Where = { s: number; r: number; bar: number; chord: number };
+const chordAtSpot = (sheet: BarSheet, w: Where): ChordAt | undefined => {
+  const row = sheet.sections[w.s]?.rows[w.r];
+  return w.bar < 0 ? row?.pickup?.chords[w.chord] : row?.bars[w.bar]?.chords[w.chord];
+};
+
+/** Where a chord (the very object shown) is in the sheet: part, row, and bar (-1 = the row's pickup), chord. */
+export function findChord(sheet: BarSheet, at: ChordAt): Where | null {
+  for (const [s, sec] of sheet.sections.entries()) for (const [r, row] of sec.rows.entries()) {
+    const k = row.pickup?.chords.indexOf(at) ?? -1;
+    if (k >= 0) return { s, r, bar: -1, chord: k };
+    for (const [bar, b] of row.bars.entries()) { const i = b.chords.indexOf(at); if (i >= 0) return { s, r, bar, chord: i }; }
+  }
+  return null;
+}
+
+/** A sheet where the chord at `where` has this shape of its own (none when it is what its part or the song gives). */
+export function setShapeHere(sheet: BarSheet, ctx: VoicingContext, where: Where, shape: ChordShape): BarSheet {
+  if (where.bar >= 0) return chooseShape(sheet, ctx, sheet.sections[where.s].rows[where.r].bars[where.bar].chords[where.chord].name, shape, 'here', where).sheet;
+  const sh: BarSheet = JSON.parse(JSON.stringify(sheet));
+  const sec = sh.sections[where.s];
+  const c = sec.rows[where.r].pickup!.chords[where.chord];
+  const wider = shapeAt(c.name, ctx, { section: sec });
+  if (wider && shapeKey(wider) === shapeKey(shape)) delete c.shape; else c.shape = shapeKey(shape);
+  return sh;
+}
+
+/**
+ * The chord popup's ‹ ›: step to the next shape and save it for that chord in that one spot only; the same chord
+ * elsewhere in the song keeps its shape. Without a spot (nothing to point at) it is not saved.
+ */
+export function spotShapeStepper(sheet: BarSheet, ctx: VoicingContext, apply: (next: BarSheet) => void) {
   return {
-    step: (name: string, current: ChordShape | null, dir: 1 | -1) => {
+    step: (name: string, current: ChordShape | null, dir: 1 | -1, spot?: ChordAt | Where) => {
+      const where = !spot ? null : 's' in spot ? spot : findChord(sheet, spot);
+      if (!where || !chordAtSpot(sheet, where)) return null;
       const next = stepShape(name, ctx, current, dir);
-      if (next) apply(chooseShape(sheet, ctx, name, next, 'song', { s: 0, r: 0, bar: 0, chord: 0 }).sheet);
-      return next;
+      if (!next) return null;
+      apply(setShapeHere(sheet, ctx, where, next));
+      return { shape: next, spot: where };
     },
   };
 }
