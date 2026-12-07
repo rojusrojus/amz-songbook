@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } 
 import { useClickAway } from '../useClickAway';
 import { subscribe } from '../sync';
 import { LANGUAGES, SHOW_LANGUAGE, STATUSES, STANDARD_TUNING, type Playlist, type SongSummary, type Status } from '../../shared/model';
+import { matchesSearch } from '../../shared/search';
 import { formatDuration } from '../../shared/takes';
 import { api, isCloud, isDesktop } from '../api';
 import { CloudChip } from '../cloud/CloudUi';
@@ -89,11 +90,12 @@ export function Library() {
   }), []);
 
   const shown = useMemo(() => {
-    const list = (songs ?? []).filter(s =>
-      (!current || current.slugs.includes(s.meta.slug))
-      && (status === 'all' || s.meta.status === status) && (lang === 'all' || s.meta.language === lang)
-      && (!q || `${s.meta.title} ${s.meta.artist}`.toLowerCase().includes(q.toLowerCase())));
-    return current ? list.sort((a, b) => current.slugs.indexOf(a.meta.slug) - current.slugs.indexOf(b.meta.slug)) : list.sort(SORTS[sort].cmp);
+    // Searching looks through every song (not only the playlist or status shown), words in any order.
+    const searching = !!q.trim();
+    const list = (songs ?? []).filter(s => searching ? matchesSearch(q, s.meta.title, s.meta.artist)
+      : (!current || current.slugs.includes(s.meta.slug))
+        && (status === 'all' || s.meta.status === status) && (lang === 'all' || s.meta.language === lang));
+    return current && !searching ? list.sort((a, b) => current.slugs.indexOf(a.meta.slug) - current.slugs.indexOf(b.meta.slug)) : list.sort(SORTS[sort].cmp);
   }, [songs, status, lang, q, sort, current]);
   const playSet = () => { const first = shown.find(s => s.hasSheet); if (first && current) go({ name: 'stage', slug: first.meta.slug, playlist: current.id }); };
 
@@ -118,6 +120,7 @@ export function Library() {
           {LOOKUP.map(l => <button key={l.name} className="link" onClick={() => openLink(l.url(q.trim()))}>{l.name} ↗</button>)}
           <span className="muted small">Copy the sheet there, then + New song → paste.</span>
         </div>}
+        {q.trim() && !amz && (current || status !== 'all') && <p className="muted small">Searching all songs (the playlist and status filters wait until the search is cleared).</p>}
       </section>
 
       <nav className="filters" aria-label="Filters">
@@ -162,7 +165,7 @@ export function Library() {
       </nav>
 
       {error && <p className="error">{error}</p>}
-      {amz ? <CoversList songs={songs ?? []} q={q.trim()} /> : !songs ? <p className="muted">Loading…</p> : !shown.length ? <p className="muted">No songs here yet.</p> : (
+      {amz ? <CoversList songs={songs ?? []} q={q.trim()} /> : !songs ? <p className="muted">Loading…</p> : !shown.length ? <p className="muted">{q.trim() ? `No songs match “${q.trim()}”.` : 'No songs here yet.'}</p> : (
         <ul className="song-grid">
           {shown.map(song => <SongCard key={song.meta.slug} song={song} online={settings.artwork !== false} show={showArt} setStatus={setSongStatus} playlists={playlists} current={current} toggleIn={toggleIn} move={move} />)}
         </ul>
