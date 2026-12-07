@@ -67,6 +67,7 @@ export function useSongArt(slug: string, online: boolean) {
 }
 
 export function ArtControls({ a, online }: { a: ReturnType<typeof useSongArt>; online: boolean }) {
+  if (isCloud) return null; // the web app shows the picture chosen on the Mac; choosing one is done there
   if (!online && !a.art) return null;
   return (
     <span className="art-ctl" title={a.art?.credit || 'Picture for this card'}>

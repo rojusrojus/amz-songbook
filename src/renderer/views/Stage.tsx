@@ -12,7 +12,7 @@ import { drumPlan, soundingChord, bassNote, guitar2Ctx, guitar2Name, guitar2Shap
 import type { ChordEvent } from '../../shared/playback';
 import { localStamp } from '../../shared/takes';
 import { beatsPerBar, tapTempo } from '../../shared/timing';
-import { shapeAt, shapeForEvent, setShapePref, shapeCtx, stepShape, spotShapeStepper } from '../stage/shapes';
+import { shapeAt, shapeForEvent, setShapePref, shapeCtx, stepShape, spotShapeStepper, shapesOffReason } from '../stage/shapes';
 import { chooseShape, shapeChoices } from '../../shared/shapes';
 import { api, isDesktop } from '../api';
 import { macNow, macTimeOf, subscribe, thisDevice, useSyncRole } from '../sync';
@@ -347,7 +347,9 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
     const start = rowStart(tl, i, -Infinity); if (start === null) return;
     if (phase === 'stopped') { setBeat(start); play(start, true); } else jump(start);
   };
-  const fullscreen = () => { if (isDesktop) void api.toggleFullscreen(); else if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen?.().catch(() => undefined); };
+  // Desktop app, or a browser that can go fullscreen (not Safari on the iPhone): otherwise no button and F does nothing.
+  const canFullscreen = isDesktop || (typeof document !== 'undefined' && !!document.fullscreenEnabled);
+  const fullscreen = () => { if (!canFullscreen) return; if (isDesktop) void api.toggleFullscreen(); else if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen?.().catch(() => undefined); };
   function retime(newRate: number) {
     if (phase === 'stopped') { rateRef.current = newRate; return; }
     const b = rawBeat(); rateRef.current = newRate; anchor(b);
@@ -611,6 +613,9 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
   // ‹ › and ← / → in the chord popup (a clicked chord in the lyrics), saved for the chord in this song.
   // Only for the written chords (not transposed or simplified) on the main guitar, as the chord panel's arrows.
   const popupShapes = !g2 && !nameOf && !meta.transpose && !meta.simplify ? spotShapeStepper(sheet, vctx, applyRhythm) : undefined;
+  const shapesOff = shapesOffReason(meta, !!(g2 || nameOf));
+  // The chord panel says why its ‹ › are missing, when the chord does have other shapes (main guitar only).
+  const panelWhy = !g2 && !nameOf && curChord && !cycleShape && shapesOff && shapeChoices(displayChord(curChord, meta.transpose, meta.simplify), vctx).length > 1 ? shapesOff : null;
   const sectionStarts = sheet.sections.map((s, si) => ({ name: s.name || `Part ${si + 1}`, i: rows.findIndex(r => r.section === si) })).filter(s => s.i >= 0);
   const rhythmAddr = currentRow ? { s: currentRow.section, r: currentRow.row } : null;
 
@@ -748,6 +753,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
                 <ChordDiagram name={show(curChord)} shape={diagramOf(curEv!)} size={Math.round(panelW * 0.8)} capo={g2 ? g2.capo : meta.capo} />
                 {cycleShape && <button className="shape-arrow controls" onClick={() => cycleShape(1)} aria-label={`Next ${curChord} shape`} data-tip="Other shape for this chord (this song)">›</button>}
               </div>
+              {panelWhy && phase === 'stopped' && <p className="muted small panel-why">{panelWhy}</p>}
               {nextChord && <div className="next-chord"><span className="muted small">next</span><ChordDiagram name={show(nextChord)} shape={diagramOf(nextEv!)} size={Math.round(panelW * 0.5)} /></div>}
             </>}
           </aside>
@@ -774,7 +780,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
             onEdit={() => { setEditRow(a); setPanel('row'); }} onRhythm={() => { goRow(i); setPanel('rhythm'); }}
             onClose={() => setRowMenu(null)} />;
         })()}
-        {!bass && !keys && !drums && <ChordHover ctx={g2 ? guitar2Ctx(g2, g2prefs) : vctx} capo={g2 ? g2.capo : meta.capo} hover={phase === 'stopped'} shapes={popupShapes} />}
+        {!bass && !keys && !drums && <ChordHover ctx={g2 ? guitar2Ctx(g2, g2prefs) : vctx} capo={g2 ? g2.capo : meta.capo} hover={phase === 'stopped'} shapes={popupShapes} shapesOff={shapesOff} />}
         {set && phase === 'stopped' && tl.total > 0 && beat >= Math.min(stopBeat(tl, 0), tl.total) - 0.01 && set.songs[set.at + 1] && (
           <div className="next-song"><button className="primary" onClick={() => goSong(1)}>Next: {set.songs[set.at + 1].title} ⏭</button></div>
         )}
@@ -819,7 +825,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
             <button onClick={() => void update({ showDiagrams: !settings.showDiagrams })}>{settings.showDiagrams ? 'Hide' : 'Show'} diagrams</button>
             <button onClick={() => setPanel(p => (p === 'checklist' ? 'none' : 'checklist'))}>Checklist</button>
             <button onClick={() => void update({ theme: settings.theme === 'dark' ? 'light' : 'dark' })}>{settings.theme === 'dark' ? 'Light' : 'Dark'}</button>
-            <button onClick={fullscreen} title="Fullscreen (F)">⛶ Fullscreen</button>
+            {canFullscreen && <button onClick={fullscreen} title="Fullscreen (F)">⛶ Fullscreen</button>}
           </div>
         )}
         <div className="main-row">

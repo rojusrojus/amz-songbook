@@ -36,7 +36,7 @@ export function SettingsView() {
         {isDesktop && <div className="row"><button onClick={() => void api.chooseDataDir().then(n => update({ dataDir: n.dataDir }))}>Choose folder…</button><button onClick={() => void api.showDataFolder()}>Show in Finder</button></div>}
       </section>}
 
-      {!isCloud && <section className="panel">
+      {isDesktop && <section className="panel">
         <h3>Share on home Wi-Fi</h3>
         <label className="toggle"><input type="checkbox" disabled={busy || !isDesktop} checked={s.share} onChange={e => void toggleShare(e.target.checked)} /> Serve the songbook on this network (iPad on the music stand)</label>
         <p className="muted small">Works only while this app is open. Anyone on your home Wi-Fi can open it; turn it off on other networks.</p>
