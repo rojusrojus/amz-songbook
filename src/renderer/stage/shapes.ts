@@ -19,8 +19,17 @@ export function shapesOffReason(meta: Pick<SongMeta, 'transpose' | 'simplify'>, 
   return null;
 }
 
-export const shapeCtx = (meta: SongMeta, sheet: BarSheet, prefs?: Record<string, string>): VoicingContext =>
-  ({ tuning: meta.tuning, chordsAreShapes: meta.chordsAreShapes, defines: sheet.defines, prefs: prefs ?? {} });
+export const shapeCtx = (meta: SongMeta, sheet: BarSheet, prefs?: Record<string, string>, mine?: Record<string, string[]>): VoicingContext =>
+  ({ tuning: meta.tuning, chordsAreShapes: meta.chordsAreShapes, defines: sheet.defines, prefs: prefs ?? {}, mine: mine ?? {} });
+
+/** Settings.myShapes with a shape added to (or, with remove, taken from) a chord's own shapes for a tuning. */
+export function setMyShape(all: Record<string, Record<string, string[]>> | undefined, tuning: string, name: string, key: string, remove = false) {
+  const cur = { ...(all?.[tuning] ?? {}) };
+  const list = (cur[name] ?? []).filter(k => k !== key);
+  if (!remove) list.push(key);
+  if (list.length) cur[name] = list; else delete cur[name];
+  return { ...(all ?? {}), [tuning]: cur };
+}
 
 /** The shape for a chord as it is played (a timeline event): its own and its part's choices apply untransposed. */
 export function shapeForEvent(e: ChordEvent, meta: SongMeta, sheet: BarSheet, ctx: VoicingContext): ChordShape | null {

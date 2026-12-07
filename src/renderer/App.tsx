@@ -17,7 +17,7 @@ export type Route =
   | { name: 'stage'; slug: string; playlist?: string }
   | { name: 'takes'; slug: string }
   | { name: 'settings' }
-  | { name: 'chords' };
+  | { name: 'chords'; chord?: string; tuning?: string; back?: Route };
 
 interface Ctx { settings: Settings; update: (p: Partial<Settings>) => Promise<void>; go: (r: Route) => void }
 const AppCtx = createContext<Ctx>(null as never);
@@ -110,7 +110,7 @@ export function App() {
       {route.name === 'stage' && <Stage key={route.slug} slug={route.slug} playlist={route.playlist} />}
       {route.name === 'takes' && <TakesView slug={route.slug} />}
       {route.name === 'settings' && <SettingsView />}
-      {route.name === 'chords' && <ChordWheel />}
+      {route.name === 'chords' && <ChordWheel key={`${route.chord ?? ''}|${route.tuning ?? ''}`} chord={route.chord} tuning={route.tuning} back={route.back} />}
       <WindowGrips />
     </AppCtx.Provider>
   );

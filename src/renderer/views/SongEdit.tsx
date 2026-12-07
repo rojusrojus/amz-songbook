@@ -206,7 +206,7 @@ export function SongEdit({ slug }: { slug: string | null }) {
     setMsgUg('Copied. Paste it into Ultimate Guitar (or anywhere).');
     window.setTimeout(() => setMsgUg(''), 4000);
   }
-  const ctx = shapeCtx(meta, sheet, settings.shapePrefs?.[meta.tuning]);
+  const ctx = shapeCtx(meta, sheet, settings.shapePrefs?.[meta.tuning], settings.myShapes?.[meta.tuning]);
   const shapeOfSection = (si: number) => (c: { name: string; shape?: string }) => {
     const name = displayChord(c.name, meta.transpose, meta.simplify);
     return shapeAt(name, ctx, name === c.name ? { occ: c.shape, section: sheet.sections[si] } : {});

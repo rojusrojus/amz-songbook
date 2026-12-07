@@ -130,6 +130,8 @@ export interface VoicingContext {
   defines: Record<string, ChordShape>;
   /** The player's own shapes for this tuning, for all songs: chord name → shape key ("x32010"). */
   prefs?: Record<string, string>;
+  /** Shapes the player added for this tuning: chord name → shape keys. Offered right after the usual shape. */
+  mine?: Record<string, string[]>;
 }
 
 /**
@@ -178,7 +180,7 @@ export function voicingOptions(chord: string, ctx: VoicingContext, max = 6): Cho
   const shift = uniformShift(ctx.tuning);
   const name = shift !== null && !(ctx.chordsAreShapes || shift === 0) ? transposeChord(chord, -shift) : chord;
   const strings = shift !== null ? STANDARD_MIDI : tuningMidi(ctx.tuning);
-  const all: (ChordShape | null)[] = [voicingFor(chord, noDefine)];
+  const all: (ChordShape | null)[] = [voicingFor(chord, noDefine), ...(ctx.mine?.[chord] ?? []).map(shapeFromKey)];
   if (shift !== null) { if (OPEN[name]) all.push(shape(OPEN[name])); all.push(...barreShapes(name)); }
   for (const low of [0, 2, 3, 5, 7, 9]) all.push(searchVoicing(name, strings, [low]));
   const seen = new Set<string>(); const out: ChordShape[] = [];

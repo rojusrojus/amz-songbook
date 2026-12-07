@@ -1,13 +1,15 @@
 // The chord wheel: like the old metal chord tutor with a rotating disc. Turn the wheel to a key and its chords line
 // up in the window; pick any chord type to see its notes, formula and every shape; or press frets to name a chord.
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
-import { useApp } from '../App';
+import { useApp, type Route } from '../App';
 import { ChordDiagram } from '../components/ChordDiagram';
 import {
   chordNotes, ENHARMONIC, keyChords, nameShape, shapeInterval, pretty, QUALITIES, qualityBySuffix, shapeMidi, shapeNoteNames, shapePlays,
   TUNINGS, WHEEL, WHEEL_MINORS, WHEEL_SIGNATURE, wheelIndex, type QualityGroup,
 } from '../../shared/chordWheel';
-import { noteToPc, transposeChord } from '../../shared/chords';
+import { noteToPc, parseChord, transposeChord } from '../../shared/chords';
+import { shapeKey } from '../../shared/shapes';
+import { setMyShape, setShapePref } from '../stage/shapes';
 import type { ChordShape } from '../../shared/model';
 import { uniformShift, voicingOptions } from '../../shared/voicings';
 
@@ -207,9 +209,20 @@ function ChordGrid({ picked, base, tuning, onChange, onBase }: { picked: number[
 
 const GROUPS: QualityGroup[] = ['Triads', 'Suspended & added', 'Sixths & sevenths', 'Ninths'];
 
-export function ChordWheel() {
-  const { go } = useApp();
-  const [st, setSt] = useState<WheelState>(load);
+/** Opened from a song's chord popup: that chord and tuning, its usual shape on the chart. */
+function opening(chord?: string, tuning?: string): WheelState {
+  const s = load();
+  if (!chord) return s;
+  const c = parseChord(chord);
+  const q = c && (QUALITIES.find(x => x.suffix === c.quality) ?? QUALITIES.find(x => x.aka.includes(c.quality)));
+  const next: WheelState = { ...s, tuning: tuning ?? s.tuning, ...(c ? { root: c.root, suffix: q ? q.suffix : '' } : {}) };
+  const usual = voicingOptions(chord, { tuning: next.tuning, chordsAreShapes: next.namesAreShapes, defines: {}, prefs: {} }, 1)[0];
+  return usual ? { ...next, picked: usual.frets, gridBase: usual.baseFret, namerView: 'chart' } : next;
+}
+
+export function ChordWheel({ chord, tuning, back }: { chord?: string; tuning?: string; back?: Route } = {}) {
+  const { go, settings, update } = useApp();
+  const [st, setSt] = useState<WheelState>(() => opening(chord, tuning));
   useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { /* private mode */ } }, [st]);
   const set = (p: Partial<WheelState>) => setSt(s => ({ ...s, ...p }));
   const q = qualityBySuffix(st.suffix);
@@ -217,9 +230,21 @@ export function ChordWheel() {
   const name = st.root + q.suffix;
   const shift = uniformShift(st.tuning);
   const shifted = shift !== null && shift !== 0;
-  const ctx = { tuning: st.tuning, chordsAreShapes: st.namesAreShapes, defines: {}, prefs: {} };
-  const shapes = useMemo(() => voicingOptions(name, ctx, 10).filter(s => shapePlays(s, st.root, q, st.tuning, st.namesAreShapes)),
-    [name, st.tuning, st.namesAreShapes]);
+  // My own shapes (and my usual one) for this tuning, saved in the settings: offered for the chord in every song.
+  const mineAll = settings.myShapes?.[st.tuning] ?? {};
+  const prefs = settings.shapePrefs?.[st.tuning] ?? {};
+  const myKeys = (n: string) => [...(mineAll[n] ?? []), ...(prefs[n] && !(mineAll[n] ?? []).includes(prefs[n]) ? [prefs[n]] : [])];
+  const ctx = { tuning: st.tuning, chordsAreShapes: st.namesAreShapes, defines: {}, prefs: {}, mine: { [name]: myKeys(name) } };
+  const shapes = useMemo(() => voicingOptions(name, ctx, 12).filter(s => myKeys(name).includes(shapeKey(s)) || shapePlays(s, st.root, q, st.tuning, st.namesAreShapes)),
+    [name, st.tuning, st.namesAreShapes, settings.myShapes, settings.shapePrefs]); // eslint-disable-line react-hooks/exhaustive-deps
+  const usualKey = prefs[name] ?? (shapes[0] ? shapeKey(shapes[0]) : '');
+  const tuningName = TUNINGS.find(t => t.tuning === st.tuning)?.name ?? st.tuning;
+  const addMine = (n: string, key: string) => void update({ myShapes: setMyShape(settings.myShapes, st.tuning, n, key) });
+  const removeMine = (n: string, key: string) => void update({
+    myShapes: setMyShape(settings.myShapes, st.tuning, n, key, true),
+    ...(prefs[n] === key ? { shapePrefs: setShapePref(settings.shapePrefs, st.tuning, n, null) } : {}),
+  });
+  const makeUsual = (n: string, key: string | null) => void update({ shapePrefs: setShapePref(settings.shapePrefs, st.tuning, n, key) });
   const notes = chordNotes(st.root, q);
   // What the shapes really sound like: with a capo, and in a tuning shifted down when the names are shapes.
   const soundShift = st.capo + (shifted && st.namesAreShapes ? shift! : 0);
@@ -236,6 +261,8 @@ export function ChordWheel() {
   const pickedShape: ChordShape = { frets: picked, baseFret: !pressed.length || Math.max(...pressed) <= 5 ? 1 : Math.min(...pressed) };
   const sounds = picked.some(f => f >= 0);
   const top = named[0];
+  // The name songs use for this shape: tuned down with names as shapes, a G shape is called G.
+  const saveName = top ? (shifted && st.namesAreShapes ? transposeChord(top.name, -shift!) : top.name) : null;
   const interval = top ? null : shapeInterval(picked, st.tuning);
   const topSounding = top && st.capo ? transposeChord(top.name, st.capo) : null;
   const chooseNamed = (n: (typeof named)[number]) => set({ root: n.root, suffix: n.quality.suffix });
@@ -243,11 +270,12 @@ export function ChordWheel() {
   return (
     <main className="page chord-wheel">
       <header className="topbar">
-        <button onClick={() => go({ name: 'library' })}>← Library</button>
+        <button onClick={() => go(back ?? { name: 'library' })}>{back ? '← Back to the song' : '← Library'}</button>
         <h1>Chord wheel</h1>
         <div className="row cw-opts">
           <label className="trim">Tuning<select value={st.tuning} onChange={e => set({ tuning: e.target.value })} aria-label="Tuning">
             {TUNINGS.map(t => <option key={t.tuning} value={t.tuning}>{t.name} · {t.tuning}</option>)}
+            {!TUNINGS.some(t => t.tuning === st.tuning) && <option value={st.tuning}>This song · {st.tuning}</option>}
           </select></label>
           <span className="stepper" title="Shapes stay the same; the chord they sound as moves up">Capo
             <button onClick={() => set({ capo: Math.max(0, st.capo - 1) })} aria-label="Capo down">−</button><output>{st.capo}</output>
@@ -301,10 +329,19 @@ export function ChordWheel() {
             {shapes.map((s, i) => (
               <div key={s.frets.join(',')} className="cw-shape">
                 <ChordDiagram name={pretty(name)} shape={s} size={narrow ? 108 : 128} capo={st.capo} />
-                {i === 0 && <small className="cw-usual">usual</small>}
+                {(() => {
+                  const k = shapeKey(s); const mine = (mineAll[name] ?? []).includes(k); const usual = k === usualKey;
+                  return <small className="cw-usual">{[usual ? (prefs[name] ? 'my usual' : 'usual') : '', mine ? 'yours' : ''].filter(Boolean).join(' · ') || ' '}</small>;
+                })()}
                 <div className="row">
                   <button className="small" onClick={() => hear(s)} aria-label={`Hear shape ${i + 1}`}>▶</button>
                   <button className="small" onClick={() => set({ picked: s.frets, gridBase: s.baseFret })} title="Put this shape on the chart below, to change it">On the chart</button>
+                </div>
+                <div className="row">
+                  {shapeKey(s) !== usualKey
+                    ? <button className="small" onClick={() => makeUsual(name, shapeKey(s))} title={`Show this ${name} shape in every song by default (${tuningName})`}>★ Usual</button>
+                    : prefs[name] ? <button className="small" onClick={() => makeUsual(name, null)} title="Back to the standard shape as the usual one">↺ Standard</button> : null}
+                  {(mineAll[name] ?? []).includes(shapeKey(s)) && <button className="small" onClick={() => removeMine(name, shapeKey(s))} aria-label="Remove this shape from my shapes" title="Remove from my shapes">✕</button>}
                 </div>
               </div>
             ))}
@@ -343,6 +380,16 @@ export function ChordWheel() {
               {top && <button className="small" onClick={() => chooseNamed(top)}>Show {pretty(top.root + top.quality.suffix)} above</button>}
               {sounds && <button className="small" onClick={() => set({ picked: [0, 0, 0, 0, 0, 0] })} title="Lift every finger: all strings open">Clear</button>}
             </div>
+            {top && saveName && (() => {
+              const k = shapeKey(pickedShape); const has = myKeys(saveName).includes(k);
+              return <div className="cw-addshape">
+                {has
+                  ? <p className="small">✓ In your <b>{pretty(saveName)}</b> shapes: offered for {pretty(saveName)} in every song ({tuningName}).
+                    {prefs[saveName] === k ? ' It is your usual one.' : <> <button className="link small" onClick={() => makeUsual(saveName, k)}>★ Make it my usual</button></>}</p>
+                  : <><button className="primary small" onClick={() => addMine(saveName, k)}>＋ Add to my {pretty(saveName)} shapes</button>
+                    <span className="small muted"> Offered for {pretty(saveName)} in every song, now and later ({tuningName}).</span></>}
+              </div>;
+            })()}
           </div>
           {sounds && st.namerView === 'neck' && <ChordDiagram name={top ? pretty(top.name) : '?'} shape={pickedShape} size={120} capo={st.capo} />}
         </div>
