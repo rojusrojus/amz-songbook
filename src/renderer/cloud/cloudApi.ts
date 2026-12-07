@@ -57,7 +57,12 @@ export async function signInGoogle() {
     redirectTo: location.origin, scopes: YOUTUBE_SCOPE, queryParams: { prompt: 'select_account consent' } } });
   if (error) throw new Error(error.message);
 }
-export type Access = { member: true } | { member: false; reason: 'not-subscribed' | 'needs-google' | 'offline'; channelId?: string; error?: string };
+/** AMZ · Acoustic Music Zone on YouTube. */
+export const AMZ_CHANNEL_ID = 'UC6fjcHVORTWAQd_B2MMon8Q';
+export const AMZ_CHANNEL_URL = 'https://www.youtube.com/@AcousticMusicZone';
+/** Opens YouTube's "Subscribe?" prompt for our channel. */
+export const AMZ_SUBSCRIBE_URL = `https://www.youtube.com/channel/${AMZ_CHANNEL_ID}?sub_confirmation=1`;
+export type Access = { member: true } | { member: false; reason: 'not-subscribed' | 'needs-google' | 'no-permission' | 'offline'; email?: string; error?: string };
 /** May this account use the songbook? Asks the account; right after a Google sign-in, also checks the subscription. */
 export async function checkAccess(): Promise<Access> {
   const kept = localStorage.getItem(MEMBER_KEY);
@@ -69,10 +74,18 @@ export async function checkAccess(): Promise<Access> {
   if (error) return keptOk ? { member: true } : { member: false, reason: 'needs-google', error: error.message };
   const googleToken = s.session?.provider_token;
   if (ok === true && !googleToken) { if (!keptOk) localStorage.setItem(MEMBER_KEY, 'always'); return { member: true }; }
-  if (!googleToken) return { member: false, reason: 'needs-google' };
+  const email = s.session?.user.email;
+  if (!googleToken) return { member: false, reason: 'needs-google', email };
   // Just back from Google: check (or renew) the subscription for the next 30 days.
-  const r = await callFunction<{ member: boolean; via?: string; validUntil?: string | null; channelId?: string }>('subscriber', { googleToken });
-  if (!r.member) { localStorage.removeItem(MEMBER_KEY); return { member: false, reason: 'not-subscribed', channelId: r.channelId }; }
+  let r: { member: boolean; via?: string; validUntil?: string | null };
+  try { r = await callFunction('subscriber', { googleToken }); }
+  catch (e) {
+    const error = e instanceof Error ? e.message : String(e);
+    // The box "See your YouTube account" was left unticked on Google's screen.
+    if (/YouTube subscriptions/.test(error)) return { member: false, reason: 'no-permission', email };
+    return { member: false, reason: 'needs-google', email, error };
+  }
+  if (!r.member) { localStorage.removeItem(MEMBER_KEY); return { member: false, reason: 'not-subscribed', email }; }
   localStorage.setItem(MEMBER_KEY, r.validUntil ? String(Date.parse(r.validUntil)) : 'always');
   return { member: true };
 }

@@ -631,6 +631,15 @@ button.lock.nudge { animation: lock-nudge .7s ease; }
 .sign-in { max-width: 460px; margin: 10vh auto; }
 .sign-in form { display: flex; flex-direction: column; gap: 12px; }
 .sign-in input { font-size: 18px; }
+.gate h2 { font-size: 1.25em; margin: 18px 0 6px; }
+.gate .steps { margin: 12px 0 16px; padding-left: 1.4em; display: grid; gap: 6px; }
+.gate .row { margin: 8px 0 12px; }
+.google-in .row { margin: 0 0 10px; }
+.gate .row > *, .google-in .row > * { flex: 1 1 200px; text-align: center; }
+.sign-in a { color: var(--river); }
+a.button { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 14px; min-height: 40px; color: inherit; }
+a.button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+a.button.youtube { background: #e62117; color: #fff; border-color: #e62117; font-weight: 600; }
 .cloud-chip { min-width: 40px; }
 .cloud-chip.offline { color: var(--dim); }
 .cloud-chip.error { color: #e0795f; }

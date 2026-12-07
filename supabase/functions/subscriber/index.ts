@@ -1,6 +1,6 @@
 // Supabase Edge Function "subscriber": lets subscribers of the AMZ YouTube channel in (see handler.ts). Deployed with:
 //   supabase functions deploy subscriber --use-api --no-verify-jwt   (the caller's token is checked in handler.ts)
-// Optional secret AMZ_CHANNEL_ID (the channel's id, UC…); without it the channel is found from one of our covers.
+// AMZ_CHANNEL_ID (optional secret) overrides the channel; the default is AMZ · Acoustic Music Zone.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { handle, type Services } from './handler.ts';
 
@@ -10,7 +10,7 @@ const secretKeys = Deno.env.get('SUPABASE_SECRET_KEYS');
 const secret = (secretKeys ? (JSON.parse(secretKeys) as Record<string, string>).default : undefined) ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const db = createClient(url, secret, { auth: { persistSession: false, autoRefreshToken: false } });
 const YT = 'https://www.googleapis.com/youtube/v3';
-let channel = Deno.env.get('AMZ_CHANNEL_ID') ?? '';
+let channel = Deno.env.get('AMZ_CHANNEL_ID') || 'UC6fjcHVORTWAQd_B2MMon8Q'; // AMZ · Acoustic Music Zone
 
 async function google<T>(path: string, googleToken: string): Promise<T> {
   const res = await fetch(path, { headers: { authorization: `Bearer ${googleToken}` }, signal: AbortSignal.timeout(15000) });
