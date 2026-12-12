@@ -16,6 +16,7 @@ export function SignIn({ onDone }: { onDone: () => void }) {
     <main className="page sign-in">
       <section className="panel">
         <h1>AMZ Songbook</h1>
+        <p>A songbook and stage app for musicians: your lyrics and chords in big text, scrolling with the tempo, with chord diagrams and a take log for recording sessions.</p>
         <p className="muted">Sign in once on this device. Your songs are then kept here and open with no internet.</p>
         <div className="google-in">
           <p>Free for subscribers of our YouTube channel <a href={AMZ_CHANNEL_URL} target="_blank" rel="noopener"><strong>AMZ · Acoustic Music Zone</strong></a>. Subscribe, then sign in with that same Google account.</p>
@@ -33,6 +34,7 @@ export function SignIn({ onDone }: { onDone: () => void }) {
         </form>
         <p className="small">First time here, or forgot the password? <button className="link small" disabled={busy || !email.trim()} onClick={() => void run(async () => { await sendLink(email); setMsg('We emailed you a sign-in link. Open it on this device: you will then create your password.'); })}>Email me a sign-in link</button></p>
         {msg && <p className="small" role="status">{msg}</p>}
+        <p className="muted small"><a href="/privacy.html" target="_blank" rel="noopener">Privacy</a> · <a href="/terms.html" target="_blank" rel="noopener">Terms</a> · <a href="mailto:vaidasmakselis@gmail.com">Contact</a></p>
       </section>
     </main>
   );
