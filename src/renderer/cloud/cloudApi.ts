@@ -76,7 +76,7 @@ function googleToken(): Promise<string> {
     g.accounts.oauth2.initTokenClient({
       client_id: GOOGLE_CLIENT_ID, scope: `openid email profile ${YOUTUBE_SCOPE}`, prompt: 'select_account consent',
       callback: r => (r.access_token ? ok(r.access_token) : no(new Error(r.error_description || r.error || 'Google sign-in failed.'))),
-      error_callback: e => no(new Error(e.type === 'popup_closed' ? 'The Google window was closed. Try again.' : e.type === 'popup_failed_to_open' ? 'The browser blocked the Google window. Allow pop-ups for this site and try again.' : e.message || 'Google sign-in failed.')),
+      error_callback: e => no(new Error(e.type === 'popup_closed' ? 'The Google window was closed before signing in. Click the button to try again.' : e.type === 'popup_failed_to_open' ? 'The browser blocked the Google window. Allow pop-ups for this site and try again.' : e.message || 'Google sign-in failed.')),
     }).requestAccessToken();
   });
   const g = gis();
@@ -84,8 +84,9 @@ function googleToken(): Promise<string> {
 }
 let freshGoogleToken: string | null = null; // used once by checkAccess, right after signing in
 /** Sign in with Google. A new person gets an account only if they subscribe to the channel. */
-export async function signInGoogle(): Promise<{ ok: true } | { ok: false; reason: 'not-subscribed'; email: string }> {
+export async function signInGoogle(onChecking?: () => void): Promise<{ ok: true } | { ok: false; reason: 'not-subscribed'; email: string }> {
   const token = await googleToken();
+  onChecking?.();
   const r = await callFunction<{ ok: boolean; email: string; tokenHash?: string; reason?: 'not-subscribed' }>('google-login', { googleToken: token });
   if (!r.ok || !r.tokenHash) return { ok: false, reason: 'not-subscribed', email: r.email };
   const { data, error } = await supabase().auth.verifyOtp({ token_hash: r.tokenHash, type: 'magiclink' });

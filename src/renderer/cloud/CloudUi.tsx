@@ -9,6 +9,18 @@ export function SignIn({ onDone }: { onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [create, setCreate] = useState(false);
+  // What happened with Google, shown right under its button (not at the bottom of the page, where nobody sees it).
+  const [gBusy, setGBusy] = useState<'' | 'google' | 'checking'>('');
+  const [gMsg, setGMsg] = useState<{ kind: 'error' | 'subscribe'; text: string } | null>(null);
+  const googleIn = async () => {
+    setGMsg(null); setMsg(''); setGBusy('google');
+    try {
+      const r = await signInGoogle(() => setGBusy('checking'));
+      if (r.ok) { onDone(); return; }
+      setGMsg({ kind: 'subscribe', text: `This Google account (${r.email}) is not subscribed to AMZ · Acoustic Music Zone yet. Subscribe on YouTube with this same account, then sign in again. Subscribed with another account? Sign in with that one.` });
+    } catch (e) { setGMsg({ kind: 'error', text: e instanceof Error ? e.message : String(e) }); }
+    finally { setGBusy(''); }
+  };
   useEffect(() => { void finishLink().then(async ok => { if (!ok) return; if (await needsPassword()) setCreate(true); else onDone(); }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void loadGoogle().catch(() => undefined); }, []);
   if (create) return <CreatePassword onDone={onDone} />;
@@ -23,12 +35,14 @@ export function SignIn({ onDone }: { onDone: () => void }) {
           <p>Free for subscribers of our YouTube channel <a href={AMZ_CHANNEL_URL} target="_blank" rel="noopener"><strong>AMZ · Acoustic Music Zone</strong></a>. Subscribe, then sign in with that same Google account.</p>
           <div className="row">
             <a className="button youtube" href={AMZ_SUBSCRIBE_URL} target="_blank" rel="noopener">1. Subscribe on YouTube ↗</a>
-            <button className="primary google" disabled={busy} onClick={() => void run(async () => {
-              const r = await signInGoogle();
-              if (r.ok) onDone(); else setMsg(`This Google account (${r.email}) is not subscribed to AMZ · Acoustic Music Zone yet. Subscribe first (step 1), then sign in again.`);
-            })}>2. Sign in with Google</button>
+            <button className="primary google" disabled={busy || !!gBusy} onClick={() => void googleIn()}>{gBusy === 'google' ? 'Waiting for Google…' : gBusy === 'checking' ? 'Checking your subscription…' : '2. Sign in with Google'}</button>
           </div>
           <p className="muted small">Google asks to let the songbook see your YouTube subscriptions. Allow it: we only check that you subscribe to our channel.</p>
+          {gBusy === 'google' && <p className="small note" role="status">Google's sign-in window is open. Choose your account there and allow "View your YouTube account". Don't see it? It may be behind this window, or the browser blocked it: allow pop-ups for this site.</p>}
+          {gMsg && <div className={`google-msg ${gMsg.kind}`} role="alert">
+            <p>{gMsg.text}</p>
+            {gMsg.kind === 'subscribe' && <a className="button youtube" href={AMZ_SUBSCRIBE_URL} target="_blank" rel="noopener">Subscribe on YouTube ↗</a>}
+          </div>}
         </div>
         <p className="muted small or">Invited by us? Sign in with your email:</p>
         <form onSubmit={e => { e.preventDefault(); void run(async () => { await signInPassword(email, password); onDone(); }); }}>
@@ -174,7 +188,8 @@ export function AccessGate({ onOk }: { onOk: () => void }) {
   useEffect(() => { void loadGoogle().catch(() => undefined); }, []);
   const google = () => {
     setBusy(true); setMsg('');
-    signInGoogle().then(async r => {
+    signInGoogle(() => setMsg('Checking your subscription…')).then(async r => {
+      setMsg('');
       if (!r.ok) { setAccess({ member: false, reason: 'not-subscribed', email: r.email }); return; }
       setAccess(await checkAccess());
     }).catch(e => setMsg(e instanceof Error ? e.message : String(e))).finally(() => setBusy(false));
@@ -216,7 +231,7 @@ export function AccessGate({ onOk }: { onOk: () => void }) {
             <a className="button youtube" href={AMZ_SUBSCRIBE_URL} target="_blank" rel="noopener">Not subscribed yet? Subscribe ↗</a>
           </div>
         </>}
-        {msg && <p className="small error" role="status">{msg}</p>}
+        {msg && <div className={`google-msg ${msg.startsWith('Checking') ? 'info' : 'error'}`} role="alert"><p>{msg}</p></div>}
         <p className="small"><button className="link small" onClick={() => void signOut().then(() => location.reload())}>Sign out</button> · <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a></p>
       </section>
     </main>

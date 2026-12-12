@@ -636,6 +636,10 @@ button.lock.nudge { animation: lock-nudge .7s ease; }
 .gate .steps { margin: 12px 0 16px; padding-left: 1.4em; display: grid; gap: 6px; }
 .gate .row { margin: 8px 0 12px; }
 .google-in .row { margin: 0 0 10px; }
+.google-msg { margin: 10px 0; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--bad); background: color-mix(in srgb, var(--bad) 14%, transparent); }
+.google-msg.subscribe, .google-msg.info { border-color: var(--river); background: color-mix(in srgb, var(--river) 14%, transparent); }
+.google-msg p { margin: 0 0 8px; } .google-msg p:last-child { margin: 0; }
+.google-msg .button { display: inline-block; }
 .gate .row > *, .google-in .row > * { flex: 1 1 200px; text-align: center; }
 .sign-in a { color: var(--river); }
 a.button { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 14px; min-height: 40px; color: inherit; }
