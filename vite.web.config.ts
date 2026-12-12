@@ -51,8 +51,10 @@ export default defineConfig(({ mode }) => {
     define: { 'import.meta.env.VITE_CLOUD': JSON.stringify('1') },
     plugins: [react(), serviceWorker(), {
       name: 'amz-csp',
-      // The page may talk to the account (and its live channel), nothing else.
-      transformIndexHtml: html => html.replace("connect-src 'self'", `connect-src 'self' ${supa} ${supa.replace(/^https:/, 'wss:')}`),
+      // The page may talk to the account (and its live channel), and load Google's sign-in (its script and window).
+      transformIndexHtml: html => html.replace("default-src 'self';", "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; frame-src https://accounts.google.com;")
+        .replace("connect-src 'self'", `connect-src 'self' ${supa} ${supa.replace(/^https:/, 'wss:')} https://accounts.google.com/gsi/`)
+        .replace("style-src 'self' 'unsafe-inline'", "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style"),
     }],
     build: { outDir: resolve(__dirname, 'dist-web'), emptyOutDir: true },
   };

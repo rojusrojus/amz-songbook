@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AMZ_CHANNEL_URL, AMZ_SUBSCRIBE_URL, checkAccess, signInGoogle, type Access } from './cloudApi';
+import { AMZ_CHANNEL_URL, AMZ_SUBSCRIBE_URL, checkAccess, loadGoogle, signInGoogle, type Access } from './cloudApi';
 import { cloudStatus, finishLink, inviteLink, isAdmin, listInvitees, needsPassword, onCloudStatus, removeInvitee, sendLink, setPassword, signInPassword, signOut, syncNow, type CloudStatus, type Invitee } from './cloudApi';
 
 /** Sign in once on this device: email and password; or an emailed link (first time on the Mac, or a forgotten password). */
@@ -10,6 +10,7 @@ export function SignIn({ onDone }: { onDone: () => void }) {
   const [msg, setMsg] = useState('');
   const [create, setCreate] = useState(false);
   useEffect(() => { void finishLink().then(async ok => { if (!ok) return; if (await needsPassword()) setCreate(true); else onDone(); }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void loadGoogle().catch(() => undefined); }, []);
   if (create) return <CreatePassword onDone={onDone} />;
   const run = async (f: () => Promise<void>) => { setBusy(true); setMsg(''); try { await f(); } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); } };
   return (
@@ -22,7 +23,10 @@ export function SignIn({ onDone }: { onDone: () => void }) {
           <p>Free for subscribers of our YouTube channel <a href={AMZ_CHANNEL_URL} target="_blank" rel="noopener"><strong>AMZ · Acoustic Music Zone</strong></a>. Subscribe, then sign in with that same Google account.</p>
           <div className="row">
             <a className="button youtube" href={AMZ_SUBSCRIBE_URL} target="_blank" rel="noopener">1. Subscribe on YouTube ↗</a>
-            <button className="primary google" disabled={busy} onClick={() => void run(signInGoogle)}>2. Sign in with Google</button>
+            <button className="primary google" disabled={busy} onClick={() => void run(async () => {
+              const r = await signInGoogle();
+              if (r.ok) onDone(); else setMsg(`This Google account (${r.email}) is not subscribed to AMZ · Acoustic Music Zone yet. Subscribe first (step 1), then sign in again.`);
+            })}>2. Sign in with Google</button>
           </div>
           <p className="muted small">Google asks to let the songbook see your YouTube subscriptions. Allow it: we only check that you subscribe to our channel.</p>
         </div>
@@ -167,7 +171,14 @@ export function AccessGate({ onOk }: { onOk: () => void }) {
   useEffect(() => { void checkAccess().then(setAccess).catch(e => { setMsg(e instanceof Error ? e.message : String(e)); setAccess({ member: false, reason: 'needs-google' }); }); }, []);
   if (!access) return <main className="page"><p className="muted">Checking your account…</p></main>;
   if (access.member) return null;
-  const google = () => { setBusy(true); setMsg(''); signInGoogle().catch(e => { setMsg(e instanceof Error ? e.message : String(e)); setBusy(false); }); };
+  useEffect(() => { void loadGoogle().catch(() => undefined); }, []);
+  const google = () => {
+    setBusy(true); setMsg('');
+    signInGoogle().then(async r => {
+      if (!r.ok) { setAccess({ member: false, reason: 'not-subscribed', email: r.email }); return; }
+      setAccess(await checkAccess());
+    }).catch(e => setMsg(e instanceof Error ? e.message : String(e))).finally(() => setBusy(false));
+  };
   const channel = <a href={AMZ_CHANNEL_URL} target="_blank" rel="noopener"><strong>AMZ · Acoustic Music Zone</strong></a>;
   const who = access.email ? <> (<strong>{access.email}</strong>)</> : null;
   return (

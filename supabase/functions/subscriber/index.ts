@@ -3,6 +3,7 @@
 // AMZ_CHANNEL_ID (optional secret) overrides the channel; the default is AMZ · Acoustic Music Zone.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { handle, type Services } from './handler.ts';
+const GOOGLE_CLIENT_ID = '549064105244-9d5d30bkoqbegsf975em03dkm7igjkjh.apps.googleusercontent.com';
 
 const SITES = ['https://amz-songbook.vercel.app', 'http://localhost:4173', 'http://localhost:4174'];
 const url = Deno.env.get('SUPABASE_URL')!;
@@ -28,8 +29,9 @@ const svc: Services = {
   async googleAccount(googleToken) {
     const res = await fetch(`https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(googleToken)}`, { signal: AbortSignal.timeout(15000) });
     if (!res.ok) return null;
-    const info = await res.json() as { email?: string; scope?: string; email_verified?: string | boolean };
-    if (!info.email || String(info.email_verified) !== 'true') return null;
+    const info = await res.json() as { aud?: string; email?: string; scope?: string; email_verified?: string | boolean };
+    // Only tokens made for this app's own Google client (see google-login/handler.ts).
+    if (info.aud !== GOOGLE_CLIENT_ID || !info.email || String(info.email_verified) !== 'true') return null;
     return { email: info.email, youtube: (info.scope ?? '').split(' ').some(s => s === 'https://www.googleapis.com/auth/youtube.readonly' || s === 'https://www.googleapis.com/auth/youtube') };
   },
   async channelId(googleToken) {

@@ -45,17 +45,54 @@ export async function finishLink(): Promise<boolean> {
 export async function needsPassword(): Promise<boolean> {
   const { data } = await supabase().auth.getSession();
   const u = data.session?.user;
-  return !!u && !u.user_metadata?.password_set && !(u.app_metadata?.providers as string[] | undefined ?? [u.app_metadata?.provider]).includes('google');
+  return !!u && !u.user_metadata?.password_set && !u.user_metadata?.via_google && !(u.app_metadata?.providers as string[] | undefined ?? [u.app_metadata?.provider]).includes('google');
 }
 
 // ---- AMZ subscribers: sign in with Google, then the "subscriber" function checks the subscription ----
 export const YOUTUBE_SCOPE = 'https://www.googleapis.com/auth/youtube.readonly';
 const MEMBER_KEY = 'amz-member-until'; // 'always', or the time (ms) a subscriber check runs out; kept for offline use
-/** Leaves the page for Google's sign-in; comes back to this page signed in (finishLink picks it up). */
-export async function signInGoogle() {
-  const { error } = await supabase().auth.signInWithOAuth({ provider: 'google', options: {
-    redirectTo: location.origin, scopes: YOUTUBE_SCOPE, queryParams: { prompt: 'select_account consent' } } });
-  if (error) throw new Error(error.message);
+// Google sign-in runs on this page (Google Identity Services): Google never sends people back through the Supabase
+// address, which lets the app pass Google's verification. The "google-login" function turns the Google token into a
+// songbook session; the token is then used once more to check the subscription (checkAccess).
+export const GOOGLE_CLIENT_ID = '549064105244-9d5d30bkoqbegsf975em03dkm7igjkjh.apps.googleusercontent.com';
+type TokenReply = { access_token?: string; error?: string; error_description?: string };
+type Gis = { accounts: { oauth2: { initTokenClient(c: { client_id: string; scope: string; prompt?: string; callback: (r: TokenReply) => void; error_callback?: (e: { type?: string; message?: string }) => void }): { requestAccessToken(): void } } } };
+const gis = () => (window as unknown as { google?: Gis }).google?.accounts?.oauth2 ? (window as unknown as { google: Gis }).google : null;
+let gisLoading: Promise<void> | null = null;
+/** Loads Google's sign-in script ahead of time, so the button can open Google's window straight away. */
+export function loadGoogle(): Promise<void> {
+  if (gis()) return Promise.resolve();
+  return (gisLoading ??= new Promise<void>((ok, no) => {
+    const el = document.createElement('script');
+    el.src = 'https://accounts.google.com/gsi/client'; el.async = true;
+    el.onload = () => ok();
+    el.onerror = () => { gisLoading = null; el.remove(); no(new Error('Could not reach Google. Check the internet connection and try again.')); };
+    document.head.appendChild(el);
+  }));
+}
+/** Opens Google's window (straight away when the script is loaded, so the browser lets it open) and gets a token. */
+function googleToken(): Promise<string> {
+  const ask = (g: Gis) => new Promise<string>((ok, no) => {
+    g.accounts.oauth2.initTokenClient({
+      client_id: GOOGLE_CLIENT_ID, scope: `openid email profile ${YOUTUBE_SCOPE}`, prompt: 'select_account consent',
+      callback: r => (r.access_token ? ok(r.access_token) : no(new Error(r.error_description || r.error || 'Google sign-in failed.'))),
+      error_callback: e => no(new Error(e.type === 'popup_closed' ? 'The Google window was closed. Try again.' : e.type === 'popup_failed_to_open' ? 'The browser blocked the Google window. Allow pop-ups for this site and try again.' : e.message || 'Google sign-in failed.')),
+    }).requestAccessToken();
+  });
+  const g = gis();
+  return g ? ask(g) : loadGoogle().then(() => ask(gis()!));
+}
+let freshGoogleToken: string | null = null; // used once by checkAccess, right after signing in
+/** Sign in with Google. A new person gets an account only if they subscribe to the channel. */
+export async function signInGoogle(): Promise<{ ok: true } | { ok: false; reason: 'not-subscribed'; email: string }> {
+  const token = await googleToken();
+  const r = await callFunction<{ ok: boolean; email: string; tokenHash?: string; reason?: 'not-subscribed' }>('google-login', { googleToken: token });
+  if (!r.ok || !r.tokenHash) return { ok: false, reason: 'not-subscribed', email: r.email };
+  const { data, error } = await supabase().auth.verifyOtp({ token_hash: r.tokenHash, type: 'magiclink' });
+  if (error || !data.user) throw new Error(error?.message ?? 'Could not sign in.');
+  remember(data.user.id, data.user.email);
+  freshGoogleToken = token;
+  return { ok: true };
 }
 /** AMZ · Acoustic Music Zone on YouTube. */
 export const AMZ_CHANNEL_ID = 'UC6fjcHVORTWAQd_B2MMon8Q';
@@ -72,7 +109,8 @@ export async function checkAccess(): Promise<Access> {
   const { data: s } = await db.auth.getSession();
   const { data: ok, error } = await db.rpc('is_member');
   if (error) return keptOk ? { member: true } : { member: false, reason: 'needs-google', error: error.message };
-  const googleToken = s.session?.provider_token;
+  const googleToken = freshGoogleToken ?? s.session?.provider_token;
+  freshGoogleToken = null;
   if (ok === true && !googleToken) { if (!keptOk) localStorage.setItem(MEMBER_KEY, 'always'); return { member: true }; }
   const email = s.session?.user.email;
   if (!googleToken) return { member: false, reason: 'needs-google', email };
