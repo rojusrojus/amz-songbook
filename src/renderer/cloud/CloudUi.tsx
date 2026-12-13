@@ -28,7 +28,7 @@ export function SignIn({ onDone }: { onDone: () => void }) {
   return (
     <main className="page sign-in">
       <section className="panel">
-        <h1>AMZ Songbook</h1>
+        <h1>Acoustic Music Zone Songbook</h1>
         <p>A songbook and stage app for musicians: your lyrics and chords in big text, scrolling with the tempo, with chord diagrams and a take log for recording sessions.</p>
         <p className="muted">Sign in once on this device. Your songs are then kept here and open with no internet.</p>
         <div className="google-in">
@@ -124,7 +124,7 @@ export function InvitesPanel() {
         <input readOnly value={made.link} aria-label="Invite link" onFocus={e => e.target.select()} />
         <div className="row">
           <button onClick={() => void copy(made.link)}>Copy link</button>
-          {'share' in navigator && <button onClick={() => void navigator.share({ title: 'AMZ Songbook', text: 'Your invite to AMZ Songbook (open it on the device you will use):', url: made.link }).catch(() => undefined)}>Share…</button>}
+          {'share' in navigator && <button onClick={() => void navigator.share({ title: 'Acoustic Music Zone Songbook', text: 'Your invite to Acoustic Music Zone Songbook (open it on the device you will use):', url: made.link }).catch(() => undefined)}>Share…</button>}
         </div>
       </div>}
       {msg && <p className="small" role="status" aria-label="Invite status">{msg}</p>}
@@ -199,7 +199,7 @@ export function AccessGate({ onOk }: { onOk: () => void }) {
   return (
     <main className="page sign-in">
       <section className="panel gate">
-        <h1>AMZ Songbook</h1>
+        <h1>Acoustic Music Zone Songbook</h1>
         {access.reason === 'not-subscribed' ? <>
           <h2>Subscribe to log in</h2>
           <p>The songbook is free for subscribers of our YouTube channel {channel}. This Google account{who} is not subscribed yet.</p>

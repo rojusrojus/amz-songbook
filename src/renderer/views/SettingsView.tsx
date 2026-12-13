@@ -84,7 +84,7 @@ export function SettingsView() {
 
       <Checklist />
       {/* The same on the web and the Mac: the end of Settings, where people look for it. */}
-      <p className="muted small settings-footer">AMZ Songbook · <a href="https://amz-songbook.vercel.app/privacy.html" target="_blank" rel="noopener">Privacy</a> · <a href="https://amz-songbook.vercel.app/terms.html" target="_blank" rel="noopener">Terms</a></p>
+      <p className="muted small settings-footer">Acoustic Music Zone Songbook · <a href="https://amz-songbook.vercel.app/privacy.html" target="_blank" rel="noopener">Privacy</a> · <a href="https://amz-songbook.vercel.app/terms.html" target="_blank" rel="noopener">Terms</a></p>
       {bigQr && share?.qr && (
         <div className="qr-full" role="dialog" aria-label="Large QR code" onClick={() => setBigQr(false)}>
           <img src={share.qr} alt="QR code for the songbook address" />

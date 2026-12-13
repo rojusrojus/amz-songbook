@@ -505,7 +505,7 @@ await page.getByLabel(/Serve the songbook on this network/).check();
 const url = await page.locator('.share code.big').first().innerText();
 assert.ok(await page.locator('.share img').count(), 'QR code shown');
 const html = await (await fetch(url)).text();
-assert.match(html, /AMZ Songbook/);
+assert.match(html, /Acoustic Music Zone Songbook/);
 const songs = await (await fetch(url + 'api/listSongs', { method: 'POST', body: '[]' })).json();
 assert.ok(songs.some(s => s.meta.title === 'Paper Lanterns'));
 assert.equal((await fetch(url + 'api/chooseDataDir', { method: 'POST', body: '[]' })).status, 404, 'desktop-only methods are not shared');
@@ -515,7 +515,7 @@ console.log('✓ shared on', url);
 // Sync: a second device (a window loading the shared address, like the iPad) follows the Mac's playback.
 await app.evaluate(({ BrowserWindow }, u) => { const w = new BrowserWindow({ width: 1000, height: 700, show: false }); void w.loadURL(u); }, url);
 const ipad = await app.waitForEvent('window');
-await ipad.getByRole('heading', { name: 'AMZ Songbook' }).waitFor();
+await ipad.getByRole('heading', { name: 'Songbook', exact: true }).waitFor();
 await ipad.locator('.song-card', { hasText: 'Held Test' }).getByRole('button', { name: '▶ Stage' }).click();
 await ipad.getByLabel('Sync').selectOption('follow');
 await ipad.getByText('waiting for a leader…').waitFor();
