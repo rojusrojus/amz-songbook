@@ -58,6 +58,8 @@ export function MacAccountPanel() {
           <button className="danger" disabled={busy} onClick={() => { if (confirm('Stop syncing this Mac? Your songs stay in the songs folder.')) void run(() => api.cloudSignOut()); }}>Sign out</button>
         </div>
       </>}
+      {/* Same links as the web app's Settings → Account (keep the two in step). */}
+      <p className="muted small"><a href="https://amz-songbook.vercel.app/terms.html" target="_blank" rel="noopener">Terms</a> · <a href="https://amz-songbook.vercel.app/privacy.html" target="_blank" rel="noopener">Privacy</a></p>
       {msg && <p className="small" role="status" aria-label="Account message">{msg}</p>}
     </section>
   );
