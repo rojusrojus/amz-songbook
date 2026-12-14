@@ -20,6 +20,7 @@ import { beatAt, type PlayState } from '../../shared/sync';
 import { useApp } from '../App';
 import { BarRow } from '../components/BarRow';
 import { ChordDiagram } from '../components/ChordDiagram';
+import { SongChords } from '../components/SongChords';
 import { BassDiagram } from '../components/BassDiagram';
 import { KeysDiagram } from '../components/KeysDiagram';
 import { DrumGrid } from '../components/DrumGrid';
@@ -602,6 +603,8 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
   const diagramOf = (e: ChordEvent) => (g2 && nameOf ? guitar2Shape(nameOf(e.name), g2, g2prefs) : shapeForEvent(e, meta, sheet, vctx));
   const show = (c?: string) => (c ? (nameOf ? nameOf(c) : displayChord(c, meta.transpose, meta.simplify)) : '');
   const vctx = shapeCtx(meta, sheet, prefs, settings.myShapes?.[meta.tuning]);
+  const songChords = barChordsUsed(sheet);
+  const cheatSheet = !g2 && !bass && !keys && !drums && songChords.length > 0;
   const amzCover = coverFor(covers, meta); // this song on our YouTube channel, if we covered it
   // ‹ › beside the diagram: step through the usual shapes for the chord shown, for this whole song (as the word
   // menu's "Shape for: song"). Only for the written chord (not transposed or simplified) on the main guitar.
@@ -676,7 +679,15 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
                 </div>
               </Fragment>))}
               {sheet.notesAfter.length > 0 && <div className="stage-notes">{sheet.notesAfter.map((n, k) => <p key={k}>{n}</p>)}</div>}
-              <div className="end-space" />
+              {/* Cheat sheet: every chord of the song with its chosen shape, as in the editor (main guitar only). */}
+              {cheatSheet && (
+                <section className="stage-chords" aria-label="Chords in this song">
+                  <div className="section-label">Chords in this song{meta.capo ? ` · capo ${meta.capo}` : ''}</div>
+                  <SongChords chords={songChords} meta={meta} sheet={sheet} ctx={vctx} size={area.w < 560 ? 72 : 110} />
+                </section>
+              )}
+              {/* Room below the last row so it can reach the reading line; the cheat sheet below fills it, and the scroll stops with it in view. */}
+              <div className={`end-space${cheatSheet ? ' short' : ''}`} />
             </div>
           </div>
         ) : settings.pageLines === 4 ? (() => {
