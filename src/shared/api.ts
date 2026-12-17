@@ -1,6 +1,7 @@
 import type { Cover, NewCover } from './covers';
 import type { PlayState } from './sync';
 import type { SongParts } from './parts';
+import type { DemoCopyResult } from './demoCopy';
 import type { ArtCandidate, ArtChoice, Playlist, Settings, SongMeta, SongSummary, Take } from './model';
 
 export interface UsageEvent { t: string; kind: 'click' | 'change' | 'key' | 'view' | 'error' | 'session'; what: string; view?: string; song?: string; ms?: number }
@@ -54,6 +55,8 @@ export interface Api {
   cloudLink(): Promise<string>;
   cloudSyncNow(): Promise<MacCloudStatus>;
   cloudSignOut(): Promise<void>;
+  /** "Get the demo songs" into the signed-in account (the owner's Google account only). */
+  cloudCopyDemo(): Promise<DemoCopyResult>;
   /** AMZ covers (links to the owner's YouTube covers, the same for every account); adding and removing: the owner only. */
   listCovers(): Promise<Cover[]>;
   coversAdmin(): Promise<boolean>;

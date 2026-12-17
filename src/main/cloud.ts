@@ -7,6 +7,7 @@ import { createClient, type SupabaseClient, type SupportedStorage } from '@supab
 import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CloudLinkPreview, MacCloudStatus } from '../shared/api';
+import { canCopyDemo, type DemoCopyResult } from '../shared/demoCopy';
 import { SupabaseRemote } from '../shared/cloud/remote';
 import { KINDS, Syncer, type Data, type Kind, type Remote, type Rows } from '../shared/cloud/sync';
 import { PlayChannel, serverNow } from '../shared/cloud/play';
@@ -112,6 +113,19 @@ export class MacCloud {
   async coversAdmin(): Promise<boolean> { return this.info.userId ? amAdmin(this.client()).catch(() => false) : false; }
   async addCover(c: NewCover): Promise<Cover> { if (!this.info.userId) throw new Error('Sign in to the account first (Settings → Account).'); return insertCover(this.client(), c); }
   async removeCover(id: string): Promise<void> { if (!this.info.userId) throw new Error('Sign in to the account first.'); return deleteCover(this.client(), id); }
+
+  /** "Get the demo songs" (the owner's Google account only; checked by the server): copy, then bring them to this Mac. */
+  async copyDemo(): Promise<DemoCopyResult> {
+    if (!this.info.userId || !canCopyDemo(this.info.email)) throw new Error('This is for the owner\'s account only.');
+    const { data, error } = await this.client().functions.invoke('demo-copy', { body: {} });
+    if (error) {
+      const ctx = (error as { context?: Response }).context;
+      const msg = ctx ? await ctx.json().then((j: { error?: string }) => j.error).catch(() => undefined) : undefined;
+      throw new Error(msg ?? (isOffline(error) ? 'No internet: try again when online.' : error.message));
+    }
+    if (this.info.linked) await this.syncNow();
+    return data as DemoCopyResult;
+  }
 
   getStatus(): MacCloudStatus {
     return { configured: !!URL_ && !!KEY, email: this.info.email, linked: this.info.linked, last: this.info.last, ...this.status };

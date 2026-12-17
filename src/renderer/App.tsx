@@ -29,7 +29,7 @@ let usageStarted = false;
 
 // On an iPad or phone, how the app looks is that device's own (text size, mode, chords, click…); songs, takes and
 // the rest are shared with the Mac.
-const VIEW_KEYS = ['fontSize', 'songSizes', 'theme', 'stageMode', 'pageLines', 'showChords', 'showDiagrams', 'fill', 'flash', 'click', 'clickVolume', 'lyricsLead', 'showArt', 'artOpacity', 'countIn', 'instrument', 'clickSound', 'barreMarks'] as const;
+const VIEW_KEYS = ['fontSize', 'songSizes', 'theme', 'stageMode', 'pageLines', 'showChords', 'showDiagrams', 'allChords', 'fill', 'flash', 'click', 'clickVolume', 'lyricsLead', 'showArt', 'artOpacity', 'countIn', 'instrument', 'clickSound', 'barreMarks'] as const;
 const localView = (): Partial<Settings> => { if (isDesktop) return {}; try { return JSON.parse(localStorage.getItem('amz-view') ?? '{}'); } catch { return {}; } };
 function splitView(p: Partial<Settings>): [Partial<Settings>, Partial<Settings>] {
   if (isDesktop) return [p, {}];

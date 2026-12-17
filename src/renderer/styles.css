@@ -511,6 +511,20 @@ details.import[open] > summary { margin-bottom: 8px; }
 
 /* Tuner strip: always at the top of the stage, never over the lyrics */
 .tune-slot:empty { display: none; }
+/* All chords strip: every chord of the song at the top of the stage, the one playing now marked */
+.chord-strip { position: relative; font-size: 15px; display: flex; align-items: center; gap: 10px; padding: 2px 44px 6px 84px; min-width: 0; border-bottom: 1px solid var(--line); }
+.chord-strip-row { position: relative; display: flex; flex-wrap: nowrap; gap: 10px; overflow-x: auto; min-width: 0; scrollbar-width: none; }
+.chord-strip-row::-webkit-scrollbar { display: none; }
+.chord-strip-row .diagram-pick { flex: none; padding: 2px 4px; border-radius: 8px; border: 1px solid transparent; opacity: .75; transition: opacity .2s ease, border-color .2s ease; }
+.chord-strip-row .diagram-pick.on { opacity: 1; border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.chord-strip .strip-capo { white-space: nowrap; }
+/* Names wider than a small diagram (Cadd9, F#m7b5) get room instead of running into the next one */
+.chord-strip-row .chord-diagram { width: auto !important; min-width: var(--d, 62px); }
+.chord-strip-row .chord-diagram figcaption { white-space: nowrap; text-align: center; }
+.chord-strip-row .chord-diagram svg { display: block; margin: 0 auto; }
+.chord-strip .panel-close { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); min-height: 26px; padding: 0 8px; color: var(--dim); }
+.chord-strip .panel-close[data-tip]:hover::after { left: auto; right: 0; transform: none; }
+@media (max-width: 900px) { .chord-strip { padding: 2px 40px 4px 12px; gap: 6px; font-size: 12px; } .chord-strip-row { gap: 6px; } }
 .tune-strip { display: flex; align-items: center; gap: 12px; padding: 4px 18px 6px 84px; min-width: 0; }
 .ts-name { font-size: 13px; color: var(--dim); white-space: nowrap; }
 .ts-all { color: var(--ok); }

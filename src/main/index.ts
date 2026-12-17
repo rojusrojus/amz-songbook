@@ -153,6 +153,7 @@ const handlers: Api = {
   async cloudLink() { return cloud.link(); },
   async cloudSyncNow() { await cloud.syncNow(); return cloud.getStatus(); },
   async cloudSignOut() { await cloud.signOut(); },
+  async cloudCopyDemo() { return cloud.copyDemo(); },
   async listCovers() { return cloud.covers().catch(() => []); },
   async coversAdmin() { return cloud.coversAdmin(); },
   async addCover(c) { return cloud.addCover(c); },

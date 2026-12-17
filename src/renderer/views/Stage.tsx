@@ -604,7 +604,11 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
   const show = (c?: string) => (c ? (nameOf ? nameOf(c) : displayChord(c, meta.transpose, meta.simplify)) : '');
   const vctx = shapeCtx(meta, sheet, prefs, settings.myShapes?.[meta.tuning]);
   const songChords = barChordsUsed(sheet);
-  const cheatSheet = !g2 && !bass && !keys && !drums && songChords.length > 0;
+  const mainChords = !g2 && !bass && !keys && !drums && songChords.length > 0;
+  // Every chord of the song, always in view at the top (main guitar), the one playing now marked; off: the same sheet
+  // at the end of the song instead.
+  const chordStrip = mainChords && settings.allChords !== false && tl.visits.length > 0;
+  const cheatSheet = mainChords && !chordStrip;
   const amzCover = coverFor(covers, meta); // this song on our YouTube channel, if we covered it
   // ‹ › beside the diagram: step through the usual shapes for the chord shown, for this whole song (as the word
   // menu's "Shape for: song"). Only for the written chord (not transposed or simplified) on the main guitar.
@@ -654,7 +658,13 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
         </nav>
       </header>
 
-      <div className="tune-slot">{!settings.tunerOff && micAvailable() && <TunerStrip tuning={meta.tuning} onHide={() => void update({ tunerOff: true })} live={!!settings.liveTune} onLive={on => void update({ liveTune: on })} liveState={liveTune} />}</div>
+      <div className="tune-slot">{!settings.tunerOff && micAvailable() && <TunerStrip tuning={meta.tuning} onHide={() => void update({ tunerOff: true })} live={!!settings.liveTune} onLive={on => void update({ liveTune: on })} liveState={liveTune} />}{chordStrip && (
+        <section className="chord-strip" aria-label="All chords in this song">
+          <SongChords chords={songChords} meta={meta} sheet={sheet} ctx={vctx} size={area.w < 560 ? 46 : 62} current={curChord} className="chord-strip-row" />
+          {meta.capo ? <span className="muted small strip-capo">capo {meta.capo}</span> : null}
+          <button className="small panel-close controls" onClick={() => void update({ allChords: false })} aria-label="Hide all chords" data-tip="Hide the chords strip (More → All chords brings it back)">✕</button>
+        </section>
+      )}</div>
 
       <div className="stage-body" ref={bodyRef}>
         {!tl.visits.length ? (
@@ -835,6 +845,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
             </span>}
             <button className={settings.barreMarks !== false ? 'on' : ''} aria-pressed={settings.barreMarks !== false} onClick={() => void update({ barreMarks: settings.barreMarks === false })} title="Mark chords played as a barre: the fret in roman numerals next to the name (G III = barre at fret 3)">Barre marks</button>
             <button onClick={() => void update({ showDiagrams: !settings.showDiagrams })}>{settings.showDiagrams ? 'Hide' : 'Show'} diagrams</button>
+            {mainChords && <button className={settings.allChords !== false ? 'on' : ''} aria-pressed={settings.allChords !== false} onClick={() => void update({ allChords: settings.allChords === false })} title="Every chord of the song in a strip at the top, the one playing now marked">All chords</button>}
             <button onClick={() => setPanel(p => (p === 'checklist' ? 'none' : 'checklist'))}>Checklist</button>
             <button onClick={() => void update({ theme: settings.theme === 'dark' ? 'light' : 'dark' })}>{settings.theme === 'dark' ? 'Light' : 'Dark'}</button>
             {canFullscreen && <button onClick={fullscreen} title="Fullscreen (F)">⛶ Fullscreen</button>}

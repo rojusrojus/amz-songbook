@@ -11,6 +11,7 @@ import type { PlayState } from '../../shared/sync';
 import { IdbStore } from './idbStore';
 import { amAdmin, deleteCover, fetchCovers, insertCover } from '../../shared/covers';
 import { SupabaseRemote, supabase } from './client';
+import type { DemoCopyResult } from '../../shared/demoCopy';
 
 // ---- sign-in: invited people (email and password), or AMZ channel subscribers (Google) ----
 const USER_KEY = 'amz-cloud-user';
@@ -237,6 +238,13 @@ export const listInvitees = () => invite<{ people: Invitee[] }>({ action: 'list'
 export const inviteLink = (email: string) => invite<{ email: string; link: string }>({ action: 'invite', email });
 export const removeInvitee = (id: string) => invite<{ removed: string }>({ action: 'remove', id });
 
+// ---- "Get the demo songs" (the owner's Google account only; checked again by the server) ----
+export async function copyDemoSongs(): Promise<DemoCopyResult> {
+  const r = await callFunction<DemoCopyResult>('demo-copy', {});
+  await syncNow(); // bring them to this device
+  return r;
+}
+
 // ---- the API ----
 async function write<K extends Kind>(kind: K, key: string, data: Local<K>['data']) {
   const cur = await st().get(kind, key);
@@ -352,6 +360,7 @@ export const cloudApi: Api = {
   async cloudLink() { throw new Error(DESKTOP); },
   async cloudSyncNow() { throw new Error(DESKTOP); },
   async cloudSignOut() { throw new Error(DESKTOP); },
+  async cloudCopyDemo() { return copyDemoSongs(); },
   async listCovers() { return fetchCovers(supabase()); },
   async coversAdmin() { return navigator.onLine ? amAdmin(supabase()).catch(() => false) : false; },
   async addCover(c) { return insertCover(supabase(), c); },

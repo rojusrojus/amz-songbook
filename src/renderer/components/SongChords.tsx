@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { simplifyChord, transposeChord } from '../../shared/chords';
 import type { BarSheet } from '../../shared/bars';
 import type { SongMeta } from '../../shared/model';
@@ -10,12 +11,22 @@ import { ChordDiagram } from './ChordDiagram';
  * The editor passes onChange to show ◀ ▶ under each chord to pick another shape; the stage shows it read-only
  * as a cheat sheet at the end of the song.
  */
-export function SongChords({ chords, meta, sheet, ctx, size = 110, onChange }: {
+export function SongChords({ chords, meta, sheet, ctx, size = 110, onChange, current, className = 'diagram-row' }: {
   chords: string[]; meta: Pick<SongMeta, 'transpose' | 'simplify'>; sheet: BarSheet; ctx: VoicingContext;
   size?: number; onChange?: (next: BarSheet) => void;
+  /** The chord playing now (as written): marked, on the stage's chord strip. */
+  current?: string; className?: string;
 }) {
+  const box = useRef<HTMLDivElement>(null);
+  // Keep the chord playing now in view (when the strip is wider than the screen); only the strip, never the page.
+  useEffect(() => {
+    const el = box.current; const on = el?.querySelector<HTMLElement>('.diagram-pick.on');
+    if (!el || !on) return;
+    if (on.offsetLeft < el.scrollLeft || on.offsetLeft + on.offsetWidth > el.scrollLeft + el.clientWidth)
+      el.scrollLeft = on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2;
+  }, [current]);
   return (
-    <div className="diagram-row">
+    <div className={className} ref={box}>
       {chords.map(c => {
         const d = meta.simplify ? simplifyChord(transposeChord(c, meta.transpose)) : transposeChord(c, meta.transpose);
         const opts = onChange ? voicingOptions(d, ctx) : [];
@@ -27,7 +38,7 @@ export function SongChords({ chords, meta, sheet, ctx, size = 110, onChange }: {
           onChange(chooseShape(sheet, ctx, d, o, 'song', { s: 0, r: 0, bar: 0, chord: 0 }).sheet);
         };
         return (
-          <div key={c} className="diagram-pick">
+          <div key={c} className={`diagram-pick${c === current ? ' on' : ''}`} aria-current={c === current ? 'true' : undefined}>
             <ChordDiagram name={d} shape={cur} size={size} />
             {opts.length > 1 && <div className="shape-step">
               <button className="small" onClick={() => pick(at - 1)} aria-label={`Previous shape for ${d}`}>◀</button>

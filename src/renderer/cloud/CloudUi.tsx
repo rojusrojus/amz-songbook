@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AMZ_CHANNEL_URL, AMZ_SUBSCRIBE_URL, checkAccess, loadGoogle, signInGoogle, type Access } from './cloudApi';
-import { cloudStatus, finishLink, inviteLink, isAdmin, listInvitees, needsPassword, onCloudStatus, removeInvitee, sendLink, setPassword, signInPassword, signOut, syncNow, type CloudStatus, type Invitee } from './cloudApi';
+import { canCopyDemo, demoCopyText } from '../../shared/demoCopy';
+import { copyDemoSongs, cloudStatus, finishLink, inviteLink, isAdmin, listInvitees, needsPassword, onCloudStatus, removeInvitee, sendLink, setPassword, signInPassword, signOut, syncNow, type CloudStatus, type Invitee } from './cloudApi';
 
 /** Sign in once on this device: email and password; or an emailed link (first time on the Mac, or a forgotten password). */
 export function SignIn({ onDone }: { onDone: () => void }) {
@@ -90,12 +91,30 @@ export function AccountPanel() {
       <p className="muted small" role="status" aria-label="Sync status">{statusText(s)}</p>
       <p className="muted small">Every song is kept on this device and opens with no internet. Changes sync when you are online. Finding chords and pictures online is done on the Mac.</p>
       <PasswordForm />
+      <DemoCopy />
       <p className="muted small"><a href="/terms.html" target="_blank" rel="noopener">Terms</a> · <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a></p>
       <div className="row">
         <button onClick={() => void syncNow()} disabled={s.state === 'syncing'}>Sync now</button>
         <button className="danger" onClick={() => { if (confirm(s.pending ? `${s.pending} change(s) have not synced yet and will be lost. Sign out anyway?` : 'Sign out? This device forgets the songs until you sign in again.')) void signOut().then(() => location.reload()); }}>Sign out</button>
       </div>
     </section>
+  );
+}
+
+/** "Get the demo songs": the owner's Google account only (see src/shared/demoCopy.ts). Same as the Mac's Settings → Account. */
+function DemoCopy() {
+  const [busy, setBusy] = useState(false); const [msg, setMsg] = useState('');
+  if (!canCopyDemo(localStorage.getItem('amz-cloud-email'))) return null;
+  return (
+    <div className="demo-copy">
+      <p className="muted small">Copy the demo account's songs (the same as your main account's) into this account: new songs are added, changed ones updated, takes and playlists merged. Nothing here is removed.</p>
+      <div className="row">
+        <button disabled={busy} onClick={() => { setBusy(true); setMsg(''); void copyDemoSongs().then(r => setMsg(demoCopyText(r))).catch(e => setMsg(String(e instanceof Error ? e.message : e))).finally(() => setBusy(false)); }}>
+          {busy ? 'Getting the demo songs…' : '⇣ Sync demo songs'}
+        </button>
+      </div>
+      {msg && <p className="small" role="status" aria-label="Demo sync message">{msg}</p>}
+    </div>
   );
 }
 

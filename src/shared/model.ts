@@ -79,6 +79,8 @@ export interface Settings {
   pageLines: 2 | 4;
   showChords: boolean;
   showDiagrams: boolean;
+  /** The stage's strip of every chord in the song, at the top while playing (on unless turned off). */
+  allChords?: boolean;
   countIn: boolean;
   click: boolean; // metronome on/off
   clickVolume: number; // 0..1

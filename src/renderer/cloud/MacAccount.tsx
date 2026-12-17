@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { CloudLinkPreview, MacCloudStatus } from '../../shared/api';
 import { api } from '../api';
+import { canCopyDemo, demoCopyText } from '../../shared/demoCopy';
 
 const ago = (t: number) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
 function macStatusText(s: MacCloudStatus) {
@@ -55,6 +56,8 @@ export function MacAccountPanel() {
         <p className="muted small" role="status" aria-label="Mac sync status">{macStatusText(s)}</p>
         <div className="row">
           <button disabled={busy || s.state === 'syncing'} onClick={() => void run(async () => { setS(await api.cloudSyncNow()); })}>Sync now</button>
+          {/* The owner's Google account only (see src/shared/demoCopy.ts); the same button as the web app's Settings → Account. */}
+          {canCopyDemo(s.email) && <button disabled={busy} onClick={() => void run(async () => { setMsg(demoCopyText(await api.cloudCopyDemo())); })} data-tip="Copy the demo account's songs into this account (nothing here is removed)">⇣ Sync demo songs</button>}
           <button className="danger" disabled={busy} onClick={() => { if (confirm('Stop syncing this Mac? Your songs stay in the songs folder.')) void run(() => api.cloudSignOut()); }}>Sign out</button>
         </div>
       </>}
