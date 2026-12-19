@@ -6,7 +6,7 @@ import type { ArtCandidate, ArtChoice, Playlist, Settings, SongMeta, SongSummary
 
 export interface UsageEvent { t: string; kind: 'click' | 'change' | 'key' | 'view' | 'error' | 'session'; what: string; view?: string; song?: string; ms?: number }
 /** The Mac app and the account (Settings → Account). */
-export interface MacCloudStatus { configured: boolean; email: string | null; linked: boolean; state: 'idle' | 'syncing' | 'offline' | 'error'; last: number | null; pending: number; error?: string }
+export interface MacCloudStatus { configured: boolean; email: string | null; linked: boolean; state: 'idle' | 'syncing' | 'offline' | 'error'; last: number | null; pending: number; error?: string; /** The account ended this Mac's sign-in: sign in again. */ signedOut?: boolean }
 /** Before linking the Mac: how its songs compare with the account's (counts only). */
 export interface CloudLinkPreview { same: number; differ: number; onlyMac: number; onlyAccount: number }
 export interface ShareInfo { on: boolean; urls: string[]; qr: string | null; error?: string }

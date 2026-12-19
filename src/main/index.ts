@@ -154,7 +154,7 @@ const handlers: Api = {
   async cloudSyncNow() { await cloud.syncNow(); return cloud.getStatus(); },
   async cloudSignOut() { await cloud.signOut(); },
   async cloudCopyDemo() { return cloud.copyDemo(); },
-  async listCovers() { return cloud.covers().catch(() => []); },
+  async listCovers() { return cloud.covers(); },
   async coversAdmin() { return cloud.coversAdmin(); },
   async addCover(c) { return cloud.addCover(c); },
   async removeCover(id) { await cloud.removeCover(String(id)); },

@@ -9,7 +9,7 @@ import { openLink } from './Library';
 
 /** Library → AMZ covers: our own covers on YouTube (the same list for every account; only the owner changes it). */
 export function CoversList({ songs, q }: { songs: SongSummary[]; q: string }) {
-  const { covers, add, remove } = useCovers();
+  const { covers, error, add, remove } = useCovers();
   const { go } = useApp();
   const [admin, setAdmin] = useState(false);
   useEffect(() => { void api.coversAdmin().then(setAdmin).catch(() => undefined); }, []);
@@ -20,6 +20,7 @@ export function CoversList({ songs, q }: { songs: SongSummary[]; q: string }) {
   return (
     <section className="covers" aria-label="AMZ covers">
       <p className="muted small">Our covers on YouTube, newest first. Tap one to watch it.{admin ? '' : ' New covers appear here as they come out.'}</p>
+      {error && <p className="error small" role="alert" aria-label="Covers problem">{error}</p>}
       {admin && <AddCover add={add} />}
       {!shown.length ? <p className="muted">{covers.length ? 'No cover matches the search.' : 'No covers yet.'}</p> : (
         <ul className="cover-grid">

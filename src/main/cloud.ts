@@ -53,6 +53,9 @@ export class MacCloud {
   private clockTimer: NodeJS.Timeout | null = null;
   /** True while a state from the channel is handed to the screens (it must not go back out). */
   forwarding = false;
+  /** The account ended this Mac's sign-in (its session is gone, e.g. after signing out everywhere): every request
+   * would be refused, so sync and the covers wait and Settings → Account asks to sign in again. */
+  private sessionLost = false;
 
   constructor(private dir: string, private settings: SettingsFile, private publish: (e: SyncEvent) => void) {
     try { this.info = { ...NONE, ...JSON.parse(readFileSync(this.infoPath, 'utf8')) }; } catch { this.info = { ...NONE }; }
@@ -63,8 +66,21 @@ export class MacCloud {
 
   private client() {
     if (!URL_ || !KEY) throw new Error('This build has no account set up.');
-    return (this.db ??= createClient(URL_, KEY, { auth: { storage: fileStorage(join(this.dir, 'cloud-auth.json')), storageKey: 'amz-mac-auth', persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } }));
+    if (!this.db) {
+      this.db = createClient(URL_, KEY, { auth: { storage: fileStorage(join(this.dir, 'cloud-auth.json')), storageKey: 'amz-mac-auth', persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } });
+      this.db.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT' && this.info.userId) this.sessionLost = true; });
+    }
+    return this.db;
   }
+  /** True when signed in here and the account still has this Mac's session. Without one, requests go out with only the
+   * app's key and the account refuses them all (sync, covers, usage), so this is checked first. */
+  async hasSession(): Promise<boolean> {
+    if (!this.info.userId) return false;
+    const { data } = await this.client().auth.getSession();
+    this.sessionLost = !data.session;
+    return !this.sessionLost;
+  }
+  private static readonly ENDED = 'Your sign-in on this Mac has ended. Sign in again below to keep syncing (changes made here wait on this Mac).';
   private files() {
     const db = this.client(); const uid = this.info.userId!;
     return new FileStore(this.settings.read().dataDir, this.statePath, this.settings, {
@@ -108,8 +124,13 @@ export class MacCloud {
     void this.usageQ.flush(this.client());
   }
 
-  // AMZ covers, through the account this Mac is signed in to (none when signed out).
-  async covers(): Promise<Cover[]> { return this.info.userId ? fetchCovers(this.client()) : []; }
+  // AMZ covers, through the account this Mac is signed in to. Signed out (or the sign-in ended): an error that says so,
+  // and the Covers page keeps showing the last list it had.
+  async covers(): Promise<Cover[]> {
+    if (!this.info.userId) throw new Error('Sign in to the account in Settings → Account to see AMZ covers.');
+    if (!(await this.hasSession())) throw new Error('Your sign-in on this Mac has ended: sign in again in Settings → Account to see AMZ covers.');
+    return fetchCovers(this.client());
+  }
   async coversAdmin(): Promise<boolean> { return this.info.userId ? amAdmin(this.client()).catch(() => false) : false; }
   async addCover(c: NewCover): Promise<Cover> { if (!this.info.userId) throw new Error('Sign in to the account first (Settings → Account).'); return insertCover(this.client(), c); }
   async removeCover(id: string): Promise<void> { if (!this.info.userId) throw new Error('Sign in to the account first.'); return deleteCover(this.client(), id); }
@@ -128,14 +149,18 @@ export class MacCloud {
   }
 
   getStatus(): MacCloudStatus {
-    return { configured: !!URL_ && !!KEY, email: this.info.email, linked: this.info.linked, last: this.info.last, ...this.status };
+    return { configured: !!URL_ && !!KEY, email: this.info.email, linked: this.info.linked, last: this.info.last, ...this.status, signedOut: this.sessionLost || undefined };
   }
 
   async signIn(email: string, password: string): Promise<CloudLinkPreview> {
     const { data, error } = await this.client().auth.signInWithPassword({ email: email.trim(), password });
     if (error || !data.user) throw new Error(/invalid/i.test(error?.message ?? '') ? 'Wrong email or password.' : isOffline(error) ? 'No internet: try again when online.' : error?.message ?? 'Could not sign in.');
+    const again = this.info.userId === data.user.id && this.info.linked && this.info.dataDir === this.settings.read().dataDir;
     if (this.info.userId && this.info.userId !== data.user.id) rmSync(this.statePath, { force: true }); // another account
-    this.saveInfo({ email: data.user.email ?? email, userId: data.user.id, linked: false });
+    this.sessionLost = false;
+    // Signing in again to the same account after the sign-in ended: this Mac stays linked and carries on syncing.
+    this.saveInfo({ email: data.user.email ?? email, userId: data.user.id, linked: again });
+    if (again) { this.status = { state: 'idle', pending: this.status.pending }; this.stop(); this.start(); } // start() syncs; lead/follow reopens signed in
     return this.preview();
   }
 
@@ -202,6 +227,12 @@ export class MacCloud {
       this.status = { state: 'error', pending: files.pending(), error: `${gone} songs are missing from the songs folder, so sync is paused. Put them back, or link this Mac again.` };
       return;
     }
+    try {
+      if (!(await this.hasSession())) { this.status = { state: 'error', pending: files.pending(), error: MacCloud.ENDED }; return; }
+    } catch (e) {
+      if (isOffline(e)) { this.status = { state: 'offline', pending: files.pending() }; return; }
+      throw e;
+    }
     this.status = { ...this.status, state: 'syncing' };
     try {
       const r = await new Syncer(files, this.remote(files)).sync();
@@ -249,6 +280,7 @@ export class MacCloud {
     void this.calibrate(); this.clockTimer = setInterval(() => void this.calibrate(), 30_000);
   }
   private async calibrate() {
+    if (this.sessionLost) return;
     const samples: [number, number, number][] = [];
     try { for (let i = 0; i < 7; i++) { const t0 = Date.now(); const srv = await serverNow(this.client()); samples.push([t0, srv, Date.now()]); } } catch { return; }
     const r = clockOffset(samples);
