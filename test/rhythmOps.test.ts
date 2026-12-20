@@ -61,6 +61,18 @@ describe('rhythm editor operations', () => {
     h.redo(); h.redo(); expect(h.present.sections[0].rows[0].repeat).toBe(2);
     expect(h.canRedo).toBe(false);
   });
+  it('typing in one row is one undo step; another row or another kind of edit starts a new one', () => {
+    const h = new History('a');
+    h.push('aH', 'row 0:0'); h.push('aHe', 'row 0:0'); h.push('aHey', 'row 0:0');
+    h.undo(); expect(h.present).toBe('a');
+    h.redo(); expect(h.present).toBe('aHey');
+    h.push('aHey!', 'row 0:0'); // after a redo, typing again is its own step
+    h.push('b', 'row 0:1'); h.push('bc', 'row 0:1');
+    h.push('bc+bar');
+    h.undo(); expect(h.present).toBe('bc');
+    h.undo(); expect(h.present).toBe('aHey!');
+    h.undo(); expect(h.present).toBe('aHey');
+  });
 });
 
 describe('editing from a click in the words', async () => {

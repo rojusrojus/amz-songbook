@@ -9,7 +9,8 @@ import { BarRow } from './BarRow';
 interface Props {
   sheet: BarSheet; at: Addr; bpb: number;
   songChords: string[]; transpose: number; simplify: boolean;
-  onChange: (next: BarSheet, focus?: Addr) => void;
+  /** `typing`: a change from the words field, applied as you type (a run of typing in one row is one undo step). */
+  onChange: (next: BarSheet, focus?: Addr, typing?: boolean) => void;
   onRhythm: () => void;
   onClose: () => void;
   onUndo: () => void; onRedo: () => void; canUndo: boolean; canRedo: boolean;
@@ -29,15 +30,27 @@ export function RowEditor({ sheet, at, bpb, songChords, transpose, simplify, onC
   const focusText = useRef(false);
   const textRef = useRef<HTMLInputElement>(null);
   useEffect(() => { if (focusText.current) { focusText.current = false; textRef.current?.focus(); } }, [at.s, at.r]);
-  // Typed but not applied yet: only then does leaving the field apply it (never a stale copy of a row changed elsewhere).
-  const dirty = useRef(false);
+  // The words field is applied to the song on every keystroke, so nothing typed is ever waiting: clicking another row
+  // or anywhere outside (which closes this panel before the field would lose focus) can't drop it.
+  // When the row changes because of that typing, the field keeps what you typed (and the cursor); when it changes for
+  // any other reason (a chord placed, undo, another device), the field shows the row as it is now.
+  const ownRow = useRef<string | null>(null);
   // The field shows the row being edited from the very render that switches rows (not one render later), so typing
   // right after "+ Row after" never lands in the previous row's text.
   const [shownFor, setShownFor] = useState({ s: at.s, r: at.r, row });
   if (shownFor.s !== at.s || shownFor.r !== at.r || shownFor.row !== row) {
-    setShownFor({ s: at.s, r: at.r, row }); setText(asText(row)); dirty.current = false;
+    const same = shownFor.s === at.s && shownFor.r === at.r && ownRow.current !== null && asText(row) === ownRow.current;
+    setShownFor({ s: at.s, r: at.r, row });
+    if (!same) setText(asText(row));
   }
-  const applyText = () => { if (dirty.current && text.trim() && text !== asText(row)) { dirty.current = false; onChange(replaceRow(sheet, at, text, bpb)); } };
+  /** Put the typed words into the row now (an empty field leaves the row as it is, so clearing it to retype loses nothing). */
+  const applyText = (t: string) => {
+    if (!t.trim() || t === asText(row)) return;
+    const next = replaceRow(sheet, at, t, bpb);
+    if (next === sheet) return; // not readable as a row yet
+    ownRow.current = asText(next.sections[at.s]?.rows[at.r]);
+    onChange(next, undefined, true);
+  };
   const panelRef = useRef<HTMLElement>(null);
   useClickAway(panelRef, onClose);
   if (!row) return null;
@@ -72,11 +85,11 @@ export function RowEditor({ sheet, at, bpb, songChords, transpose, simplify, onC
       </div>
 
       <label className="re-text">Words and chords (bar notation)
-        <input ref={textRef} className="mono" value={text} onChange={e => { setText(e.target.value); dirty.current = true; }} spellCheck={false}
+        <input ref={textRef} className="mono" value={text} onChange={e => { setText(e.target.value); applyText(e.target.value); }} spellCheck={false}
           placeholder="| words of the first bar | more words |"
-          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); dirty.current = true; applyText(); } }}
-          onBlur={applyText} aria-label="Row in bar notation" />
-        <small className="muted"><code>|</code> bar line · <code>[G]</code> chord · <code>[D@3]</code> on beat 3 · <code>-</code> rest · words before the first <code>|</code> are sung before the bar line · Enter applies</small>
+          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); setText(asText(row)); } }}
+          aria-label="Row in bar notation" />
+        <small className="muted"><code>|</code> bar line · <code>[G]</code> chord · <code>[D@3]</code> on beat 3 · <code>-</code> rest · words before the first <code>|</code> are sung before the bar line · changes save as you type</small>
       </label>
 
       <div className="row re-actions">

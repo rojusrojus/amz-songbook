@@ -158,11 +158,28 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
       return next;
     });
   }, []);
-  /** Save a changed sheet (rhythm editor, bar menu). */
+  /** Save a changed sheet (row editor, rhythm editor, bar menu): shown at once, written a moment later (typing in the
+   *  row editor is one write, not one per letter), and straight away when you leave the song or the app. */
+  const metaRef = useRef(meta); metaRef.current = meta;
+  const sheetSave = useRef<{ timer: number; text: string | null; meta: SongMeta | null }>({ timer: 0, text: null, meta: null });
+  const ownSaves = useRef<string[]>([]); // sheets this screen wrote, so their echo doesn't undo newer typing
+  const flushSheet = useCallback(() => {
+    const p = sheetSave.current; window.clearTimeout(p.timer);
+    const text = p.text; p.text = null;
+    const m = metaRef.current && metaRef.current.slug === p.meta?.slug ? metaRef.current : p.meta;
+    if (text === null || !m) return;
+    ownSaves.current = [...ownSaves.current.slice(-19), text];
+    void api.saveSong(m, text).catch(e => setError(String(e)));
+  }, []);
   const saveSheet = useCallback((text: string) => {
     setCho(text);
-    if (meta) void api.saveSong(meta, text).catch(e => setError(String(e)));
-  }, [meta]);
+    const p = sheetSave.current; p.text = text; p.meta = metaRef.current; window.clearTimeout(p.timer);
+    p.timer = window.setTimeout(flushSheet, 300);
+  }, [flushSheet]);
+  useEffect(() => {
+    window.addEventListener('pagehide', flushSheet);
+    return () => { window.removeEventListener('pagehide', flushSheet); flushSheet(); };
+  }, [slug, flushSheet]);
   const writeSheet = (sh: BarSheet) => serializeBarSheet({ ...sh, meta: { title: meta!.title, artist: meta!.artist || undefined, key: meta!.key || undefined, capo: meta!.capo || undefined, tuning: meta!.tuning, bpm: meta!.bpm, timeSignature: ts } }, ts);
 
   rateRef.current = meta ? (meta.bpm * trim) / 60 : 1;
@@ -332,7 +349,10 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
   useEffect(() => subscribe(e => {
     if (e.type !== 'changed' || e.what !== 'song' || e.slug !== slug) return;
     void api.getSong(slug).then(sg => {
-      setCho(c => (c === sg.cho ? c : sg.cho));
+      // Our own save coming back (or edits not written yet): what's on screen is the same or newer, so keep it.
+      const own = ownSaves.current.indexOf(sg.cho);
+      if (own >= 0) ownSaves.current.splice(0, own + 1);
+      setCho(c => (c === sg.cho || own >= 0 || sheetSave.current.text !== null ? c : sg.cho));
       setParts(p => (JSON.stringify(p) === JSON.stringify(sg.parts ?? {}) ? p : sg.parts ?? {}));
       setMeta(m => (!m ? sg.meta : roleRef.current === 'follow' ? { ...sg.meta, bpm: m.bpm, transpose: m.transpose, simplify: m.simplify } : (JSON.stringify(m) === JSON.stringify(sg.meta) ? m : { ...sg.meta, transpose: m.transpose })));
     }).catch(() => undefined);
@@ -406,7 +426,8 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
   });
 
   // ---- rhythm editor in rehearsal ----
-  const applyRhythm = (next: BarSheet) => { const text = writeSheet(next); hist.current.push(text); saveSheet(text); bump(x => x + 1); };
+  /** `merge`: typing in one row (one undo step for the run). */
+  const applyRhythm = (next: BarSheet, merge?: string) => { const text = writeSheet(next); hist.current.push(text, merge); saveSheet(text); bump(x => x + 1); };
   const undo = () => { saveSheet(hist.current.undo()); bump(x => x + 1); };
   const redo = () => { saveSheet(hist.current.redo()); bump(x => x + 1); };
 
@@ -689,7 +710,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
                     {!isSkipped(i) && <button className={`row-go ${i === index ? 'here' : ''}`} onClick={() => goOrPlay(i)} aria-label={i === index ? `Play from row ${i + 1}` : `Go to row ${i + 1}`} data-tip={i === index ? 'Play from here' : 'Go to row'}>▶</button>}
                     {<button className="row-more" onClick={e => setRowMenu(m => (m?.i === i ? null : { i, x: e.clientX, y: e.clientY }))} aria-label={`Row ${i + 1} menu`} title="Play, edit this row">⋯</button>}
                     {rowView(i)}
-                    {editing && <button className="row-edit" onClick={() => { setEditRow({ s: r.section, r: r.row }); setPanel('row'); }} aria-label={`Edit row ${i + 1}`} data-tip="Edit row">✎</button>}
+                    {editing && <button className="row-edit" onClick={() => { setEditRow({ s: r.section, r: r.row }); setPanel('row'); }} aria-label={`Edit row ${i + 1}`} data-panel-toggle data-tip="Edit row">✎</button>}
                   </div>
                 </div>
               </Fragment>))}
@@ -723,7 +744,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
                       {!isSkipped(i) && <button className={`row-go ${i === index ? 'here' : ''}`} onClick={() => goOrPlay(i)} aria-label={i === index ? `Play from row ${i + 1}` : `Go to row ${i + 1}`} data-tip={i === index ? 'Play from here' : 'Go to row'}>▶</button>}
                       {<button className="row-more" onClick={e => setRowMenu(m => (m?.i === i ? null : { i, x: e.clientX, y: e.clientY }))} aria-label={`Row ${i + 1} menu`} title="Play, edit this row">⋯</button>}
                       {rowView(i, size)}
-                      {editing && <button className="row-edit" onClick={() => { setEditRow({ s: r.section, r: r.row }); setPanel('row'); }} aria-label={`Edit row ${i + 1}`} data-tip="Edit row">✎</button>}
+                      {editing && <button className="row-edit" onClick={() => { setEditRow({ s: r.section, r: r.row }); setPanel('row'); }} aria-label={`Edit row ${i + 1}`} data-panel-toggle data-tip="Edit row">✎</button>}
                     </div>
                   </div>
                 );
@@ -816,7 +837,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
         {panel === 'row' && editRow && sheet.sections[editRow.s]?.rows[editRow.r] && editing && (
           <div className="overlay-panel wide">
             <RowEditor sheet={sheet} at={editRow} bpb={bpb} songChords={barChordsUsed(sheet)} transpose={meta.transpose} simplify={meta.simplify}
-              onChange={(next, focus) => { applyRhythm(next); if (focus) setEditRow(focus); }}
+              onChange={(next, focus, typing) => { applyRhythm(next, typing ? `row ${editRow.s}:${editRow.r}` : undefined); if (focus) setEditRow(focus); }}
               onRhythm={() => { const i = rows.findIndex(x => x.section === editRow.s && x.row === editRow.r); if (i >= 0) goRow(i); setPanel('rhythm'); }}
               onClose={() => setPanel('none')} onUndo={undo} onRedo={redo} canUndo={hist.current.canUndo} canRedo={hist.current.canRedo} />
           </div>

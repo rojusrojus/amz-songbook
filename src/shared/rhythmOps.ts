@@ -170,13 +170,20 @@ export function respread(bar: Bar, beats: number): Bar {
 /** Undo/redo stack. */
 export class History<T> {
   private past: T[] = []; private future: T[] = [];
+  /** The `merge` key of the last push: typing in one row is one undo step, not one per letter. */
+  private lastKey: string | undefined;
   constructor(public present: T, private limit = 200) {}
-  push(next: T) { if (next === this.present) return; this.past.push(this.present); if (this.past.length > this.limit) this.past.shift(); this.present = next; this.future = []; }
-  undo(): T { const p = this.past.pop(); if (p !== undefined) { this.future.push(this.present); this.present = p; } return this.present; }
-  redo(): T { const f = this.future.pop(); if (f !== undefined) { this.past.push(this.present); this.present = f; } return this.present; }
+  /** Add a step. Pushes with the same `merge` key in a row replace each other (one undo step for a run of typing). */
+  push(next: T, merge?: string) {
+    if (next === this.present) return;
+    if (merge === undefined || merge !== this.lastKey || !this.past.length) { this.past.push(this.present); if (this.past.length > this.limit) this.past.shift(); }
+    this.present = next; this.future = []; this.lastKey = merge;
+  }
+  undo(): T { this.lastKey = undefined; const p = this.past.pop(); if (p !== undefined) { this.future.push(this.present); this.present = p; } return this.present; }
+  redo(): T { this.lastKey = undefined; const f = this.future.pop(); if (f !== undefined) { this.past.push(this.present); this.present = f; } return this.present; }
   get canUndo() { return this.past.length > 0; }
   get canRedo() { return this.future.length > 0; }
-  reset(p: T) { this.past = []; this.future = []; this.present = p; }
+  reset(p: T) { this.past = []; this.future = []; this.present = p; this.lastKey = undefined; }
 }
 
 // ---- editing from a click in the words ----

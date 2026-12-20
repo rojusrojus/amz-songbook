@@ -54,8 +54,51 @@ export function SongEdit({ slug }: { slug: string | null }) {
 
   useEffect(() => { if (slug) api.getSong(slug).then(s => { setMeta(s.meta); setCho(s.cho); setParts(s.parts ?? {}); setSaved(snapshot(s.meta, s.cho, s.parts ?? {})); }).catch(e => setError(String(e))); else setSaved(snapshot(meta, '', {})); }, [slug]);
   const dirty = saved !== '' && snapshot(meta, cho, parts) !== saved;
-  const newSong = () => { if (!dirty || confirm('This song has unsaved changes. Start a new song without saving?')) go({ name: 'edit', slug: null }); };
-  const leave = () => { if (!dirty || confirm('This song has unsaved changes. Leave without saving?')) go({ name: 'library' }); };
+
+  // ---- sheet edits save themselves ----
+  // Changes to the sheet (row editor, bar menu, rhythm editor, chord shapes, Ultimate Guitar text, undo/redo) are
+  // written to the song a moment after you make them, with whatever else on the page has changed: no Save needed, so
+  // clicking straight on to another row or leaving the page never loses them. A new song still needs Save once (it
+  // has no file yet). Same on the web and the Mac.
+  const latest = useRef({ slug, meta, cho, parts, saved }); latest.current = { slug, meta, cho, parts, saved };
+  const autoFor = useRef<string | null>(null); // the song with sheet edits not written yet
+  const autoTimer = useRef(0);
+  const autoChain = useRef<Promise<void>>(Promise.resolve());
+  const [autoBusy, setAutoBusy] = useState(false);
+  const markAutosave = () => { if (slug) { autoFor.current = slug; setAutoBusy(true); } };
+  /** Write pending sheet edits now; resolves once everything asked for so far is saved. */
+  const flushAutosave = (): Promise<void> => {
+    window.clearTimeout(autoTimer.current);
+    const forSlug = autoFor.current; autoFor.current = null;
+    if (forSlug) {
+      autoChain.current = autoChain.current.then(async () => {
+        const { slug: now, meta: m, cho: c, parts: p } = latest.current;
+        if (now !== forSlug || !m.title.trim()) return; // another song is open now, or no title to save under
+        try {
+          const done = await api.saveSong({ ...m, title: m.title.trim(), artist: m.artist.trim() }, c);
+          await api.saveParts(done.slug, p);
+          const snap = snapshot(m, c, p); latest.current.saved = snap; setSaved(snap);
+        } catch (e) { setError(`Could not save the change: ${e instanceof Error ? e.message : String(e)}`); }
+      }).finally(() => { if (!autoFor.current) setAutoBusy(false); });
+    }
+    return autoChain.current;
+  };
+  useEffect(() => {
+    if (!autoFor.current) return;
+    window.clearTimeout(autoTimer.current);
+    autoTimer.current = window.setTimeout(() => void flushAutosave(), 300);
+  }, [cho]);
+  // Leaving the editor (or the app) writes what's pending straight away.
+  useEffect(() => {
+    const now = () => void flushAutosave();
+    window.addEventListener('pagehide', now);
+    return () => { window.removeEventListener('pagehide', now); now(); };
+  }, []);
+  /** Unsaved changes after pending sheet edits are written (other fields still need Save). */
+  const stillDirty = async () => { await flushAutosave(); const l = latest.current; return l.saved !== '' && snapshot(l.meta, l.cho, l.parts) !== l.saved; };
+  const newSong = async () => { if (!(await stillDirty()) || confirm('This song has unsaved changes. Start a new song without saving?')) go({ name: 'edit', slug: null }); };
+  const leave = async () => { if (!(await stillDirty()) || confirm('This song has unsaved changes. Leave without saving?')) go({ name: 'library' }); };
+  const openStage = async () => { if (slug && (!(await stillDirty()) || confirm('Unsaved changes. Open the stage anyway?'))) go({ name: 'stage', slug }); };
 
   const sheet = useMemo(() => loadBarSheet(cho, meta), [cho, meta.timeSignature]);
   const bpb = beatsPerBar(meta.timeSignature);
@@ -71,9 +114,10 @@ export function SongEdit({ slug }: { slug: string | null }) {
   const ugFocused = useRef(false); const ugTimer = useRef(0); const ugRef = useRef<HTMLTextAreaElement>(null);
   const hist = useRef(new History<string>(''));
   const [, bump] = useState(0);
-  const applyRhythm = (next: BarSheet) => { const text = writeSheet(next); hist.current.push(text); setCho(text); bump(x => x + 1); };
-  const undoRhythm = () => { setCho(hist.current.undo()); bump(x => x + 1); };
-  const redoRhythm = () => { setCho(hist.current.redo()); bump(x => x + 1); };
+  /** `merge`: typing in one row (one undo step for the run). */
+  const applyRhythm = (next: BarSheet, merge?: string) => { const text = writeSheet(next); hist.current.push(text, merge); setCho(text); bump(x => x + 1); markAutosave(); };
+  const undoRhythm = () => { setCho(hist.current.undo()); bump(x => x + 1); markAutosave(); };
+  const redoRhythm = () => { setCho(hist.current.redo()); bump(x => x + 1); markAutosave(); };
   useEffect(() => { if (hist.current.present !== cho && !hist.current.canUndo && !hist.current.canRedo) hist.current.reset(cho); }, [cho]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -252,22 +296,22 @@ export function SongEdit({ slug }: { slug: string | null }) {
     <main className="page edit">
       <div className="sticky-head">
         <header className="topbar">
-          <button onClick={leave}>← Library</button>
-          <h1>{slug ? meta.title || 'Song' : meta.title || 'New song'}{dirty && <span className="muted small"> · not saved</span>}</h1>
+          <button onClick={() => void leave()}>← Library</button>
+          <h1>{slug ? meta.title || 'Song' : meta.title || 'New song'}{autoBusy ? <span className="muted small"> · saving…</span> : dirty && <span className="muted small"> · not saved</span>}</h1>
           <div className="row">
-            {(slug || cho.trim()) && <button onClick={newSong} data-tip="Start another new song">+ New song</button>}
-            {slug && <button onClick={() => (!dirty || confirm('Unsaved changes. Open the stage anyway?')) && go({ name: 'stage', slug })}>▶ Stage</button>}
+            {(slug || cho.trim()) && <button onClick={() => void newSong()} data-tip="Start another new song">+ New song</button>}
+            {slug && <button onClick={() => void openStage()}>▶ Stage</button>}
             <button className="primary" disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : 'Save'}</button>
           </div>
         </header>
         {error && <p className="error" role="alert">{error}</p>}
-        {msg && <p className="note" role="status">{msg}{slug && msg.startsWith('Saved') && <> <button className="small" onClick={newSong}>+ Add another new song</button></>}</p>}
+        {msg && <p className="note" role="status">{msg}{slug && msg.startsWith('Saved') && <> <button className="small" onClick={() => void newSong()}>+ Add another new song</button></>}</p>}
       </div>
 
       {!slug && (
         <section className="panel find-first">
           {cho.trim() && !searchOpen
-            ? <div className="row between"><span>✓ Sheet imported. Check the details and the sheet below, then Save.</span><span className="row"><button className="small" onClick={() => setSearchOpen(true)}>Search again</button><button className="small" onClick={newSong}>Start over</button></span></div>
+            ? <div className="row between"><span>✓ Sheet imported. Check the details and the sheet below, then Save.</span><span className="row"><button className="small" onClick={() => setSearchOpen(true)}>Search again</button><button className="small" onClick={() => void newSong()}>Start over</button></span></div>
             : <>
               <h2>Find the song</h2>
               {findBox}
@@ -386,7 +430,7 @@ export function SongEdit({ slug }: { slug: string | null }) {
 
       {rowAt && sheet.sections[rowAt.s]?.rows[rowAt.r] && (
         <RowEditor sheet={sheet} at={rowAt} bpb={bpb} songChords={chords} transpose={meta.transpose} simplify={meta.simplify}
-          onChange={(next, focus) => { applyRhythm(next); if (focus) setRowAt(focus); }}
+          onChange={(next, focus, typing) => { applyRhythm(next, typing ? `row ${rowAt.s}:${rowAt.r}` : undefined); if (focus) setRowAt(focus); }}
           onRhythm={() => { setRhythmAt(rowAt); setRowAt(null); }} onClose={() => setRowAt(null)}
           onUndo={undoRhythm} onRedo={redoRhythm} canUndo={hist.current.canUndo} canRedo={hist.current.canRedo} />
       )}
