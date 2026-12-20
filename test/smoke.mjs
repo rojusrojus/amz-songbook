@@ -783,12 +783,19 @@ await ipad.close();
   await page.waitForTimeout(400);
   assert.doesNotMatch(readFileSync(join(user, 'settings.json'), 'utf8'), /"G": ?"355433"/, 'back to the usual shape');
   await page.keyboard.press('Escape');
-  // The chord diagrams have their own close button; More → Show diagrams brings them back.
-  await page.getByRole('button', { name: 'Hide chord diagrams' }).click();
+  // Chords strip + diagrams are one chord area with one ✕ at its top right, which hides both; More → Show diagrams
+  // brings the diagrams back alone (now with their own ✕), and More → All chords the strip.
+  await page.getByRole('region', { name: 'All chords in this song' }).waitFor();
+  assert.equal(await page.locator('.close-x').count(), 1, 'one close button for the chord area');
+  await page.getByRole('button', { name: 'Hide the chords' }).click();
   await page.getByRole('complementary', { name: 'Chord diagrams' }).waitFor({ state: 'detached' });
+  await page.getByRole('region', { name: 'All chords in this song' }).waitFor({ state: 'detached' });
   await page.getByRole('button', { name: /^More/ }).click();
   await page.getByRole('button', { name: 'Show diagrams' }).click();
   await page.getByRole('complementary', { name: 'Chord diagrams' }).waitFor();
+  await page.getByRole('button', { name: 'Hide chord diagrams' }).waitFor();
+  await page.getByRole('button', { name: 'All chords' }).click();
+  await page.getByRole('region', { name: 'All chords in this song' }).waitFor();
   // U hides the tuner strip and shows it again.
   await page.keyboard.press('u');
   await page.getByRole('region', { name: 'Tuner' }).waitFor({ state: 'detached' });

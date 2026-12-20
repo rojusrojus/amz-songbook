@@ -200,7 +200,7 @@ label.check input, label.toggle input { min-height: 0; width: 20px; height: 20px
 .page-current .sheet-line:not(:has(.lyr-fill)) .lyr-base { color: var(--text); }
 .page-next { color: var(--dim); margin-top: .2em; }
 .page-next .lyr-base { color: var(--dim); }
-.chord-panel { flex: none; padding: 14px 10px; display: flex; flex-direction: column; align-items: center; gap: 18px; border-left: 1px solid var(--line); }
+.chord-panel { flex: none; padding: 14px 10px; display: flex; flex-direction: column; align-items: center; gap: 18px; }
 .next-chord { display: flex; flex-direction: column; align-items: center; }
 .count-in { position: absolute; inset: 0; display: grid; place-items: center; font-size: 30vh; font-weight: 800; color: var(--accent); pointer-events: none; text-shadow: 0 0 40px color-mix(in srgb, var(--accent) 40%, transparent); }
 .overlay-panel { position: absolute; right: 18px; top: 10px; width: min(440px, 90vw); z-index: 5; }
@@ -512,7 +512,7 @@ details.import[open] > summary { margin-bottom: 8px; }
 /* Tuner strip: always at the top of the stage, never over the lyrics */
 .tune-slot:empty { display: none; }
 /* All chords strip: every chord of the song at the top of the stage, the one playing now marked */
-.chord-strip { position: relative; font-size: 15px; display: flex; align-items: center; gap: 10px; padding: 2px 44px 6px 84px; min-width: 0; border-bottom: 1px solid var(--line); }
+.chord-strip { position: relative; font-size: 15px; display: flex; align-items: center; gap: 10px; padding: 2px 52px 10px 84px; min-width: 0; }
 .chord-strip-row { position: relative; display: flex; flex-wrap: nowrap; gap: 10px; overflow-x: auto; min-width: 0; scrollbar-width: none; }
 .chord-strip-row::-webkit-scrollbar { display: none; }
 .chord-strip-row .diagram-pick { flex: none; padding: 2px 4px; border-radius: 8px; border: 1px solid transparent; opacity: .75; transition: opacity .2s ease, border-color .2s ease; }
@@ -522,9 +522,7 @@ details.import[open] > summary { margin-bottom: 8px; }
 .chord-strip-row .chord-diagram { width: auto !important; min-width: var(--d, 62px); }
 .chord-strip-row .chord-diagram figcaption { white-space: nowrap; text-align: center; }
 .chord-strip-row .chord-diagram svg { display: block; margin: 0 auto; }
-.chord-strip .panel-close { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); min-height: 26px; padding: 0 8px; color: var(--dim); }
-.chord-strip .panel-close[data-tip]:hover::after { left: auto; right: 0; transform: none; }
-@media (max-width: 900px) { .chord-strip { padding: 2px 40px 4px 12px; gap: 6px; font-size: 12px; } .chord-strip-row { gap: 6px; } }
+@media (max-width: 900px) { .chord-strip { padding: 2px 48px 6px 12px; gap: 6px; font-size: 12px; } .chord-strip-row { gap: 6px; } }
 .tune-strip { display: flex; align-items: center; gap: 12px; padding: 4px 18px 6px 84px; min-width: 0; }
 .ts-name { font-size: 13px; color: var(--dim); white-space: nowrap; }
 .ts-all { color: var(--ok); }
@@ -550,10 +548,15 @@ details.import[open] > summary { margin-bottom: 8px; }
 .ts-hide { color: var(--dim); }
 @media (max-width: 900px) { .tune-strip { padding-left: 18px; flex-wrap: wrap; } }
 
-/* The chord-diagram panel's own close button */
+/* The chords strip and the diagram panel: no lines around them, so the chords read as one area beside the lyrics.
+   Each has a plain ✕ in the same top right spot; when both are on, the strip's ✕ closes both and the panel has none. */
 .chord-panel { position: relative; }
-.chord-panel .panel-close { position: absolute; z-index: 2; top: 8px; right: 8px; min-height: 26px; padding: 0 8px; color: var(--dim); }
-.chord-panel .panel-close[data-tip]:hover::after { left: auto; right: 0; transform: none; }
+.chord-panel.joined { padding-top: 6px; }
+.close-x { position: absolute; z-index: 3; top: 6px; right: 12px; display: grid; place-items: center; width: 32px; height: 32px; min-height: 0;
+  padding: 0; border: none; border-radius: 0; background: none; color: var(--dim); opacity: .75; }
+.close-x:hover { border: none; color: var(--text); opacity: 1; }
+.close-x[data-tip]:hover::after, .close-x[data-tip]:focus-visible::after { left: auto; right: 0; transform: none; }
+@media (hover: none) { .close-x { width: 44px; height: 44px; min-height: 0; top: 0; right: 6px; } }
 
 /* Chord shapes in the bar menu: where the choice applies, then the shapes as small diagrams */
 .word-menu { max-height: calc(100vh - 16px); overflow-y: auto; }

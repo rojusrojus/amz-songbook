@@ -21,6 +21,7 @@ import { useApp } from '../App';
 import { BarRow } from '../components/BarRow';
 import { ChordDiagram } from '../components/ChordDiagram';
 import { SongChords } from '../components/SongChords';
+import { CloseX } from '../components/CloseX';
 import { BassDiagram } from '../components/BassDiagram';
 import { KeysDiagram } from '../components/KeysDiagram';
 import { DrumGrid } from '../components/DrumGrid';
@@ -609,6 +610,8 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
   // at the end of the song instead.
   const chordStrip = mainChords && settings.allChords !== false && tl.visits.length > 0;
   const cheatSheet = mainChords && !chordStrip;
+  // Strip and diagrams together read as one chord area: no line between them, one ✕ (the strip's, top right) for both.
+  const chordArea = chordStrip && settings.showDiagrams && !drums;
   const amzCover = coverFor(covers, meta); // this song on our YouTube channel, if we covered it
   // ‹ › beside the diagram: step through the usual shapes for the chord shown, for this whole song (as the word
   // menu's "Shape for: song"). Only for the written chord (not transposed or simplified) on the main guitar.
@@ -659,10 +662,12 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
       </header>
 
       <div className="tune-slot">{!settings.tunerOff && micAvailable() && <TunerStrip tuning={meta.tuning} onHide={() => void update({ tunerOff: true })} live={!!settings.liveTune} onLive={on => void update({ liveTune: on })} liveState={liveTune} />}{chordStrip && (
-        <section className="chord-strip" aria-label="All chords in this song">
+        <section className={`chord-strip${chordArea ? ' joined' : ''}`} aria-label="All chords in this song">
           <SongChords chords={songChords} meta={meta} sheet={sheet} ctx={vctx} size={area.w < 560 ? 46 : 62} current={curChord} className="chord-strip-row" />
           {meta.capo ? <span className="muted small strip-capo">capo {meta.capo}</span> : null}
-          <button className="small panel-close controls" onClick={() => void update({ allChords: false })} aria-label="Hide all chords" data-tip="Hide the chords strip (More → All chords brings it back)">✕</button>
+          {chordArea
+            ? <CloseX onClick={() => void update({ allChords: false, showDiagrams: false })} label="Hide the chords" tip="Hide the chords (More → All chords and Show diagrams bring them back)" />
+            : <CloseX onClick={() => void update({ allChords: false })} label="Hide all chords" tip="Hide the chords strip (More → All chords brings it back)" />}
         </section>
       )}</div>
 
@@ -753,15 +758,15 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
           const what = (d: typeof cur | undefined) => `${d?.ending ? 'Ending' : d?.section || 'Song'}${d?.fill ? ' · fill' : ''}${presetLabel(d?.groove ?? g) ? ` · ${presetLabel(d?.groove ?? g)}` : ''}`;
           return (
             <aside className="chord-panel drum-panel" aria-label="Drum groove" style={{ width: Math.min(460, Math.round(panelW * 1.45)) }}>
-              <button className="small panel-close controls" onClick={() => void update({ showDiagrams: false })} aria-label="Hide chord diagrams" data-tip="Hide the groove (More → Show diagrams brings it back)">✕</button>
+              <CloseX onClick={() => void update({ showDiagrams: false })} label="Hide the drum groove" tip="Hide the groove (More → Show diagrams brings it back)" />
               <DrumGrid groove={g} bpb={bpb} at={phase === 'playing' ? stepAt(g, at.beatInBar, bpb) : null} label={cur ? what(cur) + (cur.ending && drums.endHit ? ' · then the final hit' : '') : sec || 'Song'} />
               {ng && <div className="next-chord"><span className="muted small">{inBars === 1 ? 'next bar' : `in ${inBars} bars`} · {what(nx)}</span><DrumGrid groove={ng} bpb={bpb} size="small" label="" /></div>}
             </aside>
           );
         })()}
         {settings.showDiagrams && !drums && curChord && (
-          <aside className="chord-panel" aria-label="Chord diagrams" style={{ width: panelW }}>
-            <button className="small panel-close controls" onClick={() => void update({ showDiagrams: false })} aria-label="Hide chord diagrams" data-tip="Hide the diagrams (More → Show diagrams brings them back)">✕</button>
+          <aside className={`chord-panel${chordArea ? ' joined' : ''}`} aria-label="Chord diagrams" style={{ width: panelW }}>
+            {!chordArea && <CloseX onClick={() => void update({ showDiagrams: false })} label="Hide chord diagrams" tip="Hide the diagrams (More → Show diagrams brings them back)" />}
             {keys ? <>
               <KeysDiagram chord={show(curChord)} size={Math.round(panelW * 0.92)} />
               {nextChord && <div className="next-chord"><span className="muted small">next</span><KeysDiagram chord={show(nextChord)} size={Math.round(panelW * 0.7)} /></div>}
