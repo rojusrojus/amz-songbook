@@ -193,25 +193,8 @@ console.log('✓ 4-line page stays still and turns after line 4');
 await page.getByRole('button', { name: 'Scroll mode' }).click();
 console.log('✓ page mode');
 
-// A take, rated Keeper
-await page.getByRole('button', { name: 'Rec takes' }).click(); // armed: Play from the top starts a take
-await page.keyboard.press('r');
-await page.getByRole('button', { name: 'Play', exact: true }).click();
-await page.getByRole('button', { name: 'Discard take' }).waitFor();
-await page.getByRole('button', { name: 'Discard take' }).click(); // thrown away, not logged
-await page.getByRole('button', { name: 'Pause' }).click();
-await page.keyboard.press('r');
-await page.getByRole('button', { name: 'Play', exact: true }).click();
-await page.getByRole('button', { name: 'Pause' }).click();
-await page.waitForTimeout(1200);
-await page.getByRole('button', { name: '● End take' }).click();
-await page.getByPlaceholder('bridge rushed, dog barked…').fill('smoke test, "quoted", ok');
-await page.getByRole('button', { name: '★ Keeper' }).click();
-const csv = readFileSync(join(data, 'takes/river-lights-amz-demo-amz-demo.csv'), 'utf8');
-assert.match(csv, /^take,start,duration,spot,rating,note\n1,\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d,0:0[12],fireplace room,keeper,"smoke test, ""quoted"", ok"\n$/);
-console.log('✓ take saved:', csv.trim().split('\n')[1]);
-await page.getByRole('button', { name: 'Rec takes' }).click(); // off again for the rest
-console.log('✓ Rec takes: Play from the top starts a take; Discard throws it away');
+// No Rec takes button on the stage any more (removed Dec 20).
+assert.equal(await page.getByRole('button', { name: /Rec takes|End take/ }).count(), 0, 'no take recording on the stage');
 // Tuner strip: on by default at the top of the stage, hears the (fake) A string 20¢ flat, hides and comes back.
 {
   const strip = page.getByRole('region', { name: 'Tuner' });
@@ -485,12 +468,11 @@ console.log('✓ rhythm editor: add bar, drag chord to beat 4, undo/redo, saved 
 await page.getByRole('button', { name: '← Library' }).click();
 await app.close();
 
-// Restart: the take is still there with its time
+// Restart: a song with no takes shows no take line or Takes button
 ({ app, page } = await launch());
-await page.locator('.song-card', { hasText: 'River Lights' }).getByText(/best: take 1/).waitFor();
-await page.locator('.song-card', { hasText: 'River Lights' }).getByRole('button', { name: 'Takes' }).click();
-await page.getByRole('cell', { name: 'fireplace room' }).waitFor();
-console.log('✓ take shown after restart');
+await page.locator('.song-card', { hasText: 'River Lights' }).waitFor();
+assert.equal(await page.locator('.song-card', { hasText: 'River Lights' }).getByRole('button', { name: 'Takes' }).count(), 0);
+console.log('✓ no take line for a song without takes');
 // Usage log: controls and views are logged locally; no lyrics.
 await page.waitForTimeout(5600);
 const usage = readFileSync(join(data, 'usage-log.jsonl'), 'utf8');

@@ -209,8 +209,6 @@ label.check input, label.toggle input { min-height: 0; width: 20px; height: 20px
 .beats i.on { background: var(--accent); }
 .beats i:first-child.on { box-shadow: 0 0 10px var(--accent); }
 button.play { min-width: 64px; font-size: 20px; background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-button.rec { color: var(--bad); }
-button.rec.on { background: var(--bad); color: #fff; border-color: var(--bad); }
 .trim { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--dim); }
 .trim input { min-height: 0; padding: 0; width: 110px; accent-color: var(--accent); }
 
@@ -418,7 +416,6 @@ button.stop-mark:hover { background: color-mix(in srgb, var(--bad) 18%, transpar
 /* transport: |<<  <  play  >  >>| */
 .transport { display: inline-flex; align-items: center; gap: 4px; }
 .transport .t-icon { display: block; }
-.rec.armed { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 60%, transparent); }
 
 /* tuner */
 .tuner { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: grid; gap: 10px; box-shadow: 0 10px 40px rgba(0,0,0,.35); }

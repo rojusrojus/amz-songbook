@@ -214,14 +214,15 @@ function SongCard({ song, online, show, setStatus, playlists, current, toggleIn,
             {m.transpose !== 0 && <span>Transpose {m.transpose > 0 ? '+' : ''}{m.transpose}</span>}
             {m.spot && <span>{m.spot}</span>}
           </p>
-          <p className="small">{takes ? `${takes} take${takes > 1 ? 's' : ''}` : 'No takes yet'}
-            {best && <> · best: <strong>take {best.take}</strong> {best.rating === 'keeper' ? '★' : '(OK)'} {formatDuration(best.durationSec)}, {best.start.slice(0, 16).replace('T', ' ')}</>}</p>
+          {/* Takes are no longer recorded on the stage; songs that already have some still show them. */}
+          {takes > 0 && <p className="small">{`${takes} take${takes > 1 ? 's' : ''}`}
+            {best && <> · best: <strong>take {best.take}</strong> {best.rating === 'keeper' ? '★' : '(OK)'} {formatDuration(best.durationSec)}, {best.start.slice(0, 16).replace('T', ' ')}</>}</p>}
           {!hasSheet && <p className="small note">No chord sheet yet: paste one in Edit to play it on the stage.</p>}
           <div className="row card-actions">
             {hasSheet ? <button className="primary" onClick={() => go({ name: 'stage', slug: m.slug, playlist: current?.id })}>▶ Stage</button>
               : <button className="primary" onClick={() => go({ name: 'edit', slug: m.slug })}>+ Add sheet</button>}
             <button onClick={() => go({ name: hasSheet ? 'edit' : 'stage', slug: m.slug })}>{hasSheet ? 'Edit' : '▶ Stage'}</button>
-            <button onClick={() => go({ name: 'takes', slug: m.slug })}>Takes</button>
+            {takes > 0 && <button onClick={() => go({ name: 'takes', slug: m.slug })}>Takes</button>}
             <span className="pl-wrap">
               <button ref={plBtn} className={plMenu ? 'on' : ''} onClick={() => setPlMenu(v => !v)} aria-expanded={plMenu} aria-label={`Playlists for ${m.title}`} data-panel-toggle data-tip="Add to a playlist">♫{playlists.some(p => p.slugs.includes(m.slug)) ? ' ✓' : '+'}</button>
               {plMenu && <PlMenu refEl={plRef} anchor={plBtn} onClose={() => setPlMenu(false)}>

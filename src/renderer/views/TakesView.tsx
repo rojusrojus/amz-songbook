@@ -52,7 +52,7 @@ export function TakesView({ slug }: { slug: string }) {
         {best && <span>Best so far: <strong>take {best.take}</strong> ({LABEL[best.rating]}, {formatDuration(best.durationSec)})</span>}
         <span className="muted small">Saved in takes/{slug}.csv</span>
       </p>
-      {!shown.length ? <p className="muted">No takes yet. Press “● New take” on the stage.</p> : (
+      {!shown.length ? <p className="muted">No takes for this song.</p> : (
         <table className="takes">
           <thead><tr><th>#</th><th>Started</th><th>Length</th><th>Spot</th><th>Rating</th><th>Note</th><th /></tr></thead>
           <tbody>{shown.map(t => (

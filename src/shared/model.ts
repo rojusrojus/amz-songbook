@@ -87,7 +87,6 @@ export interface Settings {
   flash: boolean; // the stage frame flashes with the beat
   fill: boolean; // karaoke fill across the active line (separate from auto-scroll)
   lyricsLead: number; // ms the lyrics, highlight and chord diagrams run ahead of the beat (the click stays on the beat)
-  autoTake: boolean;
   /** Listen while the stage is open and warn when the guitar sounds out of tune. */
   liveTune?: boolean;
   /** Which instrument this device shows on the stage (each device keeps its own). */
@@ -146,7 +145,7 @@ export function newMeta(p: Partial<SongMeta> & { title: string }): SongMeta {
 export function baseSettings(dataDir: string): Settings {
   return {
     dataDir, theme: 'dark', fontSize: 64, stageMode: 'scroll', pageLines: 2, showChords: true, showDiagrams: true,
-    countIn: true, click: true, clickVolume: 0.6, flash: true, fill: true, lyricsLead: 200, autoTake: false, liveTune: false, usageLog: true, artwork: true, linkImport: false, share: false, sharePort: 4747,
+    countIn: true, click: true, clickVolume: 0.6, flash: true, fill: true, lyricsLead: 200, liveTune: false, usageLog: true, artwork: true, linkImport: false, share: false, sharePort: 4747,
     checklist: DEFAULT_CHECKLIST.map((text, i) => ({ id: `c${i}`, text, done: false })), checklistSession: '',
   };
 }

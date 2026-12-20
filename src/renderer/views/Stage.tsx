@@ -10,7 +10,6 @@ import { History, setRowPlay, setRowStart, setRowStop } from '../../shared/rhyth
 import { RowMenu } from '../components/RowMenu';
 import { drumPlan, soundingChord, bassNote, guitar2Ctx, guitar2Name, guitar2Shape, grooveFor, hasParts, INSTRUMENTS, type Instrument, type SongParts } from '../../shared/parts';
 import type { ChordEvent } from '../../shared/playback';
-import { localStamp } from '../../shared/takes';
 import { beatsPerBar, tapTempo } from '../../shared/timing';
 import { shapeAt, shapeForEvent, setShapePref, shapeCtx, stepShape, spotShapeStepper, shapesOffReason } from '../stage/shapes';
 import { chooseShape, shapeChoices } from '../../shared/shapes';
@@ -36,7 +35,6 @@ import { audio, Metronome } from '../stage/metronome';
 import { useTicker, useWakeLock } from '../stage/useTicker';
 import { useBarSelect } from '../stage/barSelect';
 import { Checklist } from './Checklist';
-import { TakeDialog } from './TakeDialog';
 import { openLink } from './Library';
 import { useCovers } from '../covers';
 import { coverFor, coverUrl } from '../../shared/covers';
@@ -82,8 +80,6 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
   const [wordAt, setWordAt] = useState<{ s: number; r: number; click: WordClick } | null>(null);
   // A song past "learning" is locked against editing (so nothing moves by accident) until unlocked for this visit.
   const [unlocked, setUnlocked] = useState(false);
-  const [take, setTake] = useState<{ start: string; t0: number } | null>(null);
-  const [finished, setFinished] = useState<{ start: string; durationSec: number } | null>(null);
   const taps = useRef<number[]>([]);
   const hideTimer = useRef<number>(0);
   const saveTimer = useRef<number>(0);
@@ -222,7 +218,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
     const lp = loopRef.current;
     if (lp && b >= lp.to && b < lp.to + 8) { anchor(lp.from); setBeat(lp.from); return; } // round again, no count-in
     const end = Math.min(stopAt.current, tl.total);
-    if (b >= end) { setBeat(Math.max(0, end - 0.0001)); stop(); if (takeRef.current && settingsRef.current.autoTake) endTake(); } else setBeat(b);
+    if (b >= end) { setBeat(Math.max(0, end - 0.0001)); stop(); } else setBeat(b);
   });
   useEffect(() => () => metro.current?.stop(), []);
 
@@ -251,19 +247,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
 
   useWakeLock(phase !== 'stopped', on => { if (isDesktop) void api.setPlaying(on); });
 
-  // Takes: with "Rec takes" on, Play from the top starts one; it ends (and asks for a rating) when the song ends or
-  // you press End take. Discard throws it away without logging it, to start again.
-  const takeRef = useRef(take); takeRef.current = take;
-  const settingsRef = useRef(settings); settingsRef.current = settings;
   const liveTune = useLiveTune(!!settings.liveTune);
-  function startTake() { setTake({ start: localStamp(), t0: performance.now() }); }
-  function endTake() {
-    const t = takeRef.current;
-    if (!t) return;
-    setFinished({ start: t.start, durationSec: Math.round((performance.now() - t.t0) / 1000) });
-    setTake(null); takeRef.current = null;
-  }
-  function discardTake() { setTake(null); takeRef.current = null; }
 
   /** Play from the start of the current row (the top, at the end), after a one-bar count-in (none when `immediate`); a pickup is sung in the count-in. */
   function play(fromBeat?: number, immediate = false) {
@@ -273,7 +257,6 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
     const pickup = rows[tl.groups.find(g => g.start === from)?.rowIndex ?? 0]?.ref.pickup?.beats ?? 0;
     setBeat(from);
     stopAt.current = stopBeat(tl, from);
-    if (settings.autoTake && from === 0 && !take) startTake();
     audio(); // unlock audio on this click
     // From a row's ▶ or a bar: straight in, no count-in (only a pickup's beats lead in).
     const lead = settings.countIn && !immediate ? Math.max(bpb, pickup) : pickup;
@@ -399,7 +382,7 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
   // ---- keys and pedals (page turners send arrows, PageUp/PageDown or Space) ----
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (finished || (e.target as HTMLElement)?.closest?.('input, textarea, select')) return;
+      if ((e.target as HTMLElement)?.closest?.('input, textarea, select')) return;
       const k = e.key;
       // ⌘Z / ⇧⌘Z undo and redo edits made on the stage (bar menu, row and rhythm editors)
       if ((e.metaKey || e.ctrlKey) && k.toLowerCase() === 'z' && phase === 'stopped') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
@@ -890,11 +873,6 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
           <button className={`tap${lk}`} disabled={following} aria-disabled={lockedNow} onClick={tap} data-tip={lockedNow ? 'Locked: unlock to set the tempo' : 'Tap 4 or more times on the beat to set the tempo (T)'}>👆<span className="label"> Tap tempo</span></button>
           <button className={settings.tunerOff ? '' : 'on'} onClick={() => void update({ tunerOff: !settings.tunerOff })} aria-pressed={!settings.tunerOff} aria-label="Tuner" data-tip={settings.tunerOff ? 'Show the tuner at the top (U)' : 'Hide the tuner (U)'}>🎸<span className="label"> Tuner</span></button>
           <button className={settings.click ? 'on' : ''} onClick={toggleClick} aria-pressed={settings.click} title={grooveOn ? 'Metronome: drum groove (M)' : 'Metronome (M)'}>{settings.click ? (grooveOn ? '🥁' : '🔊') : '🔇'}<span className="label"> {grooveOn ? 'Groove' : 'Metronome'}</span></button>
-          {take ? <>
-            <button className="rec on" onClick={endTake} data-tip="End the take and rate it">●<span className="label"> End take</span></button>
-            <button onClick={discardTake} aria-label="Discard take" data-tip="Throw this take away (not logged) and start again">✕<span className="label"> Discard</span></button>
-          </> : <button className={`rec ${settings.autoTake ? 'armed' : ''}`} aria-pressed={settings.autoTake} onClick={() => void update({ autoTake: !settings.autoTake })} aria-label="Rec takes"
-              data-tip={settings.autoTake ? 'Rec takes on: Play from the top starts a take; it ends when the song does' : 'Rec takes off: turn on to record a take every time you play from the top'}>●<span className="label"> Rec takes {settings.autoTake ? 'on' : 'off'}</span></button>}
           {phase === 'stopped' && (hist.current.canUndo || hist.current.canRedo) && <>
             <button disabled={!hist.current.canUndo} onClick={undo} aria-label="Undo" data-tip="Undo the last change (⌘Z)">↶<span className="label"> Undo</span></button>
             <button disabled={!hist.current.canRedo} onClick={redo} aria-label="Redo" data-tip="Redo (⇧⌘Z)">↷</button>
@@ -904,7 +882,6 @@ export function Stage({ slug, playlist }: { slug: string; playlist?: string }) {
         </div>
       </footer>
 
-      {finished && <TakeDialog slug={slug} meta={meta} finished={finished} onDone={() => setFinished(null)} />}
     </main>
   );
 }
